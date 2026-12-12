@@ -16,6 +16,8 @@ Selfie Proxy provides a simplified, selfhosting solution for accessing home labs
 - Light and dark mode for its user interfaces.
 - Back up your configuration, or move it to another Selfie Proxy server — everything at once,
   with the exception of passwords.
+- Daily automatic backups of your configuration, kept safe in your own homelab, so you can restore
+  Selfie Proxy on a new server if yours ever stops working (see [RESTORE.md](RESTORE.md)).
 - Single Docker command to install and update.
 
 ## Why
@@ -53,6 +55,7 @@ Selfie Proxy includes:
 - Static website hosting.
 - Browser-based Remote Desktop and SSH terminal access to homelab machines.
 - Export/import configuration for every homelab, server, and static website.
+- Daily configuration backups stored by the homelab agents, for disaster recovery.
 - Ed25519 encryption between agent and server.
 - A one-command Docker install.
 
