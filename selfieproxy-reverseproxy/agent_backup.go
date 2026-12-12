@@ -266,7 +266,7 @@ func loadOrCreateBackupKey(dir string, copiesExist bool) (*age.X25519Identity, t
 	if err == nil {
 		identity, err := parseBackupKey(string(data))
 		if err != nil {
-			return nil, time.Time{}, fmt.Errorf("%s is not a valid agent key (%v). Restore it from your password manager, or move it away to make a new one", path, err)
+			return nil, time.Time{}, fmt.Errorf("%s is not a valid agent key (%v). Move it away to make a new one", path, err)
 		}
 		return identity, backupKeyCreated(string(data), path), nil
 	}
@@ -280,7 +280,6 @@ func loadOrCreateBackupKey(dir string, copiesExist bool) (*age.X25519Identity, t
 	}
 	created := time.Now().UTC()
 	content := fmt.Sprintf("# Selfie Proxy agent key. Unlocks the passwords and tokens in the configuration copies in this folder.\n"+
-		"# Keep a copy in your password manager. When you copy backups elsewhere, copy only the ZIP files.\n"+
 		"# created: %s\n# public key: %s\n%s\n", created.Format(time.RFC3339), identity.Recipient().String(), identity.String())
 
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
@@ -301,10 +300,9 @@ func loadOrCreateBackupKey(dir string, copiesExist bool) (*age.X25519Identity, t
 		log.Printf("WARNING: ****************************************************************")
 		log.Printf("WARNING: %s was missing, so a NEW agent key was made.", path)
 		log.Printf("WARNING: Configuration copies made before now can only restore passwords and tokens with the OLD key.")
-		log.Printf("WARNING: If you have the old key in your password manager, keep it.")
 		log.Printf("WARNING: ****************************************************************")
 	} else {
-		log.Printf("Configuration copies: made a new agent key in %s -- keep a copy of it in your password manager", path)
+		log.Printf("Configuration copies: made a new agent key in %s", path)
 	}
 	return identity, created, nil
 }
