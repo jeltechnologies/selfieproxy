@@ -5,19 +5,23 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.GeneralSecurityException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -34,7 +38,14 @@ import online.selfieproxy.portal.boringproxy.dto.TunnelDto;
 import online.selfieproxy.portal.config.BackupProperties;
 import online.selfieproxy.portal.config.BoringProxyProperties;
 import online.selfieproxy.portal.config.SitesWebserverProperties;
+import online.selfieproxy.portal.config.OidcProperties;
 import online.selfieproxy.portal.config.ThisServerAgentProperties;
+import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
+import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
+import online.selfieproxy.portal.identityprovider.dto.UserResultDto;
+import online.selfieproxy.portal.identityprovider.dto.UserSummaryDto;
+import online.selfieproxy.portal.security.AgentKeyCrypto;
+import online.selfieproxy.portal.security.NetworkServiceCredentialCipher;
 
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -67,6 +78,13 @@ public class BackupService {
 	private static final String LOGIN_SCREEN_IMAGES_PREFIX = "login-screen/";
 	/** boringproxy's own error text for deleting a tunnel that's already gone -- see BoringProxyException, mirrors LocalWebsiteController.deleteTunnelIgnoringMissing. */
 	private static final String TUNNEL_MISSING_MESSAGE = "Tunnel doesn't exist";
+	/**
+	 * Marks a credential in a staged manifest that stageRestore already re-encrypted with this
+	 * server's own NetworkServiceCredentialCipher, using the agent key the admin uploaded -- the key
+	 * itself is used once, at upload, and never stored. Any other value left in a staged manifest is
+	 * dropped on apply.
+	 */
+	private static final String STAGED_LOCAL_PREFIX = "local:";
 	/** Same wait ServerController/LocalWebsiteController already use between deleting and recreating a tunnel. */
 	private static final long TUNNEL_RECREATE_WAIT_MS = 2000;
 
@@ -92,6 +110,11 @@ public class BackupService {
 	private final LoginScreenSettingsStore loginScreenSettingsStore;
 	private final Path loginScreenImagesDir;
 	private final Path stagingRoot;
+	private final IdentityProviderClient identityProviderClient;
+	private final OidcProperties oidcProperties;
+	private final NetworkServiceCredentialCipher credentialCipher;
+	private final DomainService domainService;
+	private final DomainStore domainStore;
 
 	public BackupService(BoringProxyClient boringProxyClient, TunnelMapper tunnelMapper,
 			BoringProxyProperties boringProxyProperties, ServerStore serverStore,
@@ -100,7 +123,9 @@ public class BackupService {
 			ThisServerAgentProperties thisServerAgentProperties, ThemeStore themeStore,
 			TerminalSettingsStore terminalSettingsStore, LoginScreenSettingsStore loginScreenSettingsStore,
 			BackupProperties backupProperties,
-			@Value("${selfieproxy.login-screen-images-path}") String loginScreenImagesPath) {
+			@Value("${selfieproxy.login-screen-images-path}") String loginScreenImagesPath,
+			IdentityProviderClient identityProviderClient, OidcProperties oidcProperties,
+			NetworkServiceCredentialCipher credentialCipher, DomainService domainService, DomainStore domainStore) {
 		this.boringProxyClient = boringProxyClient;
 		this.tunnelMapper = tunnelMapper;
 		this.boringProxyProperties = boringProxyProperties;
@@ -115,6 +140,11 @@ public class BackupService {
 		this.loginScreenSettingsStore = loginScreenSettingsStore;
 		this.loginScreenImagesDir = Path.of(loginScreenImagesPath);
 		this.stagingRoot = Path.of(backupProperties.restoreStagingPath());
+		this.identityProviderClient = identityProviderClient;
+		this.oidcProperties = oidcProperties;
+		this.credentialCipher = credentialCipher;
+		this.domainService = domainService;
+		this.domainStore = domainStore;
 	}
 
 	/**
@@ -124,7 +154,29 @@ public class BackupService {
 	 * createdAt field.
 	 */
 	public void writeBackup(OutputStream out, ZoneId zone, RestoreSelection selection) throws IOException {
-		BackupManifest manifest = filterManifest(buildManifest(zone), selection);
+		writeZip(out, filterManifest(buildManifest(zone), selection));
+	}
+
+	/**
+	 * The automatic copy a homelab agent downloads once a day for disaster recovery (see
+	 * InternalBackupController): everything, unfiltered, with every credential -- Web Basic
+	 * password / token, Terminal and Remote Desktop secret -- decrypted from this server's own key
+	 * and encrypted to the agent's public key (recipient) instead of being stripped. Only the
+	 * agent's private key, which never leaves the homelab, can read them back -- see
+	 * AgentKeyCrypto and stageRestore.
+	 */
+	public void writeAgentBackup(OutputStream out, String recipient) throws IOException {
+		BackupManifest stripped = buildManifest(ZoneOffset.UTC);
+		List<Server> servers = serverStore.values().stream()
+				.map(server -> server.mapSecrets(secret -> AgentKeyCrypto.encrypt(credentialCipher.decrypt(secret), recipient)))
+				.sorted(Comparator.comparing(server -> server.subdomain() == null ? "" : server.subdomain()))
+				.toList();
+		writeZip(out, new BackupManifest(stripped.version(), stripped.createdAt(), stripped.sourcePrimaryDomain(),
+				stripped.homelabs(), servers, stripped.localWebsites(), stripped.theme(), stripped.terminalSettings(),
+				stripped.loginScreenSettings(), stripped.users(), AgentKeyCrypto.keyId(recipient)));
+	}
+
+	private void writeZip(OutputStream out, BackupManifest manifest) throws IOException {
 		try (ZipOutputStream zip = new ZipOutputStream(out)) {
 			zip.putNextEntry(new ZipEntry(MANIFEST_ENTRY));
 			zip.write(objectMapper.writeValueAsBytes(manifest));
@@ -179,22 +231,128 @@ public class BackupService {
 		String createdAt = ZonedDateTime.now(zone).truncatedTo(ChronoUnit.MILLIS).toString();
 		return new BackupManifest(BackupManifest.CURRENT_VERSION, createdAt,
 				boringProxyProperties.primaryDomain(), homelabNames(), servers, localWebsiteStore.list(),
-				themeStore.load().id(), terminalSettingsStore.load(), loginScreenSettingsStore.load());
+				themeStore.load().id(), terminalSettingsStore.load(), loginScreenSettingsStore.load(), exportUsers(), null);
+	}
+
+	/** Whether Users take part in export/import at all -- not when an external IdP decides who can log in (see OidcProperties). */
+	public boolean usersSupported() {
+		return !oidcProperties.isExternal();
+	}
+
+	private List<BackupUser> exportUsers() {
+		if (!usersSupported()) {
+			return List.of();
+		}
+		return identityProviderClient.exportUsers().stream()
+				.map(user -> new BackupUser(user.username(), user.passwordHash()))
+				.toList();
 	}
 
 	/** Extracts zipData into a fresh staging directory and validates its manifest, without touching any live state. Returns the staging id for readStagedManifest/applyRestore/cancelStaged. */
 	public String stageRestore(InputStream zipData) throws IOException {
+		return stageRestore(zipData, null);
+	}
+
+	/**
+	 * Same as stageRestore(zipData), plus credentials: agentKeyText is the homelab agent's key
+	 * (its selfieproxy-agent.key file, or the pasted AGE-SECRET-KEY-1... line), or null/blank when
+	 * the admin didn't provide one. With a matching key every encrypted credential in the ZIP is
+	 * decrypted and immediately re-encrypted with this server's own key, and the staged manifest is
+	 * rewritten with those values -- so the agent key is used once, here, and never written to disk.
+	 * Without one, every credential is dropped and those Servers need theirs entered again, exactly
+	 * like a browser export. A key that doesn't fit the ZIP is refused with
+	 * IllegalArgumentException naming the key id the ZIP needs (also at the end of the agent's
+	 * filename for it).
+	 */
+	public String stageRestore(InputStream zipData, String agentKeyText) throws IOException {
+		String identity = null;
+		if (agentKeyText != null && !agentKeyText.isBlank()) {
+			identity = AgentKeyCrypto.extractIdentity(agentKeyText);
+			if (identity == null) {
+				throw new IllegalArgumentException(
+						"The agent key is not valid. Use the selfieproxy-agent.key file from the homelab's selfieproxy-backups folder, or paste the line starting with AGE-SECRET-KEY-1.");
+			}
+		}
 		String stagingId = UUID.randomUUID().toString();
 		Path dir = stagingRoot.resolve(stagingId);
 		Files.createDirectories(dir);
 		try {
 			ZipUtils.extract(zipData, dir);
-			readManifest(dir);
+			BackupManifest manifest = readManifest(dir);
+			writeManifest(dir, stageCredentials(manifest, identity));
 		} catch (IOException | RuntimeException e) {
 			deleteStagingQuietly(dir);
 			throw e;
 		}
 		return stagingId;
+	}
+
+	private BackupManifest stageCredentials(BackupManifest manifest, String identity) {
+		UnaryOperator<String> transform;
+		if (identity == null || !manifest.hasEncryptedCredentials()) {
+			transform = secret -> null;
+		} else {
+			verifyAgentKey(manifest, identity);
+			transform = secret -> {
+				if (!AgentKeyCrypto.isEncrypted(secret)) {
+					return null;
+				}
+				try {
+					return STAGED_LOCAL_PREFIX + credentialCipher.encrypt(AgentKeyCrypto.decrypt(secret, identity));
+				} catch (GeneralSecurityException e) {
+					throw new IllegalArgumentException(wrongKeyMessage(manifest), e);
+				}
+			};
+		}
+		List<Server> servers = manifest.servers().stream().map(server -> server.mapSecrets(transform)).toList();
+		return new BackupManifest(manifest.version(), manifest.createdAt(), manifest.sourcePrimaryDomain(),
+				manifest.homelabs(), servers, manifest.localWebsites(), manifest.theme(), manifest.terminalSettings(),
+				manifest.loginScreenSettings(), manifest.users(), manifest.credentialsKeyId());
+	}
+
+	/** Tries the key on the first encrypted credential before anything else, so a wrong key gives one clear error instead of a half-staged import. */
+	private void verifyAgentKey(BackupManifest manifest, String identity) {
+		try {
+			if (!AgentKeyCrypto.keyId(AgentKeyCrypto.recipientOf(identity)).equals(manifest.credentialsKeyId())) {
+				throw new IllegalArgumentException(wrongKeyMessage(manifest));
+			}
+		} catch (GeneralSecurityException e) {
+			throw new IllegalArgumentException(wrongKeyMessage(manifest), e);
+		}
+		List<String> encrypted = new ArrayList<>();
+		manifest.servers().forEach(server -> server.mapSecrets(secret -> {
+			if (AgentKeyCrypto.isEncrypted(secret)) {
+				encrypted.add(secret);
+			}
+			return secret;
+		}));
+		if (encrypted.isEmpty()) {
+			return;
+		}
+		try {
+			AgentKeyCrypto.decrypt(encrypted.get(0), identity);
+		} catch (GeneralSecurityException e) {
+			throw new IllegalArgumentException(wrongKeyMessage(manifest), e);
+		}
+	}
+
+	private static String wrongKeyMessage(BackupManifest manifest) {
+		return "This agent key does not belong to this configuration export. It needs agent key "
+				+ manifest.credentialsKeyId() + " -- the same id is at the end of the ZIP's file name.";
+	}
+
+	/** Whether a credential in a staged manifest was restored from the agent key (see stageRestore) -- for the import wizard's Overview step. */
+	public static boolean isStagedCredential(String secret) {
+		return secret != null && secret.startsWith(STAGED_LOCAL_PREFIX);
+	}
+
+	/** A staged credential back to the plain NetworkServiceCredentialCipher ciphertext servers.json stores; anything else becomes null. */
+	private static String unstageCredential(String secret) {
+		return isStagedCredential(secret) ? secret.substring(STAGED_LOCAL_PREFIX.length()) : null;
+	}
+
+	private void writeManifest(Path stagingDir, BackupManifest manifest) throws IOException {
+		Files.write(stagingDir.resolve(MANIFEST_ENTRY), objectMapper.writeValueAsBytes(manifest));
 	}
 
 	/** The manifest of an already-staged restore, for the picker UI. Throws IllegalArgumentException if stagingId is unknown/expired. */
@@ -219,7 +377,9 @@ public class BackupService {
 				.map(LocalWebsite::fqdn)
 				.filter(fqdn -> localWebsiteStore.find(fqdn) != null)
 				.collect(Collectors.toSet());
-		return new RestoreDiff(existingHomelabs, existingServers, existingLocalWebsites);
+		Set<String> existingUsers = manifest.usersOrEmpty().isEmpty() || !usersSupported() ? Set.of()
+				: identityProviderClient.listUsers().stream().map(UserSummaryDto::username).collect(Collectors.toSet());
+		return new RestoreDiff(existingHomelabs, existingServers, existingLocalWebsites, existingUsers);
 	}
 
 	/** Keeps only the homelabs/exposed servers/local websites selection picked -- what the backup page's checkbox tree narrows a backup ZIP down to. */
@@ -227,11 +387,14 @@ public class BackupService {
 		Set<String> homelabs = new HashSet<>(selection.homelabs());
 		Set<String> serverFqdns = new HashSet<>(selection.serverFqdns());
 		Set<String> localWebsiteFqdns = new HashSet<>(selection.localWebsiteFqdns());
+		Set<String> users = new HashSet<>(selection.users());
 		return new BackupManifest(manifest.version(), manifest.createdAt(), manifest.sourcePrimaryDomain(),
 				manifest.homelabs().stream().filter(homelabs::contains).toList(),
 				manifest.servers().stream().filter(server -> serverFqdns.contains(server.fqdn())).toList(),
 				manifest.localWebsites().stream().filter(site -> localWebsiteFqdns.contains(site.fqdn())).toList(),
-				manifest.theme(), manifest.terminalSettings(), manifest.loginScreenSettings());
+				manifest.theme(), manifest.terminalSettings(), manifest.loginScreenSettings(),
+				manifest.usersOrEmpty().stream().filter(user -> users.contains(user.username())).toList(),
+				manifest.credentialsKeyId());
 	}
 
 	/**
@@ -284,6 +447,33 @@ public class BackupService {
 				restoreLoginScreenSettings(manifest.loginScreenSettings(), stagingDir);
 			} catch (Exception e) {
 				failures.add("Login screen settings: " + e.getMessage());
+			}
+		}
+
+		List<String> domainsAdded = addMissingDomains(manifest, selection, failures);
+
+		int usersRestored = 0;
+		Map<String, BackupUser> usersByName = manifest.usersOrEmpty().stream()
+				.collect(Collectors.toMap(BackupUser::username, u -> u, (a, b) -> a));
+		for (String username : selection.users()) {
+			BackupUser user = usersByName.get(username);
+			if (user == null) {
+				failures.add("User " + username + ": not found in configuration export");
+				continue;
+			}
+			if (!usersSupported()) {
+				failures.add("User " + username + ": users are managed by the external identity provider on this server");
+				continue;
+			}
+			try {
+				UserResultDto result = identityProviderClient.importUser(new UserExportDto(user.username(), user.passwordHash()));
+				if (result.success()) {
+					usersRestored++;
+				} else {
+					failures.add("User " + username + ": " + String.join(" ", result.errors()));
+				}
+			} catch (Exception e) {
+				failures.add("User " + username + ": " + e.getMessage());
 			}
 		}
 
@@ -383,7 +573,54 @@ public class BackupService {
 			}
 		}
 
-		return new RestoreResult(homelabsRestored, serversRestored, localWebsitesRestored, failures);
+		return new RestoreResult(homelabsRestored, serversRestored, localWebsitesRestored, usersRestored, domainsAdded,
+				failures);
+	}
+
+	/**
+	 * The domain each selected Server/Local Website will land on -- the wizard's per-item picker
+	 * choice, else the item's own domain from the ZIP. Shared by doApplyRestore and the Overview step.
+	 */
+	public Set<String> targetDomains(BackupManifest manifest, RestoreSelection selection) {
+		Set<String> serverFqdns = new HashSet<>(selection.serverFqdns());
+		Set<String> siteFqdns = new HashSet<>(selection.localWebsiteFqdns());
+		Set<String> domains = new LinkedHashSet<>();
+		manifest.servers().stream().filter(server -> serverFqdns.contains(server.fqdn()))
+				.forEach(server -> domains.add(selection.domainOverridesByFqdn().getOrDefault(server.fqdn(), server.domain())));
+		manifest.localWebsites().stream().filter(site -> siteFqdns.contains(site.fqdn()))
+				.forEach(site -> domains.add(selection.domainOverridesByFqdn().getOrDefault(site.fqdn(), site.domain())));
+		return domains;
+	}
+
+	/** The target domains that aren't registered on this server yet -- what the import adds to the Domains page before anything else. */
+	public List<String> domainsToAdd(BackupManifest manifest, RestoreSelection selection) {
+		return targetDomains(manifest, selection).stream()
+				.filter(domain -> domain != null && !domainService.exists(domain))
+				.sorted()
+				.toList();
+	}
+
+	/**
+	 * Registers every domain a selected item needs that this server doesn't know yet, so it lands on
+	 * its original domain -- the same thing adding it on the Domains page does: only the name is
+	 * checked, never DNS (the Domains page's status column shows that afterwards).
+	 */
+	private List<String> addMissingDomains(BackupManifest manifest, RestoreSelection selection, List<String> failures) {
+		List<String> added = new ArrayList<>();
+		for (String domain : domainsToAdd(manifest, selection)) {
+			String normalized = domain.trim().toLowerCase();
+			if (!DomainValidator.isValid(normalized)) {
+				failures.add("Domain " + domain + ": not a valid domain name");
+				continue;
+			}
+			try {
+				domainStore.save(new SecondaryDomain(normalized));
+				added.add(normalized);
+			} catch (Exception e) {
+				failures.add("Domain " + domain + ": " + e.getMessage());
+			}
+		}
+		return added;
 	}
 
 	/**
@@ -391,10 +628,12 @@ public class BackupService {
 	 * PortForwarding under targetDomain -- the Application's own, possibly just-changed domain)
 	 * since each is derived from the Application's own full FQDN. exposedPort is reset to null on
 	 * each -- it's recaptured from the recreated tunnel's response right after (see doApplyRestore).
-	 * Credentials (already stripped by buildManifest/withoutSecrets) pass through unchanged, landing
-	 * the restored Application in the same "no credential yet" state a fresh add would be in.
+	 * Credentials arrive either restored from the agent key (already re-encrypted with this
+	 * server's own key by stageRestore) or empty, landing in the same "no credential yet" state a
+	 * fresh add would be in.
 	 */
-	private Server rebuildForDomain(Server original, String targetDomain) {
+	private Server rebuildForDomain(Server staged, String targetDomain) {
+		Server original = staged.mapSecrets(BackupService::unstageCredential);
 		String newServerFqdn = original.subdomain() == null || original.subdomain().isBlank()
 				? targetDomain : original.subdomain() + "." + targetDomain;
 		TerminalConfig terminal = original.terminal() == null ? null : new TerminalConfig(

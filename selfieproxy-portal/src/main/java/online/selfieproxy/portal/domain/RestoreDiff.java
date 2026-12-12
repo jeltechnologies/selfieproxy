@@ -11,5 +11,6 @@ import java.util.Set;
 public record RestoreDiff(
 		Set<String> existingHomelabs,
 		Set<String> existingServerFqdns,
-		Set<String> existingLocalWebsiteFqdns) {
+		Set<String> existingLocalWebsiteFqdns,
+		Set<String> existingUsers) {
 }

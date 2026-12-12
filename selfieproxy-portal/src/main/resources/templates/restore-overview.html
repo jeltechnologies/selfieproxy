@@ -12,12 +12,22 @@
 			</div>
 		</section>
 
-		<p class="page-subtitle">This import will also apply the exported Appearance theme and SSH console settings.</p>
+		<p class="page-subtitle">This import will also apply the exported Appearance theme, SSH console and login screen settings.</p>
 
 		<div class="warning"
-				th:if="${#lists.isEmpty(selectedHomelabs) and #lists.isEmpty(selectedServers) and #lists.isEmpty(selectedLocalWebsites)}">
-			<p><strong>No homelabs, servers, or local websites selected.</strong></p>
+				th:if="${#lists.isEmpty(selectedHomelabs) and #lists.isEmpty(selectedUsers) and #lists.isEmpty(selectedServers) and #lists.isEmpty(selectedLocalWebsites)}">
+			<p><strong>No homelabs, users, servers, or local websites selected.</strong></p>
 		</div>
+
+		<fieldset th:unless="${#lists.isEmpty(domainsToAdd)}">
+			<legend>Domains</legend>
+			<div th:each="domain : ${domainsToAdd}">
+				<span th:text="${domain}"></span>
+				<span class="status-badge status-badge-new">New</span>
+			</div>
+			<p class="warning">These domains will be added to Domains. Make sure each domain and its wildcard record
+				(*.domain) point to this server.</p>
+		</fieldset>
 
 		<fieldset th:unless="${#lists.isEmpty(selectedHomelabs)}">
 			<legend>Homelabs</legend>
@@ -28,6 +38,18 @@
 				<p class="warning" th:unless="${existingHomelabs.contains(homelab)}">
 					This homelab will be created with a brand-new secret. Update its agent configuration with the new
 					secret after importing.
+				</p>
+			</div>
+		</fieldset>
+
+		<fieldset th:unless="${#lists.isEmpty(selectedUsers)}">
+			<legend>Users</legend>
+			<div th:each="user : ${manifest.usersOrEmpty()}" th:if="${selectedUsers.contains(user.username())}">
+				<span th:text="${user.username()}"></span>
+				<span th:if="${existingUsers.contains(user.username())}" class="status-badge status-badge-existing">Existing</span>
+				<span th:unless="${existingUsers.contains(user.username())}" class="status-badge status-badge-new">New</span>
+				<p class="warning" th:if="${existingUsers.contains(user.username())}">
+					This user's password will be replaced by the one in this configuration export.
 				</p>
 			</div>
 		</fieldset>
@@ -45,6 +67,11 @@
 				<p class="warning" th:if="${existingServers.contains(server.fqdn())}">
 					This server configuration will be overwritten
 				</p>
+				<div th:each="credential : ${credentialsByFqdn.get(server.fqdn())}" class="muted">
+					<span th:text="${credential.label()} + ':'"></span>
+					<span th:if="${credential.restored()}" class="status-badge status-badge-ok">Restored</span>
+					<span th:unless="${credential.restored()}" class="status-badge status-badge-existing">Needs to be entered again</span>
+				</div>
 			</div>
 		</fieldset>
 
@@ -63,7 +90,7 @@
 		</fieldset>
 
 		<div class="warning"
-				th:unless="${#lists.isEmpty(selectedHomelabs) and #lists.isEmpty(selectedServers) and #lists.isEmpty(selectedLocalWebsites)}">
+				th:unless="${#lists.isEmpty(selectedHomelabs) and #lists.isEmpty(selectedUsers) and #lists.isEmpty(selectedServers) and #lists.isEmpty(selectedLocalWebsites)}">
 			<p><strong>Importing cannot be undone.</strong></p>
 		</div>
 
@@ -71,6 +98,7 @@
 
 		<form method="post" th:action="@{/import-configuration/{stagingId}/apply(stagingId=${stagingId})}">
 			<input type="hidden" name="homelabs" th:each="h : ${selectedHomelabs}" th:value="${h}">
+			<input type="hidden" name="users" th:each="u : ${selectedUsers}" th:value="${u}">
 			<input type="hidden" name="servers" th:each="a : ${selectedServers}" th:value="${a}">
 			<input type="hidden" name="localWebsites" th:each="s : ${selectedLocalWebsites}" th:value="${s}">
 			<input type="hidden" th:each="e : ${carriedDomainOverrides}" th:name="'domain__' + ${e.key}" th:value="${e.value}">

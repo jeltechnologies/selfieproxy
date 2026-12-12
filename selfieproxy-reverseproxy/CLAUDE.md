@@ -36,7 +36,7 @@ go build -ldflags "-X main.Version=$(git describe --tags)"
 sudo setcap cap_net_bind_service=+ep boringproxy
 ```
 
-Tests: `go test -vet=off ./...` (`http_proxy_test.go`, `cert_events_test.go`) -- `-vet=off` because `go vet` already fails on pre-existing warnings in untouched code (which also blocks `go test`'s implicit vet step). No lint config.
+Tests: `go test -vet=off ./...` (`http_proxy_test.go`, `cert_events_test.go`, `agent_backup_test.go`) -- `-vet=off` because `go vet` already fails on pre-existing warnings in untouched code (which also blocks `go test`'s implicit vet step). No lint config.
 
 ## Running
 
@@ -48,7 +48,7 @@ Tests: `go test -vet=off ./...` (`http_proxy_test.go`, `cert_events_test.go`) --
 
 Key server flags: `-admin-domain`, `-portal-domain`/`-portal-port`, `-sso-domain`/`-sso-port`, `-oidc-issuer`/`-oidc-client-id`/`-oidc-client-secret`, `-sso-idle-minutes`/`-sso-max-minutes` (default `30`/`600`, i.e. 30 minutes idle / 10 hours absolute -- see the OIDC section below), `-db-dir`, `-cert-dir`, `-http-port`/`-https-port`, `-allow-http`, `-acme-use-staging`, `-ssh-server-port` (default `22` -- see "What this is" above for why this only changes what agents are told, not the host sshd's own listening port), `-stealth-mode` (default `false` -- see "What this is" above), `-debug` (logs every request -- timestamp, remote IP, method, host, path -- to stdout; off by default since every agent poll and portal auto-refresh would otherwise log a line).
 
-Key agent flags: `-server`, `-secret`, `-agent-name`, `-user`, `-poll-interval-ms` (min 100ms, 0 disables polling), `-dns-server`.
+Key agent flags: `-server`, `-secret`, `-agent-name`, `-user`, `-poll-interval-ms` (min 100ms, 0 disables polling), `-dns-server`, `-daily-backup-time` (24-hour `HH:MM` UTC; configuration copies are off when not set -- `-no-config-copies` is still accepted but ignored, so an older command line doesn't crash), `-backup-keep-daily`/`-backup-keep-weekly`/`-backup-keep-monthly` (default `7`/`26`/`6`, see "Automatic configuration copies" below).
 
 Upstream boringproxy has a `-behind-proxy` flag on both server and agent that appends to (rather than overwrites) a downstream-supplied `X-Forwarded-For` -- this fork removes it entirely (`http_proxy.go`'s `proxyRequest`/`proxyWebsocket`, `boringproxy.go`, `agent.go`, `cmd/boringproxy/main.go`) rather than keep it default-off. Trusting a client-supplied XFF value is only safe if the previous hop is fully controlled and known to have sanitized it -- a guarantee this deployment can't make (a self-hosted reverse-tunnel engine has no fixed, trusted "upstream LB" of its own). `X-Forwarded-For` is now unconditionally set to the real, non-spoofable immediate peer IP in every proxying path (plain HTTP and websocket), same as the flag's default (and only ever used) behavior. This was investigated after a report that the agent-side half of this flag (`agent.go`'s old `behindProxy` field) was already dead code for Selfie Proxy specifically -- it only ever fired for `Tunnel.TlsTermination == "client"`, a value `selfieproxy-portal`'s `TunnelMapper` never produces (it only emits `"server"`/`"client-tls"`/`"server-tls"`/`"passthrough"`) -- but removing the flag entirely closes off the underlying footgun rather than leaving unreachable-but-present machinery that a future change could silently reactivate.
 
@@ -138,6 +138,41 @@ OIDC discovery against `-oidc-issuer` runs in a background goroutine with retry/
 
 - **ARI account-mismatch self-heal.** On a renewal failing with `unauthorized` + `'replaces'` in the detail (the stored cert was issued under a different ACME account than the current one -- see root `CLAUDE.md` on why `-acme-email` is now ignored), it deletes the `ca` field from that cert's stored metadata (`issuer_data` in `certificates/<issuer>/<domain>/<domain>.json`). certmagic only sends ARI's `replaces` when that field equals the issuer's CA (`config.go` `renewCert`), and reloads the metadata on every attempt, so the next attempt is a plain renewal under the current account; the renewed cert gets a fresh `ca`, so ARI works normally afterwards. Needed because certmagic's own fallback (skip `replaces` on retry attempt 2) is unreachable: attempt 1 tests on the staging CA, succeeds, then retries production *with* `replaces`, fails, and ends the job with `ErrNoRetry`. Not upstream-fixed as of certmagic v0.25.6. `-acme-email` was removed for the same reason. Every single-domain `ManageSync` call goes through `manageSync` instead, which retries once immediately on this error: `ManageSync` makes one attempt with no retries of its own, so otherwise the healed domain sat on its self-signed fallback until `startCertRetryLoop`'s first retry an hour later -- seen live 2026-10-26 with already-expired certs at startup.
 - **Renewal-failure reporting.** Any other failed *renewal* (not first issuance -- that's `Tunnel.CertPending`'s job) is kept in memory in `CertRenewalFailures` (domain -> CA problem detail) until a later `cert_obtained` for that domain clears it. Exposed admin-only at `GET /rest/cert-renewal-failures` (`rest_api.go`, so the portal's internal token works) (also covers the fixed admin/portal/sso/console domains, which aren't tunnels); selfieproxy-portal surfaces it. In-memory only, since certmagic re-checks every managed cert shortly after startup and a still-failing renewal re-reports itself. The agent installs the same hook with nil failures (self-heal only; agent-side cert state isn't reported back to the server).
+
+### Automatic configuration copies (`config_copies.go`, `agent_backup.go`)
+
+Disaster recovery for the whole Selfie Proxy configuration (operator procedure: root `RESTORE.md`;
+the ZIP itself is built by selfieproxy-portal, see its CLAUDE.md's "Automatic copies in homelabs").
+
+- **Server.** `GET /api/configuration-export?recipient=age1...` accepts only an agent-scoped token
+  (`agentFromToken`) and forwards to `http://127.0.0.1:<-portal-port>/internal/configuration-export`
+  with `X-Selfieproxy-Internal-Token` (`Config.internalToken`, so it's now generated before
+  `NewApi`), streaming the ZIP and its `X-Selfieproxy-Primary-Domain`/`X-Selfieproxy-Key-Id`
+  headers back. `POST /api/configuration-export/status` (form: `status` = ok / key-replaced /
+  no-volume / not-writable / error, `detail`, `saved_at`, `size_bytes`, `key_id`) is kept in memory
+  per agent (`ConfigCopies`) and listed admin-only at `GET /rest/configuration-copies`. The portal
+  domain carve-out 404s any path under `/internal` so the portal's internal endpoints are never
+  reachable from the internet.
+- **Agent.** Only with `-daily-backup-time` set (off otherwise -- the colocated `selfieproxy-localsites-agent` leaves it unset), a
+  goroutine started after registration checks `/backups` (fixed, `agentBackupDir` in `main.go`)
+  hourly (status report to the server): missing folder -> `no-volume`, not writable -> `not-writable` with a `chown` hint (the
+  tunnels keep running either way). It loads `/backups/selfieproxy-agent.key` or creates it
+  (`O_EXCL`, 0600, `#` comment lines with creation date and public key, then the
+  `AGE-SECRET-KEY-1...` line) -- never overwriting an existing or invalid one. Creating it while
+  copies already exist logs a loud warning, and the status is `key-replaced` for 7 days while any
+  copy made with another key id remains. Once a day, exactly at `-daily-backup-time` (`BackupConfig.At`; the loop sleeps until whichever of the
+  hourly tick and `nextBackupTime` comes first), it downloads to a
+  `.tmp` file, checks the ZIP contains `manifest.json`, and renames it to
+  `selfieproxy-config-export-<domain>-<yyyy-MM-dd_HHmmss UTC>-k<6hex>.zip` (0644; seconds keep
+  names unique, an existing name is never overwritten, and older `_HHmm` names are still read).
+  No catch-up: a copy time missed while the agent was down is skipped (the user's call), so a new
+  agent's first copy comes at the next copy time; a failed copy isn't retried either, and its
+  `error` status keeps being reported until the next attempt (`configBackup.lastCopyError`). Retention keeps the
+  newest per day / ISO week / month within the three keep flags, always the newest copy, and only
+  ever touches files matching that name pattern. Downloads use their own `backupHttpClient` that
+  verifies the server's certificate -- unlike the agent's shared `httpClient`, which sets
+  `InsecureSkipVerify` (meant for self-signed homelab backends, but also used for its own
+  control-plane calls).
 
 ### TakingNames.io / namedrop integration
 

@@ -57,6 +57,7 @@ func NewRestApi(config *Config, db *Database, auth *Auth, api *Api, internalToke
 	mux.Handle("/agents/", http.StripPrefix("/agents", http.HandlerFunc(restApi.handleAgentItem)))
 
 	mux.HandleFunc("/cert-renewal-failures", restApi.handleCertRenewalFailures)
+	mux.HandleFunc("/configuration-copies", restApi.handleConfigurationCopies)
 
 	return restApi
 }
@@ -630,4 +631,27 @@ func parseJSONBody(r *http.Request) (url.Values, error) {
 	}
 
 	return values, nil
+}
+
+// handleConfigurationCopies lists, per homelab, what its agent last reported about its automatic
+// configuration copies (see config_copies.go). Admin-only, so the portal's internal token works.
+func (a *RestApi) handleConfigurationCopies(w http.ResponseWriter, r *http.Request) {
+
+	tokenData, ok := a.authenticate(w, r)
+	if !ok {
+		return
+	}
+
+	user, _ := a.db.GetUser(tokenData.Owner)
+	if tokenData.Agent != "" || !user.IsAdmin {
+		writeJSONError(w, 403, "Not authorized")
+		return
+	}
+
+	if r.Method != "GET" {
+		writeJSONError(w, 405, "Invalid method for /configuration-copies")
+		return
+	}
+
+	writeJSON(w, 200, a.api.configCopies.All())
 }

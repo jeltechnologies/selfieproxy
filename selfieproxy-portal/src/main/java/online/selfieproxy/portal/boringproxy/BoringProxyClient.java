@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import online.selfieproxy.portal.boringproxy.dto.AgentStatusDto;
+import online.selfieproxy.portal.boringproxy.dto.ConfigurationCopyStatusDto;
 import online.selfieproxy.portal.boringproxy.dto.ApiErrorDto;
 import online.selfieproxy.portal.boringproxy.dto.CreateAgentRequestDto;
 import online.selfieproxy.portal.boringproxy.dto.CreateTokenRequestDto;
@@ -165,6 +166,16 @@ public class BoringProxyClient {
 				.header("access_token", token)
 				.retrieve()
 				.body(new ParameterizedTypeReference<Map<String, String>>() {
+				}));
+	}
+
+	/** Per homelab: what its agent last reported about its automatic configuration copies -- see ConfigurationCopyStatusDto. */
+	public Map<String, ConfigurationCopyStatusDto> listConfigurationCopies() {
+		return withToken(token -> restClient.get()
+				.uri("/configuration-copies")
+				.header("access_token", token)
+				.retrieve()
+				.body(new ParameterizedTypeReference<Map<String, ConfigurationCopyStatusDto>>() {
 				}));
 	}
 

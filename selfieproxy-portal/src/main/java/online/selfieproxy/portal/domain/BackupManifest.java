@@ -28,6 +28,12 @@ import java.util.List;
  *                       still deserializes cleanly; BackupService only applies it on restore when non-null.
  *                       Its two background-image files (if any) travel alongside it in the backup ZIP
  *                       under login-screen/, not in this manifest -- see BackupService.writeBackup.
+ * @param users          non-admin Users (selfieproxy-identity-provider) with their bcrypt password hashes, so they
+ *                       keep their passwords after an import. Never the admin account. Null in an export taken
+ *                       before this field existed, and always empty when an external IdP is configured.
+ * @param credentialsKeyId id of the homelab agent key (AgentKeyCrypto.keyId) every credential in this manifest is
+ *                       encrypted to -- only set in the automatic copies agents download (see
+ *                       BackupService.writeAgentBackup); null in a browser export, which carries no credentials.
  */
 public record BackupManifest(
 		int version,
@@ -38,7 +44,17 @@ public record BackupManifest(
 		List<LocalWebsite> localWebsites,
 		String theme,
 		TerminalSettings terminalSettings,
-		LoginScreenSettings loginScreenSettings) {
+		LoginScreenSettings loginScreenSettings,
+		List<BackupUser> users,
+		String credentialsKeyId) {
+
+	public List<BackupUser> usersOrEmpty() {
+		return users == null ? List.of() : users;
+	}
+
+	public boolean hasEncryptedCredentials() {
+		return credentialsKeyId != null;
+	}
 
 	// Bumped 3->4 when the "exposedApps" field/concept was renamed to "servers" throughout the
 	// Java codebase -- an old export is cleanly rejected by readManifest's version check instead

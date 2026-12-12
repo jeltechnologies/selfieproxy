@@ -617,3 +617,7 @@ table[data-sortable] th.sorted-desc::after { content: "\25BC"; color: var(--acce
 .list-filter label { display: inline; margin: 0; }
 .list-filter select { width: auto; margin-bottom: 0; }
 .list-filter select + label { margin-left: 1rem; }
+
+.homelab-copies { margin-bottom: 2rem; }
+.homelab-copies .list-table { margin-top: 0.75rem; }
+.agent-key-paste { width: 100%; font-family: monospace; }

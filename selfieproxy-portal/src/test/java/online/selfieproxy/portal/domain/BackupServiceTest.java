@@ -40,6 +40,10 @@ import online.selfieproxy.portal.boringproxy.dto.TunnelDto;
 import online.selfieproxy.portal.security.NetworkServiceCredentialCipher;
 import online.selfieproxy.portal.config.BackupProperties;
 import online.selfieproxy.portal.config.BoringProxyProperties;
+import online.selfieproxy.portal.config.OidcProperties;
+import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
+import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
+import online.selfieproxy.portal.identityprovider.dto.UserResultDto;
 import online.selfieproxy.portal.config.SitesWebserverProperties;
 import online.selfieproxy.portal.config.ThisServerAgentProperties;
 
@@ -56,6 +60,8 @@ class BackupServiceTest {
 	private LocalWebsiteStore localWebsiteStore;
 	@Mock
 	private StaticSiteProvisioner staticSiteProvisioner;
+	@Mock
+	private IdentityProviderClient identityProviderClient;
 
 	@TempDir
 	Path tempDir;
@@ -67,9 +73,14 @@ class BackupServiceTest {
 	private final SitesWebserverProperties sitesWebserverProperties =
 			new SitesWebserverProperties("127.0.0.1", 8090, "/sites-conf", "/sites");
 
+	private NetworkServiceCredentialCipher cipher;
+	private DomainStore domainStore;
+
 	private BackupService newService() {
 		BackupProperties backupProperties = new BackupProperties(tempDir.resolve("staging").toString());
-		TunnelMapper tunnelMapper = new TunnelMapper(new NetworkServiceCredentialCipher(tempDir.resolve("cipher-key").toString()));
+		cipher = new NetworkServiceCredentialCipher(tempDir.resolve("cipher-key").toString());
+		domainStore = new DomainStore(tempDir.resolve("domains.json").toString());
+		TunnelMapper tunnelMapper = new TunnelMapper(cipher);
 		HiddenTunnelFqdnAssigner fqdnAssigner = new HiddenTunnelFqdnAssigner(boringProxyClient);
 		ThemeStore themeStore = new ThemeStore(tempDir.resolve("theme.json").toString());
 		TerminalSettingsStore terminalSettingsStore =
@@ -79,7 +90,8 @@ class BackupServiceTest {
 		return new BackupService(boringProxyClient, tunnelMapper, boringProxyProperties, serverStore,
 				fqdnAssigner, localWebsiteStore, staticSiteProvisioner, sitesWebserverProperties,
 				thisServerAgentProperties, themeStore, terminalSettingsStore, loginScreenSettingsStore,
-				backupProperties, tempDir.resolve("login-screen").toString());
+				backupProperties, tempDir.resolve("login-screen").toString(), identityProviderClient,
+				new OidcProperties(""), cipher, new DomainService(domainStore, boringProxyProperties), domainStore);
 	}
 
 	@Test
@@ -177,7 +189,7 @@ class BackupServiceTest {
 	@Test
 	void stageRestoreRejectsZipSlipEntries() throws IOException {
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of(), List.of(), List.of(), "light", new TerminalSettings(15, "dark", "default"), null);
+				"example.com", List.of(), List.of(), List.of(), "light", new TerminalSettings(15, "dark", "default"), null, null, null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -203,7 +215,7 @@ class BackupServiceTest {
 		Server server = new Server("blog", "example.com", "lab1", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of("lab1"), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"), null);
+				"example.com", List.of("lab1"), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"), null, null, null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -237,7 +249,7 @@ class BackupServiceTest {
 		Server server = new Server(null, "example.com", "lab1", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of("lab1"), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"), null);
+				"example.com", List.of("lab1"), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"), null, null, null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -274,7 +286,7 @@ class BackupServiceTest {
 				null,
 				List.of(new PortForwardingConfig("proxmox-example-com-1234.example.com", PortForwardingProtocol.TCP, 1234, 8080, null)));
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of(), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"), null);
+				"example.com", List.of(), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"), null, null, null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -312,7 +324,7 @@ class BackupServiceTest {
 	void applyRestoreSkipsContentRestoreForRedirectModeLocalWebsite() throws IOException {
 		LocalWebsite site = new LocalWebsite("old", "example.com", "https://www.example.com", false);
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of(), List.of(), List.of(site), "light", new TerminalSettings(15, "dark", "default"), null);
+				"example.com", List.of(), List.of(), List.of(site), "light", new TerminalSettings(15, "dark", "default"), null, null, null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -345,7 +357,7 @@ class BackupServiceTest {
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
 				"example.com", List.of("lab1", "lab2"), List.of(existingServer, newServer),
 				List.of(new LocalWebsite("blogsite", "example.com", null, false), new LocalWebsite("newsite", "example.com", null, false)),
-				"light", new TerminalSettings(15, "dark", "default"), null);
+				"light", new TerminalSettings(15, "dark", "default"), null, null, null);
 
 		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
 		when(serverStore.find("blog.example.com")).thenReturn(existingServer);
@@ -359,5 +371,141 @@ class BackupServiceTest {
 		assertEquals(Set.of("lab1"), diff.existingHomelabs());
 		assertEquals(Set.of("blog.example.com"), diff.existingServerFqdns());
 		assertEquals(Set.of("blogsite.example.com"), diff.existingLocalWebsiteFqdns());
+	}
+
+	// Test-only age key pairs (generated with filippo.io/age, the library the agent itself uses).
+	private static final String AGENT_KEY_FILE = "# created: 2026-12-12T00:00:00Z\n"
+			+ "# public key: age1swukkug4jqu4ptclw2a0qh4aw89j7srcqlyfspldf3m3l9tep4xszfsnh6\n"
+			+ "AGE-SECRET-KEY-1QPEJ96NLCMLRJADDJ6SP2GSZ8LHSSU76KK9RCR38CXNSGXLRU9ZQCM8JD9\n";
+	private static final String AGENT_RECIPIENT = "age1swukkug4jqu4ptclw2a0qh4aw89j7srcqlyfspldf3m3l9tep4xszfsnh6";
+	private static final String OTHER_AGENT_KEY = "AGE-SECRET-KEY-1JWTGWZ2VLT07EQMFSMAZJ887QFL24WN9JF2WUV28FEYSCGD6VA8SEAMRJ7";
+
+	private Server protectedServer(NetworkServiceCredentialCipher cipher) {
+		return new Server("nas", "example.com", "lab1", "192.168.1.10",
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.BASIC, "alice", cipher.encrypt("web-pass"), null, null, null),
+				new TerminalConfig("nas-terminal.example.com", 22, 51000, "root", cipher.encrypt("ssh-pass")),
+				new RemoteDesktopConfig("nas-remotedesktop.example.com", RemoteDesktopProtocol.RDP, 3389, 51001, "admin",
+						cipher.encrypt("rdp-pass"), true),
+				null);
+	}
+
+	private byte[] agentBackup(BackupService service) throws IOException {
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		service.writeAgentBackup(out, AGENT_RECIPIENT);
+		return out.toByteArray();
+	}
+
+	@Test
+	void agentBackupCarriesCredentialsOnlyTheAgentKeyCanRestore() throws Exception {
+		BackupService service = newService();
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+		when(serverStore.values()).thenReturn(List.of(protectedServer(cipher)));
+		when(localWebsiteStore.list()).thenReturn(List.of());
+
+		byte[] zip = agentBackup(service);
+		String manifestJson = new String(zip, java.nio.charset.StandardCharsets.ISO_8859_1);
+		assertTrue(!manifestJson.contains("web-pass"), "credentials must never be in the ZIP in plain text");
+
+		// The import runs on a different server, with its own cipher key.
+		Path otherServer = tempDir.resolve("other-server");
+		Files.createDirectories(otherServer);
+		tempDir = otherServer;
+		BackupService target = newService();
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+
+		String stagingId = target.stageRestore(new ByteArrayInputStream(zip), AGENT_KEY_FILE);
+		Server staged = target.readStagedManifest(stagingId).servers().get(0);
+		assertTrue(BackupService.isStagedCredential(staged.web().basicPassword()));
+		assertTrue(BackupService.isStagedCredential(staged.terminal().encryptedSecret()));
+
+		when(boringProxyClient.createTunnel(any())).thenAnswer(invocation -> {
+			CreateTunnelRequestDto request = invocation.getArgument(0);
+			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",
+					request.clientPort(), false, request.tlsTermination(), false, false, "admin", "lab1", null, null, null, null);
+		});
+		RestoreResult result = target.applyRestore(stagingId,
+				new RestoreSelection(List.of(), List.of("nas.example.com"), List.of(), Map.of()));
+		assertTrue(result.failures().isEmpty(), "unexpected failures: " + result.failures());
+
+		ArgumentCaptor<Server> saved = ArgumentCaptor.forClass(Server.class);
+		verify(serverStore).save(saved.capture());
+		assertEquals("web-pass", cipher.decrypt(saved.getValue().web().basicPassword()));
+		assertEquals("ssh-pass", cipher.decrypt(saved.getValue().terminal().encryptedSecret()));
+		assertEquals("rdp-pass", cipher.decrypt(saved.getValue().remoteDesktop().encryptedSecret()));
+	}
+
+	@Test
+	void stageRestoreRefusesAKeyThatDoesNotBelongToTheZip() throws Exception {
+		BackupService service = newService();
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+		when(serverStore.values()).thenReturn(List.of(protectedServer(cipher)));
+		when(localWebsiteStore.list()).thenReturn(List.of());
+		byte[] zip = agentBackup(service);
+
+		IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+				() -> service.stageRestore(new ByteArrayInputStream(zip), OTHER_AGENT_KEY));
+		assertTrue(e.getMessage().contains("ka47310"), e.getMessage());
+		assertThrows(IllegalArgumentException.class,
+				() -> service.stageRestore(new ByteArrayInputStream(zip), "not a key"));
+	}
+
+	@Test
+	void stageRestoreRefusesAWrongKeyEvenWithoutStoredCredentials() throws Exception {
+		BackupService service = newService();
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+		when(serverStore.values()).thenReturn(List.of());
+		when(localWebsiteStore.list()).thenReturn(List.of());
+		byte[] zip = agentBackup(service);
+
+		assertThrows(IllegalArgumentException.class,
+				() -> service.stageRestore(new ByteArrayInputStream(zip), OTHER_AGENT_KEY));
+		service.stageRestore(new ByteArrayInputStream(zip), AGENT_KEY_FILE);
+	}
+
+	@Test
+	void stageRestoreWithoutKeyDropsCredentials() throws Exception {
+		BackupService service = newService();
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+		when(serverStore.values()).thenReturn(List.of(protectedServer(cipher)));
+		when(localWebsiteStore.list()).thenReturn(List.of());
+		byte[] zip = agentBackup(service);
+
+		String stagingId = service.stageRestore(new ByteArrayInputStream(zip), null);
+		Server staged = service.readStagedManifest(stagingId).servers().get(0);
+		assertNull(staged.web().basicPassword());
+		assertNull(staged.terminal().encryptedSecret());
+		assertNull(staged.remoteDesktop().encryptedSecret());
+		assertEquals("alice", staged.web().basicUsername());
+	}
+
+	@Test
+	void applyRestoreAddsMissingDomainsAndImportsUsers() throws IOException {
+		Server server = new Server("blog", "second.org", "lab1", "127.0.0.1",
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
+		String hash = "$2a$10$abcdefghijklmnopqrstuuJ8VJ2y6Yk0QeN3m4yVwTnq8p8Gqk9qS";
+		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
+				"example.com", List.of(), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"),
+				null, List.of(new BackupUser("bob", hash)), null);
+		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
+			zip.putNextEntry(new ZipEntry("manifest.json"));
+			zip.write(JsonMapper.builder().build().writeValueAsBytes(manifest));
+			zip.closeEntry();
+		}
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+		when(identityProviderClient.importUser(any())).thenReturn(new UserResultDto(true, List.of()));
+
+		BackupService service = newService();
+		String stagingId = service.stageRestore(new ByteArrayInputStream(zipBytes.toByteArray()));
+		RestoreSelection selection = new RestoreSelection(List.of(), List.of("blog.second.org"), List.of(), Map.of(), List.of("bob"));
+		assertEquals(List.of("second.org"), service.domainsToAdd(service.readStagedManifest(stagingId), selection));
+
+		RestoreResult result = service.applyRestore(stagingId, selection);
+
+		assertTrue(result.failures().isEmpty(), "unexpected failures: " + result.failures());
+		assertEquals(List.of("second.org"), result.domainsAdded());
+		assertEquals(1, result.usersRestored());
+		assertEquals("second.org", domainStore.find("second.org").name());
+		verify(identityProviderClient).importUser(new UserExportDto("bob", hash));
 	}
 }

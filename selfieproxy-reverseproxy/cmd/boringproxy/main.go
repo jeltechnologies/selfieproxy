@@ -32,6 +32,10 @@ var Version string
 // a choice of path.
 const agentCertDir = "/certs"
 
+// agentBackupDir is where the agent keeps its configuration copies and its agent key --
+// fixed for the same reason as agentCertDir: the connect snippet mounts ./selfieproxy-backups here.
+const agentBackupDir = "/backups"
+
 func fail(msg string) {
 	fmt.Fprintln(os.Stderr, msg)
 	os.Exit(1)
@@ -101,6 +105,11 @@ func main() {
 		acmeCa := flagSet.String("acme-certificate-authority", "", "URI for ACME Certificate Authority")
 		dnsServer := flagSet.String("dns-server", "", "Custom DNS server")
 		pollInterval := flagSet.Int("poll-interval-ms", 2000, "Interval in milliseconds to poll for tunnel changes")
+		dailyBackupTime := flagSet.String("daily-backup-time", "", "Save a copy of the server's configuration in "+agentBackupDir+" every day at this time (24-hour HH:MM, UTC); off when not set")
+		flagSet.Bool("no-config-copies", false, "Ignored: configuration copies are off unless -daily-backup-time is set")
+		keepDaily := flagSet.Int("backup-keep-daily", 7, "Days to keep the newest configuration copy of each day")
+		keepWeekly := flagSet.Int("backup-keep-weekly", 26, "Weeks after that to keep the newest copy of each week")
+		keepMonthly := flagSet.Int("backup-keep-monthly", 6, "Months after that to keep the newest copy of each month")
 
 		err := flagSet.Parse(os.Args[2:])
 		if err != nil {
@@ -120,6 +129,18 @@ func main() {
 			fail(fmt.Sprintf("-poll-interval-ms must be at least %d, or 0 to disable polling", minPollInterval))
 		}
 
+		if *keepDaily < 1 || *keepWeekly < 0 || *keepMonthly < 0 {
+			fail("-backup-keep-daily must be at least 1, -backup-keep-weekly and -backup-keep-monthly at least 0")
+		}
+		var backup *boringproxy.BackupConfig
+		if *dailyBackupTime != "" {
+			at, err := boringproxy.ParseBackupTime(*dailyBackupTime)
+			if err != nil {
+				fail("-daily-backup-time: " + err.Error())
+			}
+			backup = &boringproxy.BackupConfig{Dir: agentBackupDir, At: at, KeepDaily: *keepDaily, KeepWeekly: *keepWeekly, KeepMonthly: *keepMonthly}
+		}
+
 		config := &boringproxy.AgentConfig{
 			ServerAddr:     *server,
 			Secret:         *secret,
@@ -130,6 +151,7 @@ func main() {
 			AcmeCa:         *acmeCa,
 			DnsServer:      *dnsServer,
 			PollInterval:   *pollInterval,
+			Backup:         backup,
 		}
 
 		ctx := context.Background()

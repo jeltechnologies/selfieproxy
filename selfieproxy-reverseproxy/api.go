@@ -19,18 +19,21 @@ type Api struct {
 	mux    *http.ServeMux
 
 	certRenewalFailures *CertRenewalFailures
+	configCopies        *ConfigCopies
 }
 
-func NewApi(config *Config, db *Database, auth *Auth, tunMan *TunnelManager, certRenewalFailures *CertRenewalFailures) *Api {
+func NewApi(config *Config, db *Database, auth *Auth, tunMan *TunnelManager, certRenewalFailures *CertRenewalFailures, configCopies *ConfigCopies) *Api {
 
 	mux := http.NewServeMux()
 
-	api := &Api{config, db, auth, tunMan, mux, certRenewalFailures}
+	api := &Api{config, db, auth, tunMan, mux, certRenewalFailures, configCopies}
 
 	mux.Handle("/tunnels", http.StripPrefix("/tunnels", http.HandlerFunc(api.handleTunnels)))
 	mux.Handle("/users/", http.StripPrefix("/users", http.HandlerFunc(api.handleUsers)))
 	mux.Handle("/tokens/", http.StripPrefix("/tokens", http.HandlerFunc(api.handleTokens)))
 	mux.Handle("/agents/", http.StripPrefix("/agents", http.HandlerFunc(api.handleAgents)))
+	mux.HandleFunc("/configuration-export", api.handleConfigurationExport)
+	mux.HandleFunc("/configuration-export/status", api.handleConfigurationExportStatus)
 
 	return api
 }

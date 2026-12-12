@@ -16,6 +16,7 @@
 
 		<form id="wizard-form" method="get" th:action="${nextUrl}">
 			<input type="hidden" name="homelabs" th:each="h : ${selectedHomelabs}" th:value="${h}">
+			<input type="hidden" name="users" th:each="u : ${selectedUsers}" th:value="${u}">
 			<input type="hidden" name="servers" th:each="a : ${selectedServers}" th:value="${a}">
 			<input type="hidden" th:each="e : ${carriedDomainOverrides}" th:name="'domain__' + ${e.key}" th:value="${e.value}">
 
@@ -41,6 +42,8 @@
 							<option th:each="d : ${domains}" th:value="${d.name()}"
 									th:text="${d.primary()} ? ${d.name()} + ' (primary)' : ${d.name()}"
 									th:selected="${d.name() == targetDomainByFqdn.get(site.fqdn())}"></option>
+							<option th:each="m : ${missingDomains}" th:value="${m}" th:text="${m} + ' (will be added)'"
+									th:selected="${m == targetDomainByFqdn.get(site.fqdn())}"></option>
 						</select>
 					</label>
 				</div>

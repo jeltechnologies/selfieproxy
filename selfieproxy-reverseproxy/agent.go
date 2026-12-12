@@ -71,6 +71,7 @@ type Agent struct {
 	selfSignedCerts  *SelfSignedCertProvider
 	pollInterval     int
 	boreSem          chan struct{}
+	backup           *configBackup
 }
 
 type AgentConfig struct {
@@ -83,6 +84,8 @@ type AgentConfig struct {
 	AcmeCa         string `json:"acmeCa,omitempty"`
 	DnsServer      string `json:"dnsServer,omitempty"`
 	PollInterval   int    `json:"pollInterval,omitempty"`
+	// Backup is nil when configuration copies are off (-daily-backup-time not set).
+	Backup *BackupConfig `json:"-"`
 }
 
 func NewAgent(config *AgentConfig) (*Agent, error) {
@@ -146,7 +149,7 @@ func NewAgent(config *AgentConfig) (*Agent, error) {
 	cancelFuncs := make(map[string]context.CancelFunc)
 	cancelFuncsMutex := &sync.Mutex{}
 
-	return &Agent{
+	agent := &Agent{
 		httpClient:       httpClient,
 		tunnels:          tunnels,
 		previousEtag:     "",
@@ -159,7 +162,11 @@ func NewAgent(config *AgentConfig) (*Agent, error) {
 		selfSignedCerts:  NewSelfSignedCertProvider(),
 		pollInterval:     config.PollInterval,
 		boreSem:          make(chan struct{}, maxConcurrentBores),
-	}, nil
+	}
+	if config.Backup != nil {
+		agent.backup = &configBackup{config: *config.Backup, agent: agent}
+	}
+	return agent, nil
 }
 
 // getCertConfig lazily starts certmagic -- including its background certificate maintenance
@@ -198,6 +205,10 @@ func (c *Agent) Run(ctx context.Context) error {
 
 	if err := c.registerWithRetry(ctx); err != nil {
 		return err
+	}
+
+	if c.backup != nil {
+		go c.backup.run(ctx)
 	}
 
 	pollChan := make(chan struct{})

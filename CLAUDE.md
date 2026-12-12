@@ -255,7 +255,9 @@ and the real password only lives in that hashed record. Sibling to that record i
 that can authenticate against any exposed server protected with single sign on but never the portal (see the "Users"
 entry under the admin portal's Settings menu, `selfieproxy-portal/CLAUDE.md`'s Login section). No
 bootstrap: the file simply doesn't exist until the admin adds the first user. Like the admin
-record, `data/selfieproxy/users.json` is never included in a configuration export/import, and is
+record's absence from exports, though, `data/selfieproxy/users.json`'s non-admin Users *are* included in a
+configuration export/import (username + bcrypt hash, through the IdP's `/internal/users-export`/
+`/internal/users-import`, see `selfieproxy-portal/CLAUDE.md`'s "Backup and restore"), and the file is
 irrelevant whenever `OIDC_ISSUER_URL` is set — an external IdP means Selfie Proxy no longer
 controls who can authenticate at all, so the Users list itself is hidden from the Settings menu in
 that case. Five more
@@ -353,6 +355,24 @@ everything Selfie Proxy needs, eg. homelab protocol), the completely separate Lo
 records (LocalWebsiteStore — Local Websites don't share ServerStore/the Servers
 page at all, by design), the selfieproxy-localsites-agent secret file, and the `sites`/`sites-conf`
 directories `selfieproxy-local-websites` also mounts.
+
+## Automatic configuration copies (disaster recovery)
+
+Every external homelab agent started with `-daily-backup-time HH:MM` (24-hour, UTC; copies are off
+when it isn't set) and a `./selfieproxy-backups:/backups` bind mount -- both always in the portal's
+generated connect snippet, with `03:00` -- downloads the complete configuration export of this
+server once a day at that time (a copy time missed while the agent is down is simply skipped),
+so it can be restored on a new server if this one becomes unreachable -- the operator-facing
+procedure is `RESTORE.md` at this repo root. The copy includes users (password hashes) and every
+Server's stored passwords/tokens, the latter encrypted with `age` to a key the agent generates and
+keeps beside the copies (`/backups/selfieproxy-agent.key`); the server never stores that key. Flow:
+agent `GET /api/configuration-export?recipient=age1...` on the admin domain (agent-scoped token
+only) -> boringproxy forwards it to the portal's `GET /internal/configuration-export` on
+`127.0.0.1:8081` with the internal REST token -> the portal streams the ZIP. Agents report status
+hourly (`POST /api/configuration-export/status`, in-memory in boringproxy), shown on the portal's
+Export configuration page and Homelabs list (a homelab that never reports shows as Off). The colocated
+`selfieproxy-localsites-agent` doesn't pass `-daily-backup-time`, so it makes none. Details: `selfieproxy-reverseproxy/CLAUDE.md`'s "Automatic configuration
+copies" and `selfieproxy-portal/CLAUDE.md`'s "Backup and restore".
 
 ## Working on this repo
 

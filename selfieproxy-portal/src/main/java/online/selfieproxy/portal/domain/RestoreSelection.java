@@ -9,6 +9,7 @@ import java.util.Map;
  * the full selection from the staged manifest -- see BackupService) or the
  * checkbox tree the user submitted.
  *
+ * @param users                 usernames of the non-admin Users to export/import (see BackupManifest.users)
  * @param domainOverridesByFqdn per-item target domain, keyed by the item's FQDN in the ZIP -- from
  *                               the restore wizard's per-item domain &lt;select&gt;s (see
  *                               BackupController); empty for a plain export-page selection, which
@@ -18,5 +19,11 @@ public record RestoreSelection(
 		List<String> homelabs,
 		List<String> serverFqdns,
 		List<String> localWebsiteFqdns,
-		Map<String, String> domainOverridesByFqdn) {
+		Map<String, String> domainOverridesByFqdn,
+		List<String> users) {
+
+	public RestoreSelection(List<String> homelabs, List<String> serverFqdns, List<String> localWebsiteFqdns,
+			Map<String, String> domainOverridesByFqdn) {
+		this(homelabs, serverFqdns, localWebsiteFqdns, domainOverridesByFqdn, List.of());
+	}
 }

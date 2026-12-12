@@ -32,7 +32,11 @@
 					<td>
 						<span class="status-dot" th:classappend="${agent.online()} ? 'status-dot-online' : 'status-dot-offline'"></span>
 					</td>
-					<td th:text="${agent.name()}"></td>
+					<td>
+						<span th:text="${agent.name()}"></span>
+						<a th:if="${agent.backupProblem() != null}" th:href="@{/export-configuration}"
+						   class="warning-icon" th:title="'Configuration copies: ' + ${agent.backupProblem()}">&#9888;</a>
+					</td>
 					<td>
 						<span class="status-text" th:text="${agent.online()} ? 'Connected' : 'Disconnected'"></span>
 					</td>

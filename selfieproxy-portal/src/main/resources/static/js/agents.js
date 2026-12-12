@@ -83,12 +83,15 @@
 			dockerRun.textContent =
 				"# --network host  Remove this flag to run the agent on Windows or macOS.\n" +
 				"# --user 1000:1000  Optional, replace with your own UID:GID to avoid running as root.\n" +
+				"# -daily-backup-time  Saves a configuration copy in ./selfieproxy-backups every day at this time (UTC).\n" +
 				"docker run -d --name selfieproxy-reverseproxy --restart unless-stopped \\\n" +
 				"  --network host \\\n" +
+				"  -v \"$(pwd)/selfieproxy-backups:/backups\" \\\n" +
 				"  ghcr.io/jeltechnologies/selfieproxy-reverseproxy:latest agent \\\n" +
 				"  -server " + adminDomain + " \\\n" +
 				"  -secret \"" + secretValue + "\" \\\n" +
-				"  -agent-name " + name;
+				"  -agent-name " + name + " \\\n" +
+				"  -daily-backup-time 03:00";
 
 			dockerCompose.textContent =
 				"services:\n" +
@@ -98,6 +101,8 @@
 				"    restart: unless-stopped\n" +
 				"    network_mode: host  # Remove this line to run the agent on Windows or macOS\n" +
 				"    # user: \"1000:1000\"  # Optional, replace with your own UID:GID to avoid running as root.\n" +
+				"    volumes:\n" +
+				"      - ./selfieproxy-backups:/backups\n" +
 				"    command:\n" +
 				"      - agent\n" +
 				"      - -server\n" +
@@ -105,7 +110,9 @@
 				"      - -secret\n" +
 				"      - \"" + secretValue + "\"\n" +
 				"      - -agent-name\n" +
-				"      - " + name + "\n";
+				"      - " + name + "\n" +
+				"      - -daily-backup-time  # Saves a configuration copy in ./selfieproxy-backups every day at this time (UTC)\n" +
+				"      - \"03:00\"\n";
 		};
 
 		renderConnectInfo();

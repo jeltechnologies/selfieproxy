@@ -24,6 +24,7 @@ import online.selfieproxy.identityprovider.domain.UserStore;
 import online.selfieproxy.identityprovider.internalapi.dto.ApiErrorDto;
 import online.selfieproxy.identityprovider.internalapi.dto.CreateUserRequestDto;
 import online.selfieproxy.identityprovider.internalapi.dto.UpdateUserRequestDto;
+import online.selfieproxy.identityprovider.internalapi.dto.UserExportDto;
 import online.selfieproxy.identityprovider.internalapi.dto.UserResultDto;
 import online.selfieproxy.identityprovider.internalapi.dto.UserSummaryDto;
 
@@ -165,6 +166,48 @@ public class InternalUsersController {
 			}
 		}
 		return ResponseEntity.ok(UserResultDto.ok());
+	}
+
+	/** Every non-admin User with their password hash, for a configuration export -- the admin account is never included. */
+	@GetMapping("/internal/users-export")
+	public List<UserExportDto> export() {
+		return userStore.list().stream()
+				.sorted(Comparator.comparing(User::username))
+				.map(u -> new UserExportDto(u.username(), u.passwordHash()))
+				.toList();
+	}
+
+	/**
+	 * Creates a User from a configuration export, or replaces the password hash of an existing one
+	 * with the same username. Takes the hash as-is rather than a password, so PasswordPolicy doesn't
+	 * apply -- the password already passed it on the server the export came from.
+	 */
+	@PostMapping("/internal/users-import")
+	public UserResultDto importUser(@RequestBody UserExportDto request) {
+		String username = request.username() == null ? "" : request.username().trim();
+		if (username.isEmpty() || containsWhitespace(username)) {
+			return UserResultDto.failure(List.of("Invalid username."));
+		}
+		if (username.equals(adminUserStore.load().username())) {
+			return UserResultDto.failure(List.of("This username is used by the admin on this server."));
+		}
+		if (!isBcryptHash(request.passwordHash())) {
+			return UserResultDto.failure(List.of("The password in the configuration export is not in a supported format."));
+		}
+		if (userStore.find(username).isPresent()) {
+			userStore.updatePassword(username, request.passwordHash());
+			return UserResultDto.ok();
+		}
+		try {
+			userStore.add(new User(username, request.passwordHash()));
+		} catch (IllegalStateException e) {
+			userStore.updatePassword(username, request.passwordHash());
+		}
+		return UserResultDto.ok();
+	}
+
+	private static boolean isBcryptHash(String hash) {
+		return hash != null && hash.matches("^\\$2[aby]?\\$\\d{2}\\$[./A-Za-z0-9]{53}$");
 	}
 
 	@DeleteMapping("/internal/users/{username}")

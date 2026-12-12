@@ -19,8 +19,13 @@
 		<div class="warning" th:if="${result != null}">
 			<p>
 				Imported <strong th:text="${result.homelabsRestored()}"></strong> homelab(s),
+				<strong th:text="${result.usersRestored()}"></strong> user(s),
 				<strong th:text="${result.serversRestored()}"></strong> server(s), and
 				<strong th:text="${result.localWebsitesRestored()}"></strong> local website(s).
+			</p>
+			<p th:unless="${#lists.isEmpty(result.domainsAdded())}">
+				Added to Domains: <strong th:text="${#strings.listJoin(result.domainsAdded(), ', ')}"></strong>.
+				Make sure each domain and its wildcard record point to this server.
 			</p>
 			<ul th:if="${result.hasFailures()}">
 				<li th:each="f : ${result.failures()}" th:text="${f}"></li>
@@ -32,6 +37,22 @@
 				<label for="backupZip">Configuration ZIP</label>
 				<input type="file" id="backupZip" name="backupZip" accept=".zip,application/zip" required>
 			</div>
+			<fieldset>
+				<legend>Agent key (optional)</legend>
+				<p class="muted">Restores the passwords and tokens of your servers from a copy a homelab saved
+					automatically. Use the selfieproxy-agent.key file from the same selfieproxy-backups folder as the
+					ZIP, or paste the key. Without it, everything else is imported and you enter those passwords
+					again. The key is only used for this import and is not stored.</p>
+				<div class="field">
+					<label for="agentKeyFile">Key file</label>
+					<input type="file" id="agentKeyFile" name="agentKeyFile" accept=".key,text/plain">
+				</div>
+				<div class="field">
+					<label for="agentKey">Or paste the key</label>
+					<input type="password" id="agentKey" name="agentKey" class="agent-key-paste"
+						   placeholder="AGE-SECRET-KEY-1..." autocomplete="off" spellcheck="false">
+				</div>
+			</fieldset>
 			<div class="button-panel">
 				<button type="button" class="button" disabled>Back</button>
 				<button type="submit" class="button">Continue</button>

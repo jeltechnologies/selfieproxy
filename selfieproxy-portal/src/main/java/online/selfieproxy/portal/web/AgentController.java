@@ -22,6 +22,7 @@ import online.selfieproxy.portal.boringproxy.dto.TunnelDto;
 import online.selfieproxy.portal.config.BoringProxyProperties;
 import online.selfieproxy.portal.config.ThisServerAgentProperties;
 import online.selfieproxy.portal.domain.DnsLabelValidator;
+import online.selfieproxy.portal.domain.HomelabCopiesService;
 import online.selfieproxy.portal.domain.ServerStore;
 
 @Controller
@@ -35,15 +36,17 @@ public class AgentController {
 	private final ThisServerAgentProperties thisServerAgentProperties;
 	private final BoringProxyProperties boringProxyProperties;
 	private final ServerStore serverStore;
+	private final HomelabCopiesService homelabCopiesService;
 
 	public AgentController(BoringProxyClient boringProxyClient, AgentStatusService agentStatusService,
 			ThisServerAgentProperties thisServerAgentProperties, BoringProxyProperties boringProxyProperties,
-			ServerStore serverStore) {
+			ServerStore serverStore, HomelabCopiesService homelabCopiesService) {
 		this.boringProxyClient = boringProxyClient;
 		this.agentStatusService = agentStatusService;
 		this.thisServerAgentProperties = thisServerAgentProperties;
 		this.boringProxyProperties = boringProxyProperties;
 		this.serverStore = serverStore;
+		this.homelabCopiesService = homelabCopiesService;
 	}
 
 	/** Shown alongside the connect-this-homelab instructions on the add/edit homelab page. */
@@ -60,7 +63,7 @@ public class AgentController {
 
 	@GetMapping("/homelabs")
 	public String list(Model model) {
-		model.addAttribute("agents", loadAgentListItems());
+		model.addAttribute("agents", loadAgentListItems(homelabCopiesService.problemsByHomelab()));
 		return "agents";
 	}
 
@@ -68,7 +71,7 @@ public class AgentController {
 	@GetMapping(value = "/agents/status", produces = MediaType.APPLICATION_JSON_VALUE)
 	@ResponseBody
 	public List<AgentListItem> status() {
-		return loadAgentListItems();
+		return loadAgentListItems(Map.of());
 	}
 
 	@GetMapping("/agents/new")
@@ -161,7 +164,8 @@ public class AgentController {
 		return thisServerAgentProperties.agentName().equals(name);
 	}
 
-	private List<AgentListItem> loadAgentListItems() {
+	/** backupProblems is only filled for the page render -- the 2-second status refresh doesn't need it, and doesn't touch the badge. */
+	private List<AgentListItem> loadAgentListItems(Map<String, String> backupProblems) {
 		Map<String, Long> serverCountsByHomelab = boringProxyClient.listTunnels().values().stream()
 				.collect(Collectors.groupingBy(TunnelDto::agentName, Collectors.counting()));
 
@@ -172,7 +176,8 @@ public class AgentController {
 				continue;
 			}
 			int serverCount = serverCountsByHomelab.getOrDefault(name, 0L).intValue();
-			items.add(new AgentListItem(name, agentStatusService.isOnline(entry.getValue()), serverCount));
+			items.add(new AgentListItem(name, agentStatusService.isOnline(entry.getValue()), serverCount,
+					backupProblems.get(name)));
 		}
 		items.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
 		return items;

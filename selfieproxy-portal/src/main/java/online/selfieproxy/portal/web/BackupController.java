@@ -9,8 +9,11 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Controller;
@@ -27,6 +30,9 @@ import online.selfieproxy.portal.config.BoringProxyProperties;
 import online.selfieproxy.portal.domain.BackupManifest;
 import online.selfieproxy.portal.domain.BackupService;
 import online.selfieproxy.portal.domain.DomainService;
+import online.selfieproxy.portal.domain.DomainValidator;
+import online.selfieproxy.portal.domain.HomelabCopiesService;
+import online.selfieproxy.portal.domain.WebAuthMethod;
 import online.selfieproxy.portal.domain.Server;
 import online.selfieproxy.portal.domain.LocalWebsite;
 import online.selfieproxy.portal.domain.RestoreDiff;
@@ -54,18 +60,22 @@ public class BackupController {
 	private final BackupService backupService;
 	private final BoringProxyProperties boringProxyProperties;
 	private final DomainService domainService;
+	private final HomelabCopiesService homelabCopiesService;
 
 	public BackupController(BackupService backupService, BoringProxyProperties boringProxyProperties,
-			DomainService domainService) {
+			DomainService domainService, HomelabCopiesService homelabCopiesService) {
 		this.backupService = backupService;
 		this.boringProxyProperties = boringProxyProperties;
 		this.domainService = domainService;
+		this.homelabCopiesService = homelabCopiesService;
 	}
 
 	/** Export configuration page: flat Homelabs/Exposed Apps/Local Websites checkbox lists over live server state, everything pre-checked, submitting a GET to /export-configuration/download. */
 	@GetMapping("/export-configuration")
 	public String page(Model model) {
 		model.addAttribute("manifest", backupService.buildManifest(ZoneOffset.UTC));
+		model.addAttribute("usersSupported", backupService.usersSupported());
+		model.addAttribute("homelabCopies", homelabCopiesService.overview());
 		return "backup";
 	}
 
@@ -84,6 +94,7 @@ public class BackupController {
 			@RequestParam(required = false) List<String> homelabs,
 			@RequestParam(required = false) List<String> servers,
 			@RequestParam(required = false) List<String> localWebsites,
+			@RequestParam(required = false) List<String> users,
 			HttpServletResponse response) throws IOException {
 		ZoneId zone = resolveZone(tz);
 		String timestamp = ZonedDateTime.now(zone).format(FILENAME_TIMESTAMP);
@@ -92,7 +103,7 @@ public class BackupController {
 		response.setContentType("application/zip");
 		response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
 		RestoreSelection selection = new RestoreSelection(nullToEmpty(homelabs), nullToEmpty(servers),
-				nullToEmpty(localWebsites), Map.of());
+				nullToEmpty(localWebsites), Map.of(), nullToEmpty(users));
 		backupService.writeBackup(response.getOutputStream(), zone, selection);
 	}
 
@@ -103,14 +114,25 @@ public class BackupController {
 	}
 
 	@PostMapping("/import-configuration/stage")
-	public String stage(@RequestParam("backupZip") MultipartFile backupZip, Model model) throws IOException {
+	public String stage(@RequestParam("backupZip") MultipartFile backupZip,
+			@RequestParam(name = "agentKeyFile", required = false) MultipartFile agentKeyFile,
+			@RequestParam(name = "agentKey", required = false) String agentKey, Model model) throws IOException {
 		if (backupZip.isEmpty()) {
 			model.addAttribute("errors", List.of("Choose a configuration export ZIP file to upload."));
 			return "restore";
 		}
+		// The key file is a few lines of text; anything big isn't one, and is never read whole.
+		String keyText = agentKey;
+		if (agentKeyFile != null && !agentKeyFile.isEmpty()) {
+			if (agentKeyFile.getSize() > 4096) {
+				model.addAttribute("errors", List.of("The agent key file is not valid. Choose the selfieproxy-agent.key file from the homelab's selfieproxy-backups folder."));
+				return "restore";
+			}
+			keyText = new String(agentKeyFile.getBytes(), StandardCharsets.UTF_8);
+		}
 		String stagingId;
 		try {
-			stagingId = backupService.stageRestore(backupZip.getInputStream());
+			stagingId = backupService.stageRestore(backupZip.getInputStream(), keyText);
 		} catch (IllegalArgumentException e) {
 			model.addAttribute("errors", List.of(e.getMessage()));
 			return "restore";
@@ -127,13 +149,13 @@ public class BackupController {
 		model.addAttribute("manifest", manifest);
 		model.addAttribute("stagingId", stagingId);
 		model.addAttribute("existingHomelabs", diff.existingHomelabs());
-		addWizardNav(model, "homelabs", stagingId, manifest, List.of(), List.of());
+		addWizardNav(model, "homelabs", stagingId, manifest, List.of(), List.of(), List.of());
 		return "restore-homelabs";
 	}
 
-	/** Wizard step (servers): carries the homelab selection forward as hidden fields; its own servers are unchecked on every render. Skipped when the export has no servers. */
-	@GetMapping("/import-configuration/{stagingId}/servers")
-	public String serversStep(@PathVariable String stagingId,
+	/** Wizard step (users): non-admin Users from the export, New/Existing against the identity provider. Skipped when the export has none, or an external IdP manages users here. */
+	@GetMapping("/import-configuration/{stagingId}/users")
+	public String usersStep(@PathVariable String stagingId,
 			@RequestParam(required = false) List<String> homelabs, Model model) {
 		BackupManifest manifest = backupService.readStagedManifest(stagingId);
 		RestoreDiff diff = backupService.diffManifest(manifest);
@@ -141,10 +163,29 @@ public class BackupController {
 		model.addAttribute("manifest", manifest);
 		model.addAttribute("stagingId", stagingId);
 		model.addAttribute("selectedHomelabs", selectedHomelabs);
+		model.addAttribute("existingUsers", diff.existingUsers());
+		addWizardNav(model, "users", stagingId, manifest, selectedHomelabs, List.of(), List.of());
+		return "restore-users";
+	}
+
+	/** Wizard step (servers): carries the homelab/user selections forward as hidden fields; its own servers are unchecked on every render. Skipped when the export has no servers. */
+	@GetMapping("/import-configuration/{stagingId}/servers")
+	public String serversStep(@PathVariable String stagingId,
+			@RequestParam(required = false) List<String> homelabs,
+			@RequestParam(required = false) List<String> users, Model model) {
+		BackupManifest manifest = backupService.readStagedManifest(stagingId);
+		RestoreDiff diff = backupService.diffManifest(manifest);
+		List<String> selectedHomelabs = nullToEmpty(homelabs);
+		List<String> selectedUsers = nullToEmpty(users);
+		model.addAttribute("manifest", manifest);
+		model.addAttribute("stagingId", stagingId);
+		model.addAttribute("selectedHomelabs", selectedHomelabs);
+		model.addAttribute("selectedUsers", selectedUsers);
 		model.addAttribute("existingServers", diff.existingServerFqdns());
 		model.addAttribute("domains", domainService.allDomains());
+		model.addAttribute("missingDomains", missingDomains(manifest));
 		model.addAttribute("targetDomainByFqdn", targetDomainsForServers(manifest));
-		addWizardNav(model, "servers", stagingId, manifest, selectedHomelabs, List.of());
+		addWizardNav(model, "servers", stagingId, manifest, selectedHomelabs, selectedUsers, List.of());
 		return "restore-servers";
 	}
 
@@ -152,21 +193,25 @@ public class BackupController {
 	@GetMapping("/import-configuration/{stagingId}/local-websites")
 	public String localWebsitesStep(@PathVariable String stagingId,
 			@RequestParam(required = false) List<String> homelabs,
+			@RequestParam(required = false) List<String> users,
 			@RequestParam(required = false) List<String> servers,
 			@RequestParam Map<String, String> allParams, Model model) {
 		BackupManifest manifest = backupService.readStagedManifest(stagingId);
 		RestoreDiff diff = backupService.diffManifest(manifest);
 		List<String> selectedHomelabs = nullToEmpty(homelabs);
+		List<String> selectedUsers = nullToEmpty(users);
 		List<String> selectedServers = nullToEmpty(servers);
 		model.addAttribute("manifest", manifest);
 		model.addAttribute("stagingId", stagingId);
 		model.addAttribute("selectedHomelabs", selectedHomelabs);
+		model.addAttribute("selectedUsers", selectedUsers);
 		model.addAttribute("selectedServers", selectedServers);
 		model.addAttribute("existingLocalWebsites", diff.existingLocalWebsiteFqdns());
 		model.addAttribute("domains", domainService.allDomains());
+		model.addAttribute("missingDomains", missingDomains(manifest));
 		model.addAttribute("targetDomainByFqdn", targetDomainsForSites(manifest));
 		model.addAttribute("carriedDomainOverrides", domainOverrides(allParams));
-		addWizardNav(model, "local-websites", stagingId, manifest, selectedHomelabs, selectedServers);
+		addWizardNav(model, "local-websites", stagingId, manifest, selectedHomelabs, selectedUsers, selectedServers);
 		return "restore-local-websites";
 	}
 
@@ -174,35 +219,45 @@ public class BackupController {
 	@GetMapping("/import-configuration/{stagingId}/overview")
 	public String overviewStep(@PathVariable String stagingId,
 			@RequestParam(required = false) List<String> homelabs,
+			@RequestParam(required = false) List<String> users,
 			@RequestParam(required = false) List<String> servers,
 			@RequestParam(required = false) List<String> localWebsites,
 			@RequestParam Map<String, String> allParams, Model model) {
 		BackupManifest manifest = backupService.readStagedManifest(stagingId);
 		RestoreDiff diff = backupService.diffManifest(manifest);
 		List<String> selectedHomelabs = nullToEmpty(homelabs);
+		List<String> selectedUsers = nullToEmpty(users);
 		List<String> selectedServers = nullToEmpty(servers);
+		List<String> selectedLocalWebsites = nullToEmpty(localWebsites);
+		Map<String, String> overrides = domainOverrides(allParams);
 		model.addAttribute("manifest", manifest);
 		model.addAttribute("stagingId", stagingId);
 		model.addAttribute("selectedHomelabs", selectedHomelabs);
+		model.addAttribute("selectedUsers", selectedUsers);
 		model.addAttribute("selectedServers", selectedServers);
-		model.addAttribute("selectedLocalWebsites", nullToEmpty(localWebsites));
+		model.addAttribute("selectedLocalWebsites", selectedLocalWebsites);
 		model.addAttribute("existingHomelabs", diff.existingHomelabs());
+		model.addAttribute("existingUsers", diff.existingUsers());
 		model.addAttribute("existingServers", diff.existingServerFqdns());
 		model.addAttribute("existingLocalWebsites", diff.existingLocalWebsiteFqdns());
-		model.addAttribute("carriedDomainOverrides", domainOverrides(allParams));
-		addWizardNav(model, "overview", stagingId, manifest, selectedHomelabs, selectedServers);
+		model.addAttribute("carriedDomainOverrides", overrides);
+		model.addAttribute("domainsToAdd", backupService.domainsToAdd(manifest,
+				new RestoreSelection(selectedHomelabs, selectedServers, selectedLocalWebsites, overrides, selectedUsers)));
+		model.addAttribute("credentialsByFqdn", credentialStatuses(manifest));
+		addWizardNav(model, "overview", stagingId, manifest, selectedHomelabs, selectedUsers, selectedServers);
 		return "restore-overview";
 	}
 
 	@PostMapping("/import-configuration/{stagingId}/apply")
 	public String apply(@PathVariable String stagingId,
 			@RequestParam(required = false) List<String> homelabs,
+			@RequestParam(required = false) List<String> users,
 			@RequestParam(required = false) List<String> servers,
 			@RequestParam(required = false) List<String> localWebsites,
 			@RequestParam Map<String, String> allParams,
 			RedirectAttributes redirectAttributes) {
 		RestoreSelection selection = new RestoreSelection(nullToEmpty(homelabs), nullToEmpty(servers),
-				nullToEmpty(localWebsites), domainOverrides(allParams));
+				nullToEmpty(localWebsites), domainOverrides(allParams), nullToEmpty(users));
 		RestoreResult result = backupService.applyRestore(stagingId, selection);
 		redirectAttributes.addFlashAttribute("result", result);
 		return "redirect:/import-configuration";
@@ -219,8 +274,47 @@ public class BackupController {
 				.collect(Collectors.toMap(LocalWebsite::fqdn, site -> defaultTargetDomain(site.domain())));
 	}
 
+	/**
+	 * The ZIP's own domain, even when this server doesn't have it yet -- the import adds it (see
+	 * BackupService.addMissingDomains), so a restore onto a fresh server keeps every item on its
+	 * original domain. Falls back to the primary domain only for a name that isn't a valid domain.
+	 */
 	private String defaultTargetDomain(String zipDomain) {
-		return domainService.exists(zipDomain) ? zipDomain : domainService.primaryDomain();
+		return DomainValidator.isValid(zipDomain) || domainService.exists(zipDomain) ? zipDomain : domainService.primaryDomain();
+	}
+
+	/** Domains used in the ZIP that this server doesn't have -- offered in the per-item picker as "(will be added)". */
+	private Set<String> missingDomains(BackupManifest manifest) {
+		Set<String> missing = new TreeSet<>();
+		manifest.servers().forEach(server -> missing.add(server.domain()));
+		manifest.localWebsites().forEach(site -> missing.add(site.domain()));
+		missing.removeIf(domain -> domain == null || !DomainValidator.isValid(domain) || domainService.exists(domain));
+		return missing;
+	}
+
+	/** One line per protected protocol of each Server, for the Overview step: whether its credential came back from the agent key. */
+	private Map<String, List<CredentialStatus>> credentialStatuses(BackupManifest manifest) {
+		Map<String, List<CredentialStatus>> result = new HashMap<>();
+		for (Server server : manifest.servers()) {
+			List<CredentialStatus> statuses = new ArrayList<>();
+			if (server.hasWeb() && server.web().authMethodOrDefault() == WebAuthMethod.BASIC) {
+				statuses.add(new CredentialStatus("Web basic authentication password", BackupService.isStagedCredential(server.web().basicPassword())));
+			}
+			if (server.hasWeb() && server.web().authMethodOrDefault() == WebAuthMethod.TOKEN) {
+				statuses.add(new CredentialStatus("Web token", BackupService.isStagedCredential(server.web().tokenValue())));
+			}
+			if (server.hasTerminal()) {
+				statuses.add(new CredentialStatus("Terminal password", BackupService.isStagedCredential(server.terminal().encryptedSecret())));
+			}
+			if (server.hasRemoteDesktop()) {
+				statuses.add(new CredentialStatus("Remote desktop password", BackupService.isStagedCredential(server.remoteDesktop().encryptedSecret())));
+			}
+			result.put(server.fqdn(), statuses);
+		}
+		return result;
+	}
+
+	public record CredentialStatus(String label, boolean restored) {
 	}
 
 	/** Every request param named domain__&lt;fqdn&gt; (the per-item domain <select>s on the exposed-servers/local-websites steps), keyed back to the bare fqdn -- carried forward as hidden fields step to step (see restore-local-websites.html/restore-overview.html) since the wizard otherwise stays stateless. */
@@ -259,11 +353,12 @@ public class BackupController {
 	}
 
 	/** The review wizard's category steps, in the fixed order they're always shown in when present at all -- see firstStep/nextStep/previousStep/stepNumber below. */
-	private static final List<String> CATEGORY_STEPS = List.of("homelabs", "servers", "local-websites");
+	private static final List<String> CATEGORY_STEPS = List.of("homelabs", "users", "servers", "local-websites");
 
 	private boolean stepHasItems(String step, BackupManifest manifest) {
 		return switch (step) {
 			case "homelabs" -> !manifest.homelabs().isEmpty();
+			case "users" -> !manifest.usersOrEmpty().isEmpty() && backupService.usersSupported();
 			case "servers" -> !manifest.servers().isEmpty();
 			case "local-websites" -> !manifest.localWebsites().isEmpty();
 			default -> throw new IllegalArgumentException(step);
@@ -325,12 +420,17 @@ public class BackupController {
 	}
 
 	/** Builds a step's URL, including only the query params that step actually needs to carry forward (homelabs for exposed-servers/local-websites, servers for local-websites only) -- used for Previous links, which unlike the Next/Finish forms have no hidden fields of their own to carry state. */
-	private String stepUrl(String stagingId, String step, List<String> homelabs, List<String> servers) {
+	private String stepUrl(String stagingId, String step, List<String> homelabs, List<String> users, List<String> servers) {
 		StringBuilder url = new StringBuilder("/import-configuration/").append(stagingId).append('/').append(step);
 		List<String> params = new ArrayList<>();
-		if ("servers".equals(step) || "local-websites".equals(step)) {
+		if ("users".equals(step) || "servers".equals(step) || "local-websites".equals(step)) {
 			for (String homelab : homelabs) {
 				params.add("homelabs=" + URLEncoder.encode(homelab, StandardCharsets.UTF_8));
+			}
+		}
+		if ("servers".equals(step) || "local-websites".equals(step)) {
+			for (String user : users) {
+				params.add("users=" + URLEncoder.encode(user, StandardCharsets.UTF_8));
 			}
 		}
 		if ("local-websites".equals(step)) {
@@ -353,13 +453,13 @@ public class BackupController {
 	 * category's selection to link backward to an earlier step.
 	 */
 	private void addWizardNav(Model model, String currentStep, String stagingId, BackupManifest manifest,
-			List<String> selectedHomelabs, List<String> selectedServers) {
+			List<String> selectedHomelabs, List<String> selectedUsers, List<String> selectedServers) {
 		model.addAttribute("stepNumber", stepNumber(currentStep, manifest));
 		model.addAttribute("totalSteps", totalSteps(manifest));
 		if (!"overview".equals(currentStep)) {
 			model.addAttribute("nextUrl", "/import-configuration/" + stagingId + "/" + nextStep(currentStep, manifest));
 		}
 		String previous = previousStep(currentStep, manifest);
-		model.addAttribute("previousUrl", previous == null ? null : stepUrl(stagingId, previous, selectedHomelabs, selectedServers));
+		model.addAttribute("previousUrl", previous == null ? null : stepUrl(stagingId, previous, selectedHomelabs, selectedUsers, selectedServers));
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -28,6 +29,8 @@ type Config struct {
 	PublicIp       string `json:"public_ip"`
 	namedropClient *namedrop.Client
 	autoCerts      bool
+	portalPort     int
+	internalToken  string
 }
 
 // The custom ALPN protocol ID a stealth-mode agent offers in its TLS ClientHello to mark
@@ -273,14 +276,13 @@ func Listen() {
 		PublicIp:       ip,
 		namedropClient: namedropClient,
 		autoCerts:      autoCerts,
+		portalPort:     *portalPort,
 	}
 
 	selfSignedCerts := NewSelfSignedCertProvider()
 	tunMan := NewTunnelManager(config, db, certConfig, selfSignedCerts)
 
 	auth := NewAuth(db)
-
-	api := NewApi(config, db, auth, tunMan, certRenewalFailures)
 
 	internalToken, err := genRandomCode(32)
 	if err != nil {
@@ -294,6 +296,8 @@ func Listen() {
 		}
 	}
 
+	config.internalToken = internalToken
+	api := NewApi(config, db, auth, tunMan, certRenewalFailures, NewConfigCopies())
 	restApi := NewRestApi(config, db, auth, api, internalToken)
 
 	httpClient := &http.Client{
@@ -469,6 +473,10 @@ func Listen() {
 			// it's opt-in via SsoProtected): the portal has no login of its own left,
 			// see selfieproxy-portal's SessionInterceptor.
 			portalTunnel := Tunnel{Domain: *portalDomain}
+			if strings.HasPrefix(path.Clean("/"+r.URL.Path), "/internal") {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
 			if !requireSsoIfNeeded(w, r, portalTunnel.Domain, true) {
 				return
 			}

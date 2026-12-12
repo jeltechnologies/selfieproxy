@@ -71,9 +71,10 @@ every homelab-management redirect target it directly, not `/`).
   password are changed from the Users page's admin row (Edit / Change password) like any other
   row, rather than through a standalone self-service page -- `selfieproxy-identity-provider`'s old
   `/account` page and `AccountController` were removed once the Users page's admin row covered the
-  same ground. Users are never included in a configuration export/import (`BackupService`) -- the
-  underlying `users.json`/`admin-user.json` files live in `selfieproxy-identity-provider`'s own
-  data directory, the same treatment as the admin account and its RSA signing key. The user-facing
+  same ground. Non-admin Users *are* included in a configuration export/import (username + bcrypt
+  hash, `BackupManifest.users`, read/written through `IdentityProviderClient.exportUsers`/
+  `importUser`) unless an external IdP is configured; the admin account and the IdP's RSA signing
+  key never are (see "Backup and restore"). The user-facing
   labels and URLs say
   "export"/"import configuration"; the Java domain types underneath (`BackupService`,
   `BackupController`, `RestoreSelection`, `RestoreResult`, templates named `backup.html`/
@@ -159,13 +160,13 @@ every homelab-management redirect target it directly, not `/`).
   homelab. The generated snippet shows `--user 1000:1000`/`user: "1000:1000"` as a **commented-out,
   optional** line rather than an applied default (`# user: "1000:1000"  # Optional, replace with
   your own UID:GID to avoid running as root.`), since any UID/GID works equally well here: the
-  snippet has no volume for anything to need matching ownership against (see below), so `1000` was
-  never actually load-bearing for this role -- it's simply a convenient default matching the
+  only volume is the optional `./selfieproxy-backups:/backups` (see "Backup and restore"'s automatic copies --
+  an operator running with `user:` must own that folder), so `1000` was never actually load-bearing for this role -- it's simply a convenient default matching the
   `boreagent` uid `1000` baked into the image (`Dockerfile`), which exists for this optional use
   here; the colocated `selfieproxy-localsites-agent` (root `CLAUDE.md`'s "Running" section) runs as
   root instead, since it's trusted server-side infrastructure, not a user-run homelab agent --
-  operators are free to pick whichever UID:GID they already use on their own homelab host. The snippet has no volume at all: the agent
-  role's old `-cert-dir` flag was removed entirely (`cmd/boringproxy/main.go`, no longer even
+  operators are free to pick whichever UID:GID they already use on their own homelab host. The snippet
+  has no certificate volume: the agent role's old `-cert-dir` flag was removed entirely (`cmd/boringproxy/main.go`, no longer even
   parsed for the `agent` subcommand) rather than just hardcoded, once tracing `agent.go` confirmed
   its only write (`certConfig.ManageSync`, gated on `Tunnel.TlsTermination` being
   `"client"`/`"client-tls"`) can never actually fire in this product -- `TunnelMapper` (the single
@@ -174,7 +175,12 @@ every homelab-management redirect target it directly, not `/`).
   is gone from the Java codebase entirely, not merely hidden behind a removed UI picker. So the
   agent binary never writes a certificate anywhere in this product -- only the *server* role does
   (its own separate `-cert-dir`, `boringproxy.go`, unrelated flag/code path) -- and there's nothing
-  for a volume to back.
+  for a volume to back. Both snippets always include `-daily-backup-time 03:00` and the one volume
+  `./selfieproxy-backups:/backups`, each flag with a one-line comment (no checkbox, no explanatory
+  text, no `mkdir` step on the page -- the user's call, kept minimal; Docker creates the folder,
+  and an agent run with `user:` that can't write it reports `not-writable` with a `chown` hint).
+  The folder holds the configuration copies and the agent key, see "Backup and restore". Leaving
+  out `-daily-backup-time` turns copies off; the agent defaults to none.
 
 ## Servers
 
@@ -337,8 +343,9 @@ Switching method and saving discards the previous method's credential rather tha
 Both credentials are encrypted at rest in servers.json with the same
 `NetworkServiceCredentialCipher` a Terminal/Remote Desktop secret uses, follow the same
 blank-means-unchanged / `••••••••` decoy-placeholder convention on edit, and are stripped from a
-configuration export (`WebConfig.withoutSecret`, `Server.withoutSecrets`) for the same reason --
-the ciphertext is bound to this host's key. `TunnelMapper` is the one place they're decrypted,
+manual configuration export (`Server.withoutSecrets`) for the same reason -- the ciphertext is
+bound to this host's key. Only a homelab agent's automatic copy carries them, re-encrypted to that
+agent's own age key (see "Backup and restore"). `TunnelMapper` is the one place they're decrypted,
 since boringproxy compares them as plaintext. The token is matched against either the bare value or
 the `Bearer <token>` form, so a client that adds the prefix itself and one that doesn't both work,
 and the matched header is stripped before the request is forwarded to the homelab (the agent's own
@@ -590,8 +597,8 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   never exported. Importing a Homelab that doesn't already exist on the target server always mints
   it a **brand-new** secret -- the import wizard's Homelabs step warns about this per item (only
   for the ones flagged New, see below), and the operator must re-paste the new secret into that
-  homelab's `.env` afterward. A Server's Terminal/Remote Desktop encrypted credentials are never
-  exported either (`Server.withoutSecrets`, `BackupService.buildManifest`) -- they're encrypted
+  homelab's `.env` afterward. In a *manual* export (the Export configuration page), a Server's
+  Terminal/Remote Desktop encrypted credentials are never exported either (`Server.withoutSecrets`, `BackupService.buildManifest`) -- they're encrypted
   with a key that never leaves this server (`NetworkServiceCredentialCipher`), so exported
   ciphertext would be undecryptable elsewhere; importing a Server with Terminal and/or Remote
   Desktop enabled lands each in the same "no credential stored yet" state as freshly enabling one
@@ -599,7 +606,8 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   protocol's Basic password / token is excluded on the same grounds (`WebConfig.withoutSecret`),
   but unlike Terminal/Remote Desktop there's no connect-time prompt to recover it -- an imported
   Server set to Basic or token authentication keeps the method and needs its credential re-entered
-  on its edit page before that gate can pass anyone. Also excluded:
+  on its edit page before that gate can pass anyone. (A homelab agent's automatic copy is the one
+  exception for credentials, see "Automatic copies in homelabs" below.) Also excluded:
   `selfieproxy-identity-provider`'s admin account and RSA signing key -- a configuration export
   must never be able to grant login access to a different server, so import never touches
   server-local auth material, only goes through the same `BoringProxyClient` REST calls the rest
@@ -634,8 +642,9 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   changed, an accepted minor simplification). The Servers step and the Local Websites step
   also show a per-item domain `<select>` (same ordering/labeling as
   the Add Server page's -- primary domain first, then every other registered domain
-  alphabetically) defaulting to the ZIP's own domain if it's still registered on this server, else
-  the primary domain (`BackupController.targetDomainsForServers`/`targetDomainsForSites`) -- this is what
+  alphabetically, then any of the ZIP's domains this server lacks as "(will be added)") defaulting
+  to the ZIP's own domain, registered or not (`BackupController.targetDomainsForServers`/
+  `targetDomainsForSites`; see "Domains are added automatically" below) -- this is what
   lets a restore land on a domain other than the one the export was originally taken from. Each
   step's chosen domains are carried forward to the next as `domain__<fqdn>` hidden fields (the
   wizard's stateless carry-forward idiom, extended one step further), plus a Select
@@ -682,6 +691,53 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   field (millisecond precision, ISO-8601 with UTC offset and zone id, e.g.
   `2026-07-19T14:32:10.123+02:00[Europe/Amsterdam]`) -- both are the browser's local time, not the
   server's.
+
+- **Users step** (`restore-users.html`, after Homelabs): non-admin Users from `manifest.users`,
+  New/Existing against `IdentityProviderClient.listUsers()`. Skipped when the ZIP has none or
+  `oidc.issuer-url` is set (`BackupService.usersSupported`); the Export page's Users list is hidden
+  likewise. Importing an Existing user replaces their password hash (the Overview step warns).
+  `InternalUsersController`'s `users-import` refuses the admin's username and non-bcrypt hashes.
+- **Domains are added automatically**: the Servers/Local Websites steps' per-item domain picker
+  defaults to the item's *original* domain even when this server doesn't have it, listed as
+  "`<domain>` (will be added)" (`BackupController.missingDomains`); the Overview step lists
+  `BackupService.domainsToAdd`, and `doApplyRestore`'s `addMissingDomains` saves each to
+  `DomainStore` before anything else. The manifest has no domain list of its own -- the domains
+  to add are derived from the chosen items' target domains.
+
+### Automatic copies in homelabs
+
+The disaster-recovery path (operator procedure: root `RESTORE.md`). Every external homelab agent
+started with `-daily-backup-time` and a `/backups` volume downloads the full export once a day at that time (UTC) through boringproxy, which forwards to
+`InternalBackupController`'s `GET /internal/configuration-export?recipient=<age1...>&agent=<name>`
+-- authenticated by the `X-Selfieproxy-Internal-Token` header (the same ephemeral internal REST
+token `InternalTokenProvider` reads, compared in constant time, re-read once on mismatch since
+boringproxy regenerates it on every restart), excluded from `SessionInterceptor`
+(`config/WebConfig.java`), refused for the hidden This Server agent, and never reachable from the
+public portal domain (boringproxy 404s `/internal*` there). `BackupService.writeAgentBackup` builds
+the everything-selected manifest in UTC, but instead of stripping credentials it decrypts each
+(`NetworkServiceCredentialCipher`) and re-encrypts it to the agent's public key
+(`AgentKeyCrypto.encrypt`, age X25519 via the `jagged` library -- the agent side is Go's
+`filippo.io/age`), stored as `"age:" + base64`, and sets `manifest.credentialsKeyId` (`k` + first
+6 hex of sha256 of the `age1...` string, same as the `-k<id>` in the agent's file name).
+
+On import, the upload step takes an optional agent key (file or pasted, never stored).
+`BackupService.stageRestore(zip, keyText)` decrypts every `age:` value once and re-encrypts it
+with *this* server's cipher, stored in the staged manifest as `"local:" + ciphertext`
+(`stageCredentials`); a wrong key is refused naming the key id the ZIP needs; without a key, or
+for a manual export, every credential is null. `rebuildForDomain` unwraps `local:` values
+(`unstageCredential`) and drops anything else. The Overview step shows Restored / Needs to be
+entered again per protected protocol (`BackupController.credentialStatuses`).
+`BackupManifest.users`/`credentialsKeyId` are optional fields, so `CURRENT_VERSION` stayed 5.
+
+Status: `HomelabCopiesService` reads boringproxy's `GET /rest/configuration-copies` (in-memory
+per-agent reports, refreshed hourly by each agent -- empty for up to an hour after a reverseproxy
+restart) into the Export page's "Automatic copies in homelabs" table, with a page warning when
+reports exist but none is from the last 48 hours (a notice instead when nothing has reported), and
+an "Off" status for a homelab that has never reported (copies not turned on), "Waiting for the first
+copy" for one that reported but has no copy yet (not a problem -- its first copy comes at the next
+copy time, up to 24 hours away, and the 48-hour page warning only counts homelabs with a copy), and
+a warning sign beside the homelab's name on the Homelabs list (`AgentListItem.backupProblem`,
+page render only, not the 2-second status refresh).
 
 ## Mapping to the boringproxy data model
 

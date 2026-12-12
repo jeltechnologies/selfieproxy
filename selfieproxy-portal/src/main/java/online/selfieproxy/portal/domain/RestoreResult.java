@@ -12,6 +12,8 @@ public record RestoreResult(
 		int homelabsRestored,
 		int serversRestored,
 		int localWebsitesRestored,
+		int usersRestored,
+		List<String> domainsAdded,
 		List<String> failures) {
 
 	public boolean hasFailures() {

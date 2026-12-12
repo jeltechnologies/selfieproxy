@@ -13,6 +13,7 @@ import org.springframework.web.client.RestClient;
 import online.selfieproxy.portal.identityprovider.dto.ApiErrorDto;
 import online.selfieproxy.portal.identityprovider.dto.CreateUserRequestDto;
 import online.selfieproxy.portal.identityprovider.dto.UpdateUserRequestDto;
+import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
 import online.selfieproxy.portal.identityprovider.dto.UserResultDto;
 import online.selfieproxy.portal.identityprovider.dto.UserSummaryDto;
 
@@ -106,6 +107,26 @@ public class IdentityProviderClient {
 				.uri("/internal/users/{username}", username)
 				.header(TOKEN_HEADER, token)
 				.body(request)
+				.retrieve()
+				.body(UserResultDto.class));
+	}
+
+	/** Every non-admin User with their password hash -- for a configuration export. */
+	public List<UserExportDto> exportUsers() {
+		return withToken(token -> restClient.get()
+				.uri("/internal/users-export")
+				.header(TOKEN_HEADER, token)
+				.retrieve()
+				.body(new ParameterizedTypeReference<List<UserExportDto>>() {
+				}));
+	}
+
+	/** Creates a User from a configuration export, or replaces an existing one's password hash. */
+	public UserResultDto importUser(UserExportDto user) {
+		return withToken(token -> restClient.post()
+				.uri("/internal/users-import")
+				.header(TOKEN_HEADER, token)
+				.body(user)
 				.retrieve()
 				.body(UserResultDto.class));
 	}

@@ -1,6 +1,7 @@
 package online.selfieproxy.portal.domain;
 
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 /**
  * An Application's Web protocol settings -- present only when Web is enabled. The underlying
@@ -67,5 +68,11 @@ public record WebConfig(
 	 */
 	public WebConfig withoutSecret() {
 		return new WebConfig(protocol, port, authMethod, basicUsername, null, tokenHeaderName, null, authExemptPaths);
+	}
+
+	/** Same settings with both credential slots passed through transform -- see Server.mapSecrets. */
+	public WebConfig mapSecrets(UnaryOperator<String> transform) {
+		return new WebConfig(protocol, port, authMethod, basicUsername, transform.apply(basicPassword), tokenHeaderName,
+				transform.apply(tokenValue), authExemptPaths);
 	}
 }

@@ -9,11 +9,51 @@
 			<div>
 				<h1>Export configuration</h1>
 				<p class="page-tagline">Use the exported configuration as backup, or import it to another server.</p>
-				<p class="page-subtitle">Choose what to include, then export a configuration ZIP. Agent secrets and
-					the admin login are never included -- importing a homelab always issues it a brand-new secret.</p>
+				<p class="page-subtitle">Choose what to include, then export a configuration ZIP. Agent secrets, the
+					admin login and stored passwords and tokens are never included -- importing a homelab always issues
+					it a brand-new secret.</p>
 				<p class="page-subtitle">The Appearance theme and SSH console settings are always included.</p>
 			</div>
 		</section>
+
+		<section class="homelab-copies">
+			<h2>Automatic copies in homelabs</h2>
+			<p class="page-subtitle">Every homelab agent with automatic copies turned on saves a full copy of this
+				configuration once a day, at the time set with -daily-backup-time, including users and the passwords and tokens of your servers, which only that
+				agent's key can unlock. If this server stops working, import the newest copy on a new server.</p>
+			<div class="warning" th:if="${homelabCopies.warning() != null}">
+				<p th:text="${homelabCopies.warning()}"></p>
+			</div>
+			<div class="notice" th:if="${homelabCopies.notice() != null}">
+				<p th:text="${homelabCopies.notice()}"></p>
+			</div>
+			<table class="list-table" th:unless="${#lists.isEmpty(homelabCopies.homelabs())}">
+				<thead>
+					<tr>
+						<th>Homelab</th>
+						<th>Newest copy</th>
+						<th>Size</th>
+						<th>Status</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr th:each="copy : ${homelabCopies.homelabs()}">
+						<td th:text="${copy.homelab()}"></td>
+						<td th:text="${copy.lastCopy() != null} ? ${copy.lastCopy()} : '-'"></td>
+						<td th:text="${copy.size() != null} ? ${copy.size()} : '-'"></td>
+						<td>
+							<span th:if="${!copy.reported()}" class="muted">Off</span>
+							<span th:if="${copy.reported() and copy.problem() == null and copy.lastCopy() != null}" class="status-badge status-badge-ok">OK</span>
+							<span th:if="${copy.reported() and copy.problem() == null and copy.lastCopy() == null}" class="muted">Waiting for the first copy</span>
+							<span th:if="${copy.problem() != null}" class="status-badge status-badge-error">Problem</span>
+							<span th:if="${copy.problem() != null}" th:text="${copy.problem()}"></span>
+						</td>
+					</tr>
+				</tbody>
+			</table>
+		</section>
+
+		<h2>Export now</h2>
 
 		<form id="backup-form" method="get" th:action="@{/export-configuration/download}">
 			<input type="hidden" id="backup-tz" name="tz" value="">
@@ -33,6 +73,15 @@
 				<label class="restore-item" th:each="homelab : ${manifest.homelabs()}">
 					<input type="checkbox" name="homelabs" th:value="${homelab}" checked>
 					<span th:text="${homelab}"></span>
+				</label>
+			</fieldset>
+
+			<fieldset th:if="${usersSupported and not #lists.isEmpty(manifest.usersOrEmpty())}">
+				<legend>Users</legend>
+				<p class="muted">Users keep their current password after an import.</p>
+				<label class="restore-item" th:each="user : ${manifest.usersOrEmpty()}">
+					<input type="checkbox" name="users" th:value="${user.username()}" checked>
+					<span th:text="${user.username()}"></span>
 				</label>
 			</fieldset>
 

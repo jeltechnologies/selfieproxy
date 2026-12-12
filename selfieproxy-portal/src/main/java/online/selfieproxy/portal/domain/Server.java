@@ -3,6 +3,7 @@ package online.selfieproxy.portal.domain;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -104,10 +105,21 @@ public record Server(
 
 	/** Same record with every credential slot cleared -- used when building a configuration export (see BackupService). */
 	public Server withoutSecrets() {
+		return mapSecrets(secret -> null);
+	}
+
+	/**
+	 * Same record with every credential slot (Web Basic password / token, Terminal and Remote
+	 * Desktop secret) passed through transform -- how BackupService re-encrypts them for a homelab
+	 * agent's key on export, and back to this server's own key on import. transform is never called
+	 * for an empty slot.
+	 */
+	public Server mapSecrets(UnaryOperator<String> transform) {
+		UnaryOperator<String> nullSafe = secret -> secret == null || secret.isEmpty() ? null : transform.apply(secret);
 		return new Server(subdomain, domain, homelabName, host,
-				web == null ? null : web.withoutSecret(),
-				terminal == null ? null : terminal.withoutSecret(),
-				remoteDesktop == null ? null : remoteDesktop.withoutSecret(),
+				web == null ? null : web.mapSecrets(nullSafe),
+				terminal == null ? null : terminal.withEncryptedSecret(nullSafe.apply(terminal.encryptedSecret())),
+				remoteDesktop == null ? null : remoteDesktop.withEncryptedSecret(nullSafe.apply(remoteDesktop.encryptedSecret())),
 				portForwarding);
 	}
 }
