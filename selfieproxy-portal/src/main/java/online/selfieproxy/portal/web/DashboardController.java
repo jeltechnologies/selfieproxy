@@ -129,8 +129,9 @@ public class DashboardController {
 	}
 
 	/**
-	 * Whether each server is actually reachable right now: its homelab connected, (for a Web-enabled
-	 * server) its domain's DNS actually pointing at this server, and (for a Port-Forwarding-enabled
+	 * Whether each server is actually reachable right now: its homelab connected, its domain's DNS
+	 * actually pointing at this server (for every server, whatever its protocols -- one rule is
+	 * easier to understand than a Web-only check), and (for a Port-Forwarding-enabled
 	 * server) the host's sshd actually configured to let that tunnel's remote-forward bind
 	 * non-loopback (see GatewayPortsChecker) -- offline=false means fully OK -- green
 	 * dot, no column text; true means red, with the specific problem(s) named rather than one
@@ -149,7 +150,7 @@ public class DashboardController {
 			if (!onlineByAgent.getOrDefault(server.homelabName(), false)) {
 				issues.add("Homelab " + server.homelabName() + " is disconnected.");
 			}
-			if (server.hasWeb() && domainService.hasDnsMismatch(server.fqdn(), serverIp)) {
+			if (domainService.hasDnsMismatch(server.fqdn(), serverIp)) {
 				issues.add("Domain not correctly configured.");
 			}
 			if (server.hasPortForwarding() && !gatewayPortsChecker.isConfigured()) {

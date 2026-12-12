@@ -215,7 +215,7 @@ host/IP.
   open the browser console flow instead (see "Connecting to a Server's Terminal or Remote Desktop"
   below). There is no separate "not exposed to the internet" indicator anywhere on this list, since
   which Connect buttons a row shows already makes that obvious. Whenever a row's Status dot is red
-  (`serverStatusMessage` -- homelab disconnected and/or a DNS mismatch, see `DashboardController`),
+  (`serverStatusMessage` -- homelab disconnected and/or a DNS mismatch of the Server's own FQDN -- checked for every Server whatever its protocols, not just Web, so one rule covers the whole list; see `DashboardController`),
   every Connect button in that row stays visible but is disabled (`aria-disabled="true"` +
   `tabindex="-1"`, `.button-small[aria-disabled="true"]` in style.css -- an `<a>` has no native
   disabled state, and removing `href` instead would also drop its title/styling context) rather
