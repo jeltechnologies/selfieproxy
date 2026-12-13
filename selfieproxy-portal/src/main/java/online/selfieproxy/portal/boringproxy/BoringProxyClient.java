@@ -179,9 +179,41 @@ public class BoringProxyClient {
 				}));
 	}
 
+	/** Every certificate file in boringproxy's certmagic storage: storage key -> base64 bytes. Private keys included, so only ever put in an agent-key-encrypted copy. */
+	public Map<String, String> exportCertificates() {
+		return withToken(token -> restClient.get()
+				.uri("/certificates")
+				.header("access_token", token)
+				.retrieve()
+				.body(new ParameterizedTypeReference<Map<String, String>>() {
+				}));
+	}
+
+	/** Stores the certificate files boringproxy doesn't have yet (existing ones are kept); returns how many it stored. */
+	public int importCertificates(Map<String, String> files) {
+		Map<String, Integer> result = withToken(token -> restClient.post()
+				.uri("/certificates")
+				.header("access_token", token)
+				.body(files)
+				.retrieve()
+				.body(new ParameterizedTypeReference<Map<String, Integer>>() {
+				}));
+		return result == null ? 0 : result.getOrDefault("imported", 0);
+	}
+
 	public TunnelDto createTunnel(CreateTunnelRequestDto request) {
 		return withToken(token -> restClient.post()
 				.uri("/tunnels")
+				.header("access_token", token)
+				.body(request)
+				.retrieve()
+				.body(TunnelDto.class));
+	}
+
+	/** Like createTunnel, but boringproxy answers at once and obtains the certificate in the background (self-signed until then) -- for a restore, which creates many tunnels. */
+	public TunnelDto createTunnelCertInBackground(CreateTunnelRequestDto request) {
+		return withToken(token -> restClient.post()
+				.uri("/tunnels?cert=background")
 				.header("access_token", token)
 				.body(request)
 				.retrieve()

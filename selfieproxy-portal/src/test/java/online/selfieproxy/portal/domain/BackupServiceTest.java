@@ -242,7 +242,7 @@ class BackupServiceTest {
 
 		verify(boringProxyClient, times(1)).createAgent("admin", "lab1");
 		verify(boringProxyClient, times(1)).createToken("admin", "lab1");
-		verify(boringProxyClient).createTunnel(any());
+		verify(boringProxyClient).createTunnelCertInBackground(any());
 		verify(serverStore).save(server);
 	}
 
@@ -297,7 +297,7 @@ class BackupServiceTest {
 		}
 
 		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
-		when(boringProxyClient.createTunnel(any())).thenAnswer(invocation -> {
+		when(boringProxyClient.createTunnelCertInBackground(any())).thenAnswer(invocation -> {
 			CreateTunnelRequestDto request = invocation.getArgument(0);
 			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",
 					request.clientPort(), Boolean.TRUE.equals(request.allowExternalTcp()), request.tlsTermination(),
@@ -312,7 +312,7 @@ class BackupServiceTest {
 
 		assertEquals(1, result.serversRestored());
 		assertTrue(result.failures().isEmpty(), "unexpected failures: " + result.failures());
-		verify(boringProxyClient, times(3)).createTunnel(any());
+		verify(boringProxyClient, times(3)).createTunnelCertInBackground(any());
 
 		ArgumentCaptor<Server> savedCaptor = ArgumentCaptor.forClass(Server.class);
 		verify(serverStore, atLeastOnce()).save(savedCaptor.capture());
@@ -420,7 +420,7 @@ class BackupServiceTest {
 		assertTrue(BackupService.isStagedCredential(staged.web().basicPassword()));
 		assertTrue(BackupService.isStagedCredential(staged.terminal().encryptedSecret()));
 
-		when(boringProxyClient.createTunnel(any())).thenAnswer(invocation -> {
+		when(boringProxyClient.createTunnelCertInBackground(any())).thenAnswer(invocation -> {
 			CreateTunnelRequestDto request = invocation.getArgument(0);
 			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",
 					request.clientPort(), false, request.tlsTermination(), false, false, "admin", "lab1", null, null, null, null);
@@ -434,6 +434,63 @@ class BackupServiceTest {
 		assertEquals("web-pass", cipher.decrypt(saved.getValue().web().basicPassword()));
 		assertEquals("ssh-pass", cipher.decrypt(saved.getValue().terminal().encryptedSecret()));
 		assertEquals("rdp-pass", cipher.decrypt(saved.getValue().remoteDesktop().encryptedSecret()));
+	}
+
+	@Test
+	void agentBackupCarriesCertificatesAndRestoreImportsOnlyThoseOfRestoredTunnels() throws Exception {
+		String issuer = "certificates/acme-v02.api.letsencrypt.org-directory/";
+		Map<String, String> certificates = Map.of(
+				issuer + "nas.example.com/nas.example.com.key", "c2VjcmV0LWtleQ==",
+				issuer + "nas.example.com/nas.example.com.crt", "Y2VydA==",
+				issuer + "other.example.com/other.example.com.key", "b3RoZXI=");
+		BackupService service = newService();
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+		when(serverStore.values()).thenReturn(List.of(protectedServer(cipher)));
+		when(localWebsiteStore.list()).thenReturn(List.of());
+		when(boringProxyClient.exportCertificates()).thenReturn(certificates);
+
+		byte[] zip = agentBackup(service);
+		String raw = new String(zip, java.nio.charset.StandardCharsets.ISO_8859_1);
+		assertTrue(raw.contains("certificates.age"), "copy must carry the certificates");
+		assertTrue(!raw.contains("c2VjcmV0LWtleQ"), "private keys must never be in the ZIP in plain text");
+
+		Path otherServer = tempDir.resolve("other-server");
+		Files.createDirectories(otherServer);
+		tempDir = otherServer;
+		BackupService target = newService();
+		when(boringProxyClient.createTunnelCertInBackground(any())).thenAnswer(invocation -> {
+			CreateTunnelRequestDto request = invocation.getArgument(0);
+			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",
+					request.clientPort(), false, request.tlsTermination(), false, false, "admin", "lab1", null, null, null, null);
+		});
+
+		String stagingId = target.stageRestore(new ByteArrayInputStream(zip), AGENT_KEY_FILE);
+		RestoreResult result = target.applyRestore(stagingId,
+				new RestoreSelection(List.of(), List.of("nas.example.com"), List.of(), Map.of()));
+		assertTrue(result.failures().isEmpty(), "unexpected failures: " + result.failures());
+
+		@SuppressWarnings("unchecked")
+		ArgumentCaptor<Map<String, String>> imported = ArgumentCaptor.forClass(Map.class);
+		org.mockito.InOrder order = org.mockito.Mockito.inOrder(boringProxyClient);
+		order.verify(boringProxyClient).importCertificates(imported.capture());
+		order.verify(boringProxyClient, atLeastOnce()).createTunnelCertInBackground(any());
+		assertEquals(Map.of(issuer + "nas.example.com/nas.example.com.key", "c2VjcmV0LWtleQ==",
+				issuer + "nas.example.com/nas.example.com.crt", "Y2VydA=="), imported.getValue());
+	}
+
+	@Test
+	void restoreWithoutAgentKeyImportsNoCertificates() throws Exception {
+		BackupService service = newService();
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+		when(serverStore.values()).thenReturn(List.of(protectedServer(cipher)));
+		when(localWebsiteStore.list()).thenReturn(List.of());
+		when(boringProxyClient.exportCertificates()).thenReturn(Map.of(
+				"certificates/acme-v02.api.letsencrypt.org-directory/nas.example.com/nas.example.com.key", "a2V5"));
+		byte[] zip = agentBackup(service);
+
+		String stagingId = service.stageRestore(new ByteArrayInputStream(zip));
+		service.applyRestore(stagingId, new RestoreSelection(List.of(), List.of("nas.example.com"), List.of(), Map.of()));
+		verify(boringProxyClient, org.mockito.Mockito.never()).importCertificates(any());
 	}
 
 	@Test
@@ -478,7 +535,7 @@ class BackupServiceTest {
 		assertFalse(BackupService.isStagedCredential(staged.terminal().encryptedSecret()));
 		assertEquals("alice", staged.web().basicUsername());
 
-		when(boringProxyClient.createTunnel(any())).thenAnswer(invocation -> {
+		when(boringProxyClient.createTunnelCertInBackground(any())).thenAnswer(invocation -> {
 			CreateTunnelRequestDto request = invocation.getArgument(0);
 			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",
 					request.clientPort(), false, request.tlsTermination(), false, false, "admin", "lab1", null, null, null, null);
@@ -543,7 +600,7 @@ class BackupServiceTest {
 		when(identityProviderClient.listUsers()).thenReturn(List.of(
 				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("admin", true),
 				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("carol", false)));
-		when(boringProxyClient.createTunnel(any())).thenAnswer(invocation -> {
+		when(boringProxyClient.createTunnelCertInBackground(any())).thenAnswer(invocation -> {
 			CreateTunnelRequestDto request = invocation.getArgument(0);
 			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",
 					request.clientPort(), false, request.tlsTermination(), false, false, "admin", "lab1", null, null, null, null);

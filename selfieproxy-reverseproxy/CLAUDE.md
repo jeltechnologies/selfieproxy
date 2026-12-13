@@ -36,7 +36,7 @@ go build -ldflags "-X main.Version=$(git describe --tags)"
 sudo setcap cap_net_bind_service=+ep boringproxy
 ```
 
-Tests: `go test -vet=off ./...` (`http_proxy_test.go`, `cert_events_test.go`, `agent_backup_test.go`) -- `-vet=off` because `go vet` already fails on pre-existing warnings in untouched code (which also blocks `go test`'s implicit vet step). No lint config.
+Tests: `go test -vet=off ./...` (`http_proxy_test.go`, `cert_events_test.go`, `agent_backup_test.go`, `certificates_backup_test.go`) -- `-vet=off` because `go vet` already fails on pre-existing warnings in untouched code (which also blocks `go test`'s implicit vet step). No lint config.
 
 ## Running
 
@@ -132,6 +132,17 @@ into the server that triggered the logout.
 
 OIDC discovery against `-oidc-issuer` runs in a background goroutine with retry/backoff (`StartOidcAuth`), never synchronously at startup -- `oidcAuthHolder` (an `atomic.Pointer[OidcAuthenticator]`) starts nil and every dispatch-path caller treats nil as "Selfieproxy is starting... please retry shortly" (503), not "single sign on disabled". This matters because boringproxy's own discovery call is an HTTP request that has to reach the single sign on server *through boringproxy's own listener* (the `-sso-domain` carve-out above) -- doing discovery synchronously before that listener starts would deadlock, since the listener can't be up yet during discovery's own call site in `main()`. `selfieproxy-identity-provider` boots concurrently with boringproxy (`docker-compose.yaml` has no `depends_on` between them -- both only wait on the `check-prerequisites` preflight), rather than waiting for boringproxy to report healthy first, so it's typically most of the way through its own (independent) Spring Boot startup by the time boringproxy's listener comes up. The retry backoff (`ssoDiscoveryMinWait`/`ssoDiscoveryMaxWait`, 250ms-3s) is deliberately short, since this is a same-host loopback call with no external rate limit to respect -- it exists only to bound the polling rate, not to protect a remote service.
 
+### Background certificates on tunnel create (`tunnel_manager.go`)
+
+`POST /rest/tunnels?cert=background` (the `cert-in-background` param inside `Api.CreateTunnel`,
+`RequestCreateTunnel`'s `certInBackground`) creates the tunnel straight away as `CertPending`
+(self-signed fallback meanwhile) instead of blocking on `manageSync`, and starts
+`obtainCertInBackground`, at most 4 at a time (`backgroundCertSlots`). On success it clears
+`CertPending` under the manager mutex and forgets the self-signed cert; on failure the tunnel stays
+pending and `startCertRetryLoop` takes over. Only selfieproxy-portal's configuration restore uses
+it; every other create still waits for the certificate. Clearing `CertPending` changes the tunnel
+the agent sees, so the agent re-bores that one tunnel once -- same as after a retry-loop success.
+
 ### Certificate events (`cert_events.go`)
 
 `newCertEventHandler` is certmagic's `OnEvent` hook, installed on `certmagic.Default` (server: `boringproxy.go`, agent: `agent.go`) *before* the first `certmagic.NewDefault()` -- background renewals run on a fresh `NewDefault()` config from the cache's `GetConfigForCert`, which copies `OnEvent` from `Default`, so setting it on `certConfig` alone would miss them. It must always return nil (a non-nil return from e.g. `cert_obtaining` aborts the operation). Two jobs:
@@ -178,6 +189,15 @@ the ZIP itself is built by selfieproxy-portal, see its CLAUDE.md's "Automatic co
   verifies the server's certificate -- unlike the agent's shared `httpClient`, which sets
   `InsecureSkipVerify` (meant for self-signed homelab backends, but also used for its own
   control-plane calls).
+
+- **Certificates** (`certificates_backup.go`). Admin-only `GET /rest/certificates` returns every
+  certmagic `certificates/<issuer>/<domain>/<domain>.crt|.key|.json` file (`certmagic.Default.Storage`,
+  JSON `{storageKey: base64}`); `POST` with the same shape stores the files that don't exist yet
+  (never overwrites) and answers `{"imported": n}`. Keys must be exactly that 4-segment shape --
+  anything else (ACME accounts, `..`) is ignored. ACME accounts are never exported: certmagic picks
+  the most recently written account, so importing one would switch the account. The portal puts
+  these, encrypted to the agent key, in each homelab copy and hands them back before recreating
+  tunnels on restore, so `manageSync` finds them in storage instead of asking the CA.
 
 ### TakingNames.io / namedrop integration
 

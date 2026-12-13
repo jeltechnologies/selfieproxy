@@ -202,7 +202,10 @@ func (m *TunnelManager) GetTunnels() map[string]Tunnel {
 	return m.db.GetTunnels()
 }
 
-func (m *TunnelManager) RequestCreateTunnel(tunReq Tunnel) (Tunnel, error) {
+// RequestCreateTunnel waits for the tunnel's certificate unless certInBackground is set: then the
+// tunnel is created at once as CertPending (self-signed fallback meanwhile) and the certificate
+// is obtained in a goroutine -- used by a configuration restore, which creates many tunnels.
+func (m *TunnelManager) RequestCreateTunnel(tunReq Tunnel, certInBackground bool) (Tunnel, error) {
 
 	if tunReq.Domain == "" {
 		return Tunnel{}, errors.New("Domain required")
@@ -212,8 +215,12 @@ func (m *TunnelManager) RequestCreateTunnel(tunReq Tunnel) (Tunnel, error) {
 		return Tunnel{}, errors.New("Owner required")
 	}
 
+	backgroundCert := false
 	if isManagedTlsTermination(tunReq.TlsTermination) {
-		if m.config.autoCerts {
+		if m.config.autoCerts && certInBackground {
+			tunReq.CertPending = true
+			backgroundCert = true
+		} else if m.config.autoCerts {
 			err := manageSync(context.Background(), m.certConfig, tunReq.Domain)
 			tunReq.CertPending = err != nil
 			if err != nil {
@@ -255,7 +262,46 @@ func (m *TunnelManager) RequestCreateTunnel(tunReq Tunnel) (Tunnel, error) {
 
 	m.db.SetTunnel(tunReq.Domain, tunReq)
 
+	if backgroundCert {
+		go m.obtainCertInBackground(tunReq.Domain)
+	}
+
 	return tunReq, nil
+}
+
+// backgroundCertSlots caps how many background certificate requests run at once, so a restore
+// of many tunnels doesn't send them all to the CA in the same second.
+var backgroundCertSlots = make(chan struct{}, 4)
+
+// obtainCertInBackground loads the certificate from storage (eg. restored from a configuration
+// copy) or obtains it from the CA, then clears CertPending. On failure the tunnel stays
+// CertPending and startCertRetryLoop keeps retrying.
+func (m *TunnelManager) obtainCertInBackground(domain string) {
+	backgroundCertSlots <- struct{}{}
+	defer func() { <-backgroundCertSlots }()
+
+	if _, exists := m.db.GetTunnel(domain); !exists {
+		return
+	}
+
+	err := manageSync(context.Background(), m.certConfig, domain)
+	if err != nil {
+		log.Printf("CertMagic error obtaining certificate for %s in the background, will keep retrying\n", domain)
+		log.Println(err)
+		return
+	}
+
+	m.mutex.Lock()
+	tun, exists := m.db.GetTunnel(domain)
+	if exists && tun.CertPending {
+		tun.CertPending = false
+		m.db.SetTunnel(domain, tun)
+	}
+	m.mutex.Unlock()
+
+	if m.selfSignedCerts != nil {
+		m.selfSignedCerts.Forget(domain)
+	}
 }
 
 func (m *TunnelManager) DeleteTunnel(domain string) error {

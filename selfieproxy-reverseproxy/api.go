@@ -467,7 +467,7 @@ func (a *Api) CreateTunnel(tokenData TokenData, params url.Values) (*Tunnel, err
 		ServerPort:       sshServerPort,
 	}
 
-	tunnel, err := a.tunMan.RequestCreateTunnel(request)
+	tunnel, err := a.tunMan.RequestCreateTunnel(request, params.Get("cert-in-background") == "on")
 	if err != nil {
 		return nil, err
 	}

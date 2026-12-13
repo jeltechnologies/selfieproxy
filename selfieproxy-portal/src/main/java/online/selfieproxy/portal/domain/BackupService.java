@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,6 +48,7 @@ import online.selfieproxy.portal.identityprovider.dto.UserSummaryDto;
 import online.selfieproxy.portal.security.AgentKeyCrypto;
 import online.selfieproxy.portal.security.NetworkServiceCredentialCipher;
 
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -76,6 +78,10 @@ public class BackupService {
 	private static final String MANIFEST_ENTRY = "manifest.json";
 	private static final String LOCAL_WEBSITES_PREFIX = "local-websites/";
 	private static final String LOGIN_SCREEN_IMAGES_PREFIX = "login-screen/";
+	/** boringproxy's certificate files (CertificateFiles JSON), age-encrypted to the agent key -- only in a homelab's automatic copy. */
+	private static final String CERTIFICATES_ENTRY = "certificates.age";
+	/** The same JSON in a staging directory, re-encrypted with this server's own key once the agent key unlocked it. */
+	private static final String STAGED_CERTIFICATES_ENTRY = "certificates.staged";
 	/** boringproxy's own error text for deleting a tunnel that's already gone -- see BoringProxyException, mirrors LocalWebsiteController.deleteTunnelIgnoringMissing. */
 	private static final String TUNNEL_MISSING_MESSAGE = "Tunnel doesn't exist";
 	/**
@@ -177,18 +183,40 @@ public class BackupService {
 				.toList();
 		writeZip(out, new BackupManifest(stripped.version(), stripped.createdAt(), stripped.sourcePrimaryDomain(),
 				stripped.homelabs(), servers, stripped.localWebsites(), stripped.theme(), stripped.terminalSettings(),
-				stripped.loginScreenSettings(), stripped.users(), AgentKeyCrypto.keyId(recipient)), includeLocalWebsiteFiles);
+				stripped.loginScreenSettings(), stripped.users(), AgentKeyCrypto.keyId(recipient)), includeLocalWebsiteFiles,
+				encryptedCertificates(recipient));
+	}
+
+	/** A restore that has the certificates skips asking the CA for every domain again. A copy without them still restores, just slower. */
+	private String encryptedCertificates(String recipient) {
+		try {
+			Map<String, String> files = boringProxyClient.exportCertificates();
+			if (files == null || files.isEmpty()) {
+				return null;
+			}
+			return AgentKeyCrypto.encrypt(objectMapper.writeValueAsString(files), recipient);
+		} catch (Exception e) {
+			log.warn("Configuration copy made without certificates: {}", e.getMessage());
+			return null;
+		}
 	}
 
 	private void writeZip(OutputStream out, BackupManifest manifest) throws IOException {
-		writeZip(out, manifest, true);
+		writeZip(out, manifest, true, null);
 	}
 
-	private void writeZip(OutputStream out, BackupManifest manifest, boolean includeLocalWebsiteFiles) throws IOException {
+	private void writeZip(OutputStream out, BackupManifest manifest, boolean includeLocalWebsiteFiles,
+			String encryptedCertificates) throws IOException {
 		try (ZipOutputStream zip = new ZipOutputStream(out)) {
 			zip.putNextEntry(new ZipEntry(MANIFEST_ENTRY));
 			zip.write(objectMapper.writeValueAsBytes(manifest));
 			zip.closeEntry();
+
+			if (encryptedCertificates != null) {
+				zip.putNextEntry(new ZipEntry(CERTIFICATES_ENTRY));
+				zip.write(encryptedCertificates.getBytes(StandardCharsets.UTF_8));
+				zip.closeEntry();
+			}
 
 			if (includeLocalWebsiteFiles) {
 				for (LocalWebsite site : manifest.localWebsites()) {
@@ -264,6 +292,7 @@ public class BackupService {
 		Files.createDirectories(dir);
 		try {
 			ZipUtils.extract(zipData, dir);
+			Files.deleteIfExists(dir.resolve(STAGED_CERTIFICATES_ENTRY));
 			BackupManifest manifest = readManifest(dir);
 			writeManifest(dir, withServers(manifest, manifest.servers().stream()
 					.map(server -> server.mapSecrets(secret -> AgentKeyCrypto.isEncrypted(secret) ? secret : null))
@@ -299,6 +328,7 @@ public class BackupService {
 			return;
 		}
 		verifyAgentKey(manifest, identity);
+		unlockCertificates(dir, identity);
 		UnaryOperator<String> transform = secret -> {
 			if (!AgentKeyCrypto.isEncrypted(secret)) {
 				return secret;
@@ -310,6 +340,51 @@ public class BackupService {
 			}
 		};
 		writeManifest(dir, withServers(manifest, manifest.servers().stream().map(server -> server.mapSecrets(transform)).toList()));
+	}
+
+	private void unlockCertificates(Path dir, String identity) throws IOException {
+		Path encrypted = dir.resolve(CERTIFICATES_ENTRY);
+		if (!Files.exists(encrypted)) {
+			return;
+		}
+		String json;
+		try {
+			json = AgentKeyCrypto.decrypt(Files.readString(encrypted, StandardCharsets.UTF_8).trim(), identity);
+		} catch (GeneralSecurityException e) {
+			throw new IllegalArgumentException(WRONG_KEY_MESSAGE, e);
+		}
+		Files.writeString(dir.resolve(STAGED_CERTIFICATES_ENTRY), credentialCipher.encrypt(json), StandardCharsets.UTF_8);
+		Files.delete(encrypted);
+	}
+
+	/**
+	 * Hands boringproxy the staged certificates of the domains this restore is about to create
+	 * tunnels for, before it creates them, so each tunnel finds its certificate in storage instead
+	 * of waiting for the CA. boringproxy keeps any certificate it already has.
+	 */
+	private void restoreCertificates(Path stagingDir, Set<String> fqdns, List<String> failures) {
+		Path staged = stagingDir.resolve(STAGED_CERTIFICATES_ENTRY);
+		if (fqdns.isEmpty() || !Files.exists(staged)) {
+			return;
+		}
+		try {
+			Map<String, String> files = objectMapper.readValue(
+					credentialCipher.decrypt(Files.readString(staged, StandardCharsets.UTF_8)),
+					new TypeReference<Map<String, String>>() {
+					});
+			Map<String, String> selected = files.entrySet().stream()
+					.filter(e -> {
+						String[] parts = e.getKey().split("/");
+						return parts.length == 4 && fqdns.contains(parts[2]);
+					})
+					.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+			if (!selected.isEmpty()) {
+				int imported = boringProxyClient.importCertificates(selected);
+				log.info("Restored {} certificate files from the configuration copy", imported);
+			}
+		} catch (Exception e) {
+			failures.add("Certificates: " + e.getMessage());
+		}
 	}
 
 	private static BackupManifest withServers(BackupManifest manifest, List<Server> servers) {
@@ -597,15 +672,31 @@ public class BackupService {
 			}
 		}
 
+		Map<String, LocalWebsite> sitesByFqdn = manifest.localWebsites().stream()
+				.collect(Collectors.toMap(LocalWebsite::fqdn, s -> s));
+
+		Set<String> tunnelFqdns = new HashSet<>();
+		for (Server server : importedServers) {
+			tunnelMapper.tunnelPlans(server, OWNER).values().forEach(plan -> tunnelFqdns.add(plan.fqdn()));
+			tunnelMapper.portForwardingTunnelPlans(server, OWNER).forEach(plan -> tunnelFqdns.add(plan.fqdn()));
+		}
+		for (String fqdnKey : selection.localWebsiteFqdns()) {
+			LocalWebsite original = sitesByFqdn.get(fqdnKey);
+			if (original != null) {
+				tunnelFqdns.add(new LocalWebsite(original.label(),
+						selection.domainOverridesByFqdn().getOrDefault(fqdnKey, original.domain()), original.redirectTo(),
+						false).fqdn());
+			}
+		}
+		restoreCertificates(stagingDir, tunnelFqdns, failures);
+
 		boolean deletedAny = false;
 		for (Server server : importedServers) {
 			for (TunnelMapper.ProtocolTunnel plan : tunnelMapper.tunnelPlans(server, OWNER).values()) {
-				deleteTunnelIgnoringMissing(plan.fqdn());
-				deletedAny = true;
+				deletedAny |= deleteTunnelIgnoringMissing(plan.fqdn());
 			}
 			for (TunnelMapper.ProtocolTunnel plan : tunnelMapper.portForwardingTunnelPlans(server, OWNER)) {
-				deleteTunnelIgnoringMissing(plan.fqdn());
-				deletedAny = true;
+				deletedAny |= deleteTunnelIgnoringMissing(plan.fqdn());
 			}
 		}
 		if (deletedAny) {
@@ -619,8 +710,6 @@ public class BackupService {
 			}
 		}
 
-		Map<String, LocalWebsite> sitesByFqdn = manifest.localWebsites().stream()
-				.collect(Collectors.toMap(LocalWebsite::fqdn, s -> s));
 		int localWebsitesRestored = 0;
 		for (String fqdnKey : selection.localWebsiteFqdns()) {
 			LocalWebsite original = sitesByFqdn.get(fqdnKey);
@@ -639,9 +728,10 @@ public class BackupService {
 						selection.domainOverridesByFqdn().getOrDefault(fqdnKey, original.domain()), original.redirectTo(),
 						false);
 				String fqdn = site.fqdn();
-				deleteTunnelIgnoringMissing(fqdn);
-				sleep();
-				boringProxyClient.createTunnel(toLocalWebsiteTunnelRequest(fqdn));
+				if (deleteTunnelIgnoringMissing(fqdn)) {
+					sleep();
+				}
+				boringProxyClient.createTunnelCertInBackground(toLocalWebsiteTunnelRequest(fqdn));
 				staticSiteProvisioner.provision(fqdn, site.redirectTo());
 				if (!site.isRedirect()) {
 					restoreLocalWebsiteContent(stagingDir, fqdnKey, fqdn);
@@ -765,7 +855,7 @@ public class BackupService {
 			if (live.contains(entry.getValue().fqdn())) {
 				continue;
 			}
-			TunnelDto tunnel = boringProxyClient.createTunnel(entry.getValue().request());
+			TunnelDto tunnel = boringProxyClient.createTunnelCertInBackground(entry.getValue().request());
 			if (entry.getKey() == ServerProtocol.TERMINAL) {
 				server = server.withTerminalExposedPort(tunnel.tunnelPort());
 				portsChanged = true;
@@ -776,7 +866,7 @@ public class BackupService {
 		}
 		for (TunnelMapper.ProtocolTunnel plan : tunnelMapper.portForwardingTunnelPlans(server, OWNER)) {
 			if (!live.contains(plan.fqdn())) {
-				boringProxyClient.createTunnel(plan.request());
+				boringProxyClient.createTunnelCertInBackground(plan.request());
 			}
 		}
 		if (portsChanged) {
@@ -784,13 +874,16 @@ public class BackupService {
 		}
 	}
 
-	private void deleteTunnelIgnoringMissing(String domain) {
+	/** Returns whether a tunnel was actually deleted -- only then is the teardown wait needed. */
+	private boolean deleteTunnelIgnoringMissing(String domain) {
 		try {
 			boringProxyClient.deleteTunnel(domain);
+			return true;
 		} catch (BoringProxyException e) {
 			if (!TUNNEL_MISSING_MESSAGE.equals(e.getMessage())) {
 				throw e;
 			}
+			return false;
 		}
 	}
 

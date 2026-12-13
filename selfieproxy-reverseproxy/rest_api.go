@@ -58,6 +58,7 @@ func NewRestApi(config *Config, db *Database, auth *Auth, api *Api, internalToke
 
 	mux.HandleFunc("/cert-renewal-failures", restApi.handleCertRenewalFailures)
 	mux.HandleFunc("/configuration-copies", restApi.handleConfigurationCopies)
+	mux.HandleFunc("/certificates", restApi.handleCertificates)
 
 	return restApi
 }
@@ -209,6 +210,9 @@ func (a *RestApi) handleTunnelsCollection(w http.ResponseWriter, r *http.Request
 		if err != nil {
 			writeJSONError(w, 400, err.Error())
 			return
+		}
+		if r.URL.Query().Get("cert") == "background" {
+			values.Set("cert-in-background", "on")
 		}
 
 		tunnel, err := a.api.CreateTunnel(tokenData, values)

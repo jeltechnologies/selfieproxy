@@ -689,8 +689,13 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   Cancel, rather than being hidden -- clicking it abandons the current staged file (same effect as
   Cancel) and returns to the upload step so the admin can pick a different ZIP. The Overview step's
   final warning (when something was actually selected) is that importing cannot be undone.
-  Clicking Finish shows an "Importing, please wait..." spinner overlay (`restore-wizard.js`), since
-  creating each Web tunnel waits on its certificate. Applying (`POST
+  Clicking Finish shows an "Importing, please wait..." spinner overlay (`restore-wizard.js`). Every
+  tunnel an import creates goes through `BoringProxyClient.createTunnelCertInBackground` (`POST
+  /tunnels?cert=background`, the user's call 2026-12-13): boringproxy answers at once and gets the
+  certificate in the background, so an import never waits on the CA -- certificate warnings for the
+  first seconds/minutes are accepted. The 2s teardown wait only runs when a tunnel was actually
+  deleted (`deleteTunnelIgnoringMissing` returns whether it was), so a restore onto a fresh server
+  doesn't wait at all. Applying (`POST
   /import-configuration/{stagingId}/apply`, fed by the Overview step's hidden fields) saves every
   selected Server's record first, then deletes the old tunnels of all of them with one 2s wait, then
   creates the tunnels (skipping any already live, eg. made by `TunnelRepairService` meanwhile) --
@@ -760,6 +765,23 @@ no key). `rebuildForDomain` unwraps `local:` values
 (`unstageCredential`) and drops anything else. The Overview step shows Restored / Needs to be
 entered again per protected protocol (`BackupController.credentialStatuses`).
 `BackupManifest.users`/`credentialsKeyId` are optional fields, so `CURRENT_VERSION` stayed 5.
+
+TLS certificates (added 2026-12-13, so a restore doesn't wait on the CA for every domain --
+boringproxy's tunnel create blocks on `manageSync`, 5-20 s per domain): `writeAgentBackup` fetches
+boringproxy's `GET /rest/certificates` (`BoringProxyClient.exportCertificates`, storage key ->
+base64, every `certificates/<issuer>/<domain>/*` file, private keys included, ACME accounts never)
+and stores it age-encrypted to the agent key as a separate `certificates.age` ZIP entry (not in the
+manifest). Only agent copies carry it -- a browser export has no key to encrypt with. If fetching
+fails the copy is made without it (logged warning). `unlockCredentials` decrypts it and rewrites it
+as `certificates.staged` (this server's cipher; any such entry in an uploaded ZIP is deleted at
+stage time). `doApplyRestore` then, before deleting/creating any tunnel, POSTs to
+`/rest/certificates` only the files whose domain is one of the tunnels it's about to create (every
+imported Server's tunnel plans + port forwarding plans + each Local Website's target fqdn) --
+boringproxy stores only files it doesn't already have, so a newer certificate is never replaced.
+boringproxy's background certificate job then loads each from storage with no CA call. Skipping the agent key means no
+certificates. A domain moved by the domain picker simply has no matching certificate. The old ACME
+account is deliberately not copied (certmagic would switch to it as the most recently written
+account); certificates from it renew via `cert_events.go`'s ARI self-heal.
 
 Status: `HomelabCopiesService` reads boringproxy's `GET /rest/configuration-copies` (in-memory
 per-agent reports, refreshed hourly by each agent -- empty for up to an hour after a reverseproxy

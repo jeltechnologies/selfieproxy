@@ -365,7 +365,9 @@ server once a day at that time (a copy time missed while the agent is down is si
 so it can be restored on a new server if this one becomes unreachable -- the operator-facing
 procedure is `RESTORE.md` at this repo root. The copy includes users (password hashes) and every
 Server's stored passwords/tokens, the latter encrypted with `age` to a key the agent generates and
-keeps beside the copies (`/backups/selfieproxy-agent.key`); the server never stores that key. Flow:
+keeps beside the copies (`/backups/selfieproxy-agent.key`); the server never stores that key. The
+TLS certificates (with private keys) are in it too, encrypted to the same key, so a restore with
+the key doesn't have to request every certificate again. Flow:
 agent `GET /api/configuration-export?recipient=age1...` on the admin domain (agent-scoped token
 only) -> boringproxy forwards it to the portal's `GET /internal/configuration-export` on
 `127.0.0.1:8081` with the internal REST token -> the portal streams the ZIP. Agents report status
