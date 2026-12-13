@@ -180,9 +180,9 @@ every homelab-management redirect target it directly, not `/`).
   text, no `mkdir` step on the page -- the user's call, kept minimal; Docker creates the folder,
   and an agent run with `user:` that can't write it reports `not-writable` with a `chown` hint).
   The folder holds the configuration copies and the agent key, see "Backup and restore". Both
-  snippets also show `-backup-local-websites` commented out (a header comment line in the docker run
-  form, a `# - -backup-local-websites` line in the compose form): it's off by default, so copies stay
-  small, and an operator uncomments it to also save local website files. Leaving
+  snippets also pass `-backup-local-websites` (on by default in the snippets since 2026-12-13, the
+  user's call; the agent flag itself still defaults to off), so copies also save local website
+  files; an operator removes it to keep copies small. Leaving
   out `-daily-backup-time` turns copies off; the agent defaults to none.
 
 ## Servers
@@ -744,7 +744,7 @@ the everything-selected manifest in UTC, but instead of stripping credentials it
 6 hex of sha256 of the `age1...` string).
 
 Local website files are left out of an agent copy unless the agent runs with
-`-backup-local-websites` (`InternalBackupController`'s `localWebsites` param,
+`-backup-local-websites` or it is the agent's very first copy (empty folder) (`InternalBackupController`'s `localWebsites` param,
 `writeAgentBackup(out, recipient, includeLocalWebsiteFiles)`); the sites' settings are always in
 it. On import, `restoreLocalWebsiteContent` skips any site whose files aren't in the ZIP, so an
 existing site keeps its content and a new one starts empty. A browser export always includes them.

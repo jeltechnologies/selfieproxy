@@ -84,7 +84,7 @@
 				"# --network host  Remove this flag to run the agent on Windows or macOS.\n" +
 				"# --user 1000:1000  Optional, replace with your own UID:GID to avoid running as root.\n" +
 				"# -daily-backup-time  Saves a configuration copy in ./selfieproxy-backups every day at this time (UTC).\n" +
-				"# -backup-local-websites  Optional, add it to also save the files of local websites in the copies.\n" +
+				"# -backup-local-websites  Also saves the files of local websites in the copies.\n" +
 				"docker run -d --name selfieproxy-reverseproxy --restart unless-stopped \\\n" +
 				"  --network host \\\n" +
 				"  -v \"$(pwd)/selfieproxy-backups:/backups\" \\\n" +
@@ -92,7 +92,8 @@
 				"  -server " + adminDomain + " \\\n" +
 				"  -secret \"" + secretValue + "\" \\\n" +
 				"  -agent-name " + name + " \\\n" +
-				"  -daily-backup-time 03:00";
+				"  -daily-backup-time 03:00 \\\n" +
+				"  -backup-local-websites";
 
 			dockerCompose.textContent =
 				"services:\n" +
@@ -114,7 +115,7 @@
 				"      - " + name + "\n" +
 				"      - -daily-backup-time  # Saves a configuration copy in ./selfieproxy-backups every day at this time (UTC)\n" +
 				"      - \"03:00\"\n" +
-				"      # - -backup-local-websites  # Optional, also saves the files of local websites in the copies\n";
+				"      - -backup-local-websites  # Also saves the files of local websites in the copies\n";
 		};
 
 		renderConnectInfo();

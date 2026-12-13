@@ -169,7 +169,7 @@ func (b *configBackup) runOnce(ctx context.Context, copyNow bool) backupStatus {
 	keyId := backupKeyId(recipient)
 
 	if newest := newestBackup(files); copyNow {
-		saved, err := b.download(ctx, dir, recipient, keyId)
+		saved, err := b.download(ctx, dir, recipient, keyId, b.config.LocalWebsites || len(files) == 0)
 		if err != nil {
 			if ctx.Err() != nil {
 				return backupStatus{}
@@ -346,13 +346,13 @@ func backupKeyCreated(text, path string) time.Time {
 
 var unsafeFileNameChars = regexp.MustCompile(`[^a-z0-9.-]`)
 
-func (b *configBackup) download(ctx context.Context, dir, recipient, keyId string) (*backupFile, error) {
+func (b *configBackup) download(ctx context.Context, dir, recipient, keyId string, localWebsites bool) (*backupFile, error) {
 	ctx, cancel := context.WithTimeout(ctx, backupDownloadTime)
 	defer cancel()
 
 	query := url.Values{}
 	query.Set("recipient", recipient)
-	if b.config.LocalWebsites {
+	if localWebsites {
 		query.Set("local_websites", "true")
 	}
 	reqUrl := fmt.Sprintf("https://%s/api/configuration-export?%s", b.agent.server, query.Encode())
