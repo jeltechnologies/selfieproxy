@@ -99,21 +99,33 @@ Selfie Proxy includes:
    sudo ufw allow 22/tcp
    ```
 
-   If you later expose a server using Port Forwarding (see the admin portal's
-   Servers page), also open whichever port you choose as its "Port exposed to the internet"
-   — that's a separate, arbitrary port you pick per server, so it isn't covered by the three
-   above and needs its own firewall rule (`sudo ufw allow <port>/tcp`) before it's reachable.
-   Port Forwarding also requires `GatewayPorts clientspecified` in `/etc/ssh/sshd_config`
-   (then `sudo systemctl restart sshd`) — mandatory for Port Forwarding, not needed otherwise.
+3. Enable Port Forwarding (optional). Port Forwarding provides direct protocol access to the homelab. This comes with security risks and is therefore disabled by default. Only use Port Forwarding as a last resort, and only when you understand networking. You do not need Port Forwarding for SSH and Remote Desktop access to your homelab.
 
-3. On the server, download the compose file and env template:
+   Port Forwarding needs firewall rules and a change in the SSH configuration.
+
+   ### Firewall rules for Port Forwarding
+
+   Open the port with `sudo ufw allow <port>/tcp`.
+
+   ### SSH configuration
+
+   Port Forwarding requires the server's SSH configuration to allow `GatewayPorts clientspecified`.
+   You can do this by adding a file to `/etc/ssh/sshd_config.d`, or by running the following convenience script:
+
+   ```bash
+   echo 'GatewayPorts clientspecified' | sudo tee /etc/ssh/sshd_config.d/00-selfieproxy.conf \
+     && sudo sshd -t && { sudo systemctl restart ssh 2>/dev/null || sudo systemctl restart sshd; }
+   sudo sshd -T | grep -i gatewayports
+   ```
+
+4. On the server, download the compose file and env template:
 
    ```bash
    curl -O https://raw.githubusercontent.com/jeltechnologies/selfieproxy/main/docker-compose.yaml
    curl -o .env https://raw.githubusercontent.com/jeltechnologies/selfieproxy/main/.env.example
    ```
 
-4. Edit `.env`:
+5. Edit `.env`:
 
    ```
    PRIMARY_DOMAIN=example.com
@@ -124,13 +136,13 @@ Selfie Proxy includes:
    `ADMIN_PORTAL_BOOTSTRAP_PASSWORD` is a one-time seed — you're forced to change it on
    first login, after which it's no longer used.
 
-5. Start it:
+6. Start it:
 
    ```bash
    docker compose up -d
    ```
 
-6. Visit `selfieproxy.<your domain>`, log in with the credentials from step 4, and set a
+7. Visit `selfieproxy.<your domain>`, log in with the credentials from step 5, and set a
    new password. The portal then walks you through connecting your first homelab and
    exposing your first server.
 
