@@ -179,8 +179,8 @@ public class BackupController {
 
 	@PostMapping("/import-configuration/{stagingId}/replace")
 	public String replace(@PathVariable String stagingId, RedirectAttributes redirectAttributes) {
-		redirectAttributes.addFlashAttribute("result", backupService.replaceAll(stagingId));
-		return "redirect:/import-configuration";
+		redirectAttributes.addFlashAttribute("importResult", backupService.replaceAll(stagingId));
+		return "redirect:/homelabs";
 	}
 
 	private static final String MODE_MERGE = "merge";
@@ -315,8 +315,8 @@ public class BackupController {
 		RestoreSelection selection = new RestoreSelection(nullToEmpty(homelabs), nullToEmpty(servers),
 				nullToEmpty(localWebsites), domainOverrides(allParams), nullToEmpty(users));
 		RestoreResult result = backupService.applyRestore(stagingId, selection);
-		redirectAttributes.addFlashAttribute("result", result);
-		return "redirect:/import-configuration";
+		redirectAttributes.addFlashAttribute("importResult", result);
+		return "redirect:/homelabs";
 	}
 
 	/** Per-item default target domain: the ZIP's own domain if it's still registered on this server, else the primary domain -- same fallback rule for both categories below. */

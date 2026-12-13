@@ -629,8 +629,12 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   non-admin User, and every homelab *not* in the ZIP -- homelabs that are in the ZIP are kept, so
   their secrets and connected agents keep working; This Server and the admin are never touched)
   and imports everything in the ZIP at its original domains (missing ones are added). Both modes
-  end on the upload page with the result plus a fixed note that homelab keys may have changed, so
-  homelabs may need to be reconfigured. Text on these pages is kept minimal by the user's request.
+  redirect to the Homelabs page (`/homelabs`, the user's call 2026-12-13 -- not back to the upload
+  page), where the `importResult` flash attribute opens a dialog (`agents.html`'s
+  `#import-result-overlay`, OK closes it via `agents.js`) with the counts, added domains, failures,
+  and, only when `homelabsRestored > 0` (homelabs the import created, each with a brand-new
+  secret -- existing ones keep theirs), a warning that those secrets were renewed for security
+  reasons, so each agent's `docker-compose.yaml` needs the new secret and a restart. Text on these pages is kept minimal by the user's request.
   For the merge wizard (plus any
   errors/result flashed back from the flow below). Uploading a ZIP (`POST
   /import-configuration/stage`) extracts it into a staging directory and validates `manifest.json`
@@ -710,7 +714,7 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   Homelab with a fresh secret; existing Homelabs are left untouched. A failure importing one item is
   recorded and never aborts the rest of the import. The staging directory is removed once the import completes
   or is cancelled (`POST /import-configuration/{stagingId}/cancel`, available from every wizard
-  step), and either action redirects back to `/import-configuration`.
+  step); completing goes to `/homelabs` with the result dialog, cancelling back to `/import-configuration`.
 - **Download filename**: `selfieproxy-config-export-<domain>-<timestamp>.zip`, where the timestamp
   reflects the *browser's* local timezone, not the server's -- `backup.js` reads
   `Intl.DateTimeFormat().resolvedOptions().timeZone` and fills a hidden `tz` field on the export

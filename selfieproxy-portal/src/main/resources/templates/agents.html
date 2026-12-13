@@ -49,6 +49,29 @@
 		</table>
 	</main>
 
+	<div id="import-result-overlay" class="overlay overlay-open" th:if="${importResult != null}">
+		<div class="overlay-card overlay-card-wide">
+			<p>
+				Imported <strong th:text="${importResult.homelabsRestored()}"></strong> homelab(s),
+				<strong th:text="${importResult.usersRestored()}"></strong> user(s),
+				<strong th:text="${importResult.serversRestored()}"></strong> server(s), and
+				<strong th:text="${importResult.localWebsitesRestored()}"></strong> local website(s).
+			</p>
+			<p th:unless="${#lists.isEmpty(importResult.domainsAdded())}">
+				Added to Domains: <strong th:text="${#strings.listJoin(importResult.domainsAdded(), ', ')}"></strong>.
+				Make sure each domain and its wildcard record point to this server.
+			</p>
+			<div class="warning" th:if="${importResult.homelabsRestored() > 0}">
+				For security reasons, the secrets of the imported homelabs have been renewed. Update the
+				secret in each homelab agent's <code>docker-compose.yaml</code> and restart the agent.
+			</div>
+			<ul class="errors" th:if="${importResult.hasFailures()}">
+				<li th:each="f : ${importResult.failures()}" th:text="${f}"></li>
+			</ul>
+			<button type="button" id="close-import-result" class="button">OK</button>
+		</div>
+	</div>
+
 	<script th:src="@{/js/agents.js}"></script>
 
 	<footer th:replace="~{fragments/layout :: footer}"></footer>
