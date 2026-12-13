@@ -166,6 +166,10 @@ public class BackupService {
 	 * AgentKeyCrypto and stageRestore.
 	 */
 	public void writeAgentBackup(OutputStream out, String recipient) throws IOException {
+		writeAgentBackup(out, recipient, false);
+	}
+
+	public void writeAgentBackup(OutputStream out, String recipient, boolean includeLocalWebsiteFiles) throws IOException {
 		BackupManifest stripped = buildManifest(ZoneOffset.UTC);
 		List<Server> servers = serverStore.values().stream()
 				.map(server -> server.mapSecrets(secret -> AgentKeyCrypto.encrypt(credentialCipher.decrypt(secret), recipient)))
@@ -173,18 +177,24 @@ public class BackupService {
 				.toList();
 		writeZip(out, new BackupManifest(stripped.version(), stripped.createdAt(), stripped.sourcePrimaryDomain(),
 				stripped.homelabs(), servers, stripped.localWebsites(), stripped.theme(), stripped.terminalSettings(),
-				stripped.loginScreenSettings(), stripped.users(), AgentKeyCrypto.keyId(recipient)));
+				stripped.loginScreenSettings(), stripped.users(), AgentKeyCrypto.keyId(recipient)), includeLocalWebsiteFiles);
 	}
 
 	private void writeZip(OutputStream out, BackupManifest manifest) throws IOException {
+		writeZip(out, manifest, true);
+	}
+
+	private void writeZip(OutputStream out, BackupManifest manifest, boolean includeLocalWebsiteFiles) throws IOException {
 		try (ZipOutputStream zip = new ZipOutputStream(out)) {
 			zip.putNextEntry(new ZipEntry(MANIFEST_ENTRY));
 			zip.write(objectMapper.writeValueAsBytes(manifest));
 			zip.closeEntry();
 
-			for (LocalWebsite site : manifest.localWebsites()) {
-				String fqdn = site.fqdn();
-				staticSiteProvisioner.writeEntries(fqdn, LOCAL_WEBSITES_PREFIX + fqdn + "/", zip);
+			if (includeLocalWebsiteFiles) {
+				for (LocalWebsite site : manifest.localWebsites()) {
+					String fqdn = site.fqdn();
+					staticSiteProvisioner.writeEntries(fqdn, LOCAL_WEBSITES_PREFIX + fqdn + "/", zip);
+				}
 			}
 
 			writeLoginScreenImages(manifest.loginScreenSettings(), zip);
@@ -839,6 +849,9 @@ public class BackupService {
 	/** sourceFqdn is where the content lives in the staged ZIP (local-websites/&lt;sourceFqdn&gt;/); targetFqdn is where it's restored to -- they differ whenever the restore wizard retargeted the site to a different domain than the ZIP's own. */
 	private void restoreLocalWebsiteContent(Path stagingDir, String sourceFqdn, String targetFqdn) throws IOException {
 		Path siteDir = stagingDir.resolve("local-websites").resolve(sourceFqdn);
+		if (!Files.isDirectory(siteDir)) {
+			return;
+		}
 		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(buffer)) {
 			ZipUtils.writeDirectoryEntries(siteDir, "", zip);

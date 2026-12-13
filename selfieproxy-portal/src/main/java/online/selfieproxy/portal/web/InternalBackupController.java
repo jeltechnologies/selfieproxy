@@ -49,6 +49,7 @@ public class InternalBackupController {
 	@GetMapping("/internal/configuration-export")
 	public void export(@RequestHeader(name = "X-Selfieproxy-Internal-Token", required = false) String token,
 			@RequestParam(required = false) String recipient, @RequestParam(required = false) String agent,
+			@RequestParam(defaultValue = "false") boolean localWebsites,
 			HttpServletResponse response) throws IOException {
 		if (!validToken(token)) {
 			reject(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid internal token");
@@ -66,7 +67,7 @@ public class InternalBackupController {
 		response.setHeader("X-Selfieproxy-Primary-Domain", boringProxyProperties.primaryDomain());
 		response.setHeader("X-Selfieproxy-Key-Id", AgentKeyCrypto.keyId(recipient));
 		log.info("Building configuration copy for homelab {}", agent);
-		backupService.writeAgentBackup(response.getOutputStream(), recipient);
+		backupService.writeAgentBackup(response.getOutputStream(), recipient, localWebsites);
 	}
 
 	/** boringproxy writes a fresh token on every start, so a mismatch is re-read once before refusing -- same as BoringProxyClient's 401 retry. */

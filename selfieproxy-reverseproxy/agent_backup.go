@@ -37,9 +37,6 @@ const (
 	backupCheckEvery   = time.Hour
 	backupDownloadTime = 30 * time.Minute
 	backupTimeLayout   = "2006-01-02-150405"
-	// Older copy names, still read, never written.
-	backupOldTimeLayout       = "2006-01-02_150405"
-	backupOldMinuteTimeLayout = "2006-01-02_1504"
 	// How long the status stays key-replaced after a new key was made while copies made with
 	// an older key were still in the folder -- long enough to be noticed, short enough not to
 	// leave a permanent warning on the portal.
@@ -47,7 +44,6 @@ const (
 )
 
 var backupFilePattern = regexp.MustCompile(`^backup-configuration-(.+)-(\d{4}-\d{2}-\d{2}-\d{6})\.zip$`)
-var backupOldFilePattern = regexp.MustCompile(`^selfieproxy-config-export-(.+)-(\d{4}-\d{2}-\d{2}_\d{4}(?:\d{2})?)-(k[0-9a-f]{6})\.zip$`)
 
 type BackupConfig struct {
 	Dir string
@@ -56,6 +52,7 @@ type BackupConfig struct {
 	KeepDaily   int
 	KeepWeekly  int
 	KeepMonthly int
+	LocalWebsites bool
 }
 
 type backupFile struct {
@@ -225,21 +222,11 @@ func listBackupFiles(dir string) ([]backupFile, error) {
 		if entry.IsDir() {
 			continue
 		}
-		layout := backupTimeLayout
-		fileKeyId := ""
 		match := backupFilePattern.FindStringSubmatch(entry.Name())
 		if match == nil {
-			match = backupOldFilePattern.FindStringSubmatch(entry.Name())
-			if match == nil {
-				continue
-			}
-			layout = backupOldTimeLayout
-			if len(match[2]) == len(backupOldMinuteTimeLayout) {
-				layout = backupOldMinuteTimeLayout
-			}
-			fileKeyId = match[3]
+			continue
 		}
-		t, err := time.ParseInLocation(layout, match[2], time.UTC)
+		t, err := time.ParseInLocation(backupTimeLayout, match[2], time.UTC)
 		if err != nil {
 			continue
 		}
@@ -247,7 +234,7 @@ func listBackupFiles(dir string) ([]backupFile, error) {
 		if info, err := entry.Info(); err == nil {
 			size = info.Size()
 		}
-		files = append(files, backupFile{name: entry.Name(), time: t, keyId: fileKeyId, size: size})
+		files = append(files, backupFile{name: entry.Name(), time: t, size: size})
 	}
 	return files, nil
 }
@@ -356,6 +343,9 @@ func (b *configBackup) download(ctx context.Context, dir, recipient, keyId strin
 
 	query := url.Values{}
 	query.Set("recipient", recipient)
+	if b.config.LocalWebsites {
+		query.Set("local_websites", "true")
+	}
 	reqUrl := fmt.Sprintf("https://%s/api/configuration-export?%s", b.agent.server, query.Encode())
 	req, err := http.NewRequestWithContext(ctx, "GET", reqUrl, nil)
 	if err != nil {

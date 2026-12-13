@@ -59,9 +59,6 @@ func TestBackupRetention(t *testing.T) {
 		for _, h := range []int{3, 9} {
 			ts := now.AddDate(0, 0, -d).Add(time.Duration(h-12) * time.Hour)
 			name := fmt.Sprintf("backup-configuration-example.com-%s.zip", ts.Format(backupTimeLayout))
-			if d == 399 {
-				name = fmt.Sprintf("selfieproxy-config-export-example.com-%s-kabcdef.zip", ts.Format(backupOldTimeLayout))
-			}
 			os.WriteFile(filepath.Join(dir, name), nil, 0644)
 			files = append(files, backupFile{name: name, time: ts})
 		}
@@ -136,19 +133,6 @@ func TestParseBackupTime(t *testing.T) {
 		if _, err := ParseBackupTime(in); err == nil {
 			t.Fatalf("%q accepted", in)
 		}
-	}
-}
-
-func TestBackupFileNamesOldAndNew(t *testing.T) {
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "selfieproxy-config-export-example.com-2026-12-11_0300-kabcdef.zip"), nil, 0644)
-	os.WriteFile(filepath.Join(dir, "selfieproxy-config-export-example.com-2026-12-12_030012-kabcdef.zip"), nil, 0644)
-	files, _ := listBackupFiles(dir)
-	if len(files) != 2 {
-		t.Fatalf("listed %d", len(files))
-	}
-	if want := time.Date(2026, 12, 12, 3, 0, 12, 0, time.UTC); !newestBackup(files).time.Equal(want) {
-		t.Fatalf("newest %v", newestBackup(files).time)
 	}
 }
 

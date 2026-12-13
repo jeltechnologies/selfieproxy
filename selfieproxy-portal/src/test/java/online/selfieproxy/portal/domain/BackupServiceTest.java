@@ -563,4 +563,28 @@ class BackupServiceTest {
 		verify(boringProxyClient, never()).deleteAgent(any(), eq("lab1"));
 		assertNull(domainStore.find("old.org"));
 	}
+
+	@Test
+	void agentBackupLeavesOutLocalWebsiteFilesUnlessAskedAndImportKeepsExistingContent() throws Exception {
+		BackupService service = newService();
+		LocalWebsite site = new LocalWebsite("www", "example.com", null, false);
+		when(boringProxyClient.listAgents()).thenReturn(Map.of());
+		when(serverStore.values()).thenReturn(List.of());
+		when(localWebsiteStore.list()).thenReturn(List.of(site));
+
+		ByteArrayOutputStream small = new ByteArrayOutputStream();
+		service.writeAgentBackup(small, AGENT_RECIPIENT);
+		verify(staticSiteProvisioner, never()).writeEntries(any(), any(), any());
+		ByteArrayOutputStream full = new ByteArrayOutputStream();
+		service.writeAgentBackup(full, AGENT_RECIPIENT, true);
+		verify(staticSiteProvisioner).writeEntries(eq("www.example.com"), any(), any());
+
+		String stagingId = service.stageRestore(new ByteArrayInputStream(small.toByteArray()));
+		RestoreResult result = service.applyRestore(stagingId,
+				new RestoreSelection(List.of(), List.of(), List.of("www.example.com"), Map.of()));
+		assertTrue(result.failures().isEmpty(), "unexpected failures: " + result.failures());
+		assertEquals(1, result.localWebsitesRestored());
+		verify(staticSiteProvisioner).provision("www.example.com", null);
+		verify(staticSiteProvisioner, never()).replaceContents(any(), any());
+	}
 }

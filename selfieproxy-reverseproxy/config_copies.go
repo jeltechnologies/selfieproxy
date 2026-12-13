@@ -104,6 +104,9 @@ func (a *Api) handleConfigurationExport(w http.ResponseWriter, r *http.Request) 
 	query := url.Values{}
 	query.Set("recipient", r.URL.Query().Get("recipient"))
 	query.Set("agent", agent)
+	if r.URL.Query().Get("local_websites") == "true" {
+		query.Set("localWebsites", "true")
+	}
 	portalUrl := fmt.Sprintf("http://127.0.0.1:%d/internal/configuration-export?%s", a.config.portalPort, query.Encode())
 
 	req, err := http.NewRequestWithContext(r.Context(), "GET", portalUrl, nil)

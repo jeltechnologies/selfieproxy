@@ -179,7 +179,10 @@ every homelab-management redirect target it directly, not `/`).
   `./selfieproxy-backups:/backups`, each flag with a one-line comment (no checkbox, no explanatory
   text, no `mkdir` step on the page -- the user's call, kept minimal; Docker creates the folder,
   and an agent run with `user:` that can't write it reports `not-writable` with a `chown` hint).
-  The folder holds the configuration copies and the agent key, see "Backup and restore". Leaving
+  The folder holds the configuration copies and the agent key, see "Backup and restore". Both
+  snippets also show `-backup-local-websites` commented out (a header comment line in the docker run
+  form, a `# - -backup-local-websites` line in the compose form): it's off by default, so copies stay
+  small, and an operator uncomments it to also save local website files. Leaving
   out `-daily-backup-time` turns copies off; the agent defaults to none.
 
 ## Servers
@@ -739,6 +742,12 @@ the everything-selected manifest in UTC, but instead of stripping credentials it
 (`AgentKeyCrypto.encrypt`, age X25519 via the `jagged` library -- the agent side is Go's
 `filippo.io/age`), stored as `"age:" + base64`, and sets `manifest.credentialsKeyId` (`k` + first
 6 hex of sha256 of the `age1...` string).
+
+Local website files are left out of an agent copy unless the agent runs with
+`-backup-local-websites` (`InternalBackupController`'s `localWebsites` param,
+`writeAgentBackup(out, recipient, includeLocalWebsiteFiles)`); the sites' settings are always in
+it. On import, `restoreLocalWebsiteContent` skips any site whose files aren't in the ZIP, so an
+existing site keeps its content and a new one starts empty. A browser export always includes them.
 
 On import, the upload page takes only the ZIP. `stageRestore(zip)` keeps `age:` values staged
 as-is; when the manifest has `credentialsKeyId` (an agent copy -- a browser export never does),

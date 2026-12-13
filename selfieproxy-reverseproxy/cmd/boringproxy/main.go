@@ -110,6 +110,7 @@ func main() {
 		keepDaily := flagSet.Int("backup-keep-daily", 7, "Days to keep the newest configuration copy of each day")
 		keepWeekly := flagSet.Int("backup-keep-weekly", 26, "Weeks after that to keep the newest copy of each week")
 		keepMonthly := flagSet.Int("backup-keep-monthly", 6, "Months after that to keep the newest copy of each month")
+		backupLocalWebsites := flagSet.Bool("backup-local-websites", false, "Include the files of local websites in configuration copies")
 
 		err := flagSet.Parse(os.Args[2:])
 		if err != nil {
@@ -138,7 +139,7 @@ func main() {
 			if err != nil {
 				fail("-daily-backup-time: " + err.Error())
 			}
-			backup = &boringproxy.BackupConfig{Dir: agentBackupDir, At: at, KeepDaily: *keepDaily, KeepWeekly: *keepWeekly, KeepMonthly: *keepMonthly}
+			backup = &boringproxy.BackupConfig{Dir: agentBackupDir, At: at, KeepDaily: *keepDaily, KeepWeekly: *keepWeekly, KeepMonthly: *keepMonthly, LocalWebsites: *backupLocalWebsites}
 		}
 
 		config := &boringproxy.AgentConfig{

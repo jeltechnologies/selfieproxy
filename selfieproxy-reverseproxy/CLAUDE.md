@@ -48,7 +48,7 @@ Tests: `go test -vet=off ./...` (`http_proxy_test.go`, `cert_events_test.go`, `a
 
 Key server flags: `-admin-domain`, `-portal-domain`/`-portal-port`, `-sso-domain`/`-sso-port`, `-oidc-issuer`/`-oidc-client-id`/`-oidc-client-secret`, `-sso-idle-minutes`/`-sso-max-minutes` (default `30`/`600`, i.e. 30 minutes idle / 10 hours absolute -- see the OIDC section below), `-db-dir`, `-cert-dir`, `-http-port`/`-https-port`, `-allow-http`, `-acme-use-staging`, `-ssh-server-port` (default `22` -- see "What this is" above for why this only changes what agents are told, not the host sshd's own listening port), `-stealth-mode` (default `false` -- see "What this is" above), `-debug` (logs every request -- timestamp, remote IP, method, host, path -- to stdout; off by default since every agent poll and portal auto-refresh would otherwise log a line).
 
-Key agent flags: `-server`, `-secret`, `-agent-name`, `-user`, `-poll-interval-ms` (min 100ms, 0 disables polling), `-dns-server`, `-daily-backup-time` (24-hour `HH:MM` UTC; configuration copies are off when not set -- `-no-config-copies` is still accepted but ignored, so an older command line doesn't crash), `-backup-keep-daily`/`-backup-keep-weekly`/`-backup-keep-monthly` (default `7`/`26`/`6`, see "Automatic configuration copies" below).
+Key agent flags: `-server`, `-secret`, `-agent-name`, `-user`, `-poll-interval-ms` (min 100ms, 0 disables polling), `-dns-server`, `-daily-backup-time` (24-hour `HH:MM` UTC; configuration copies are off when not set -- `-no-config-copies` is still accepted but ignored, so an older command line doesn't crash), `-backup-keep-daily`/`-backup-keep-weekly`/`-backup-keep-monthly` (default `7`/`26`/`6` -- about 12 months, ~38 copies, ~30 MB at 800 KB each, kept after the user considered 3 months on 2026-12-13; see "Automatic configuration copies" below), `-backup-local-websites` (default off: copies then hold local websites' settings but not their files, which keeps them small; on adds `local_websites=true` to the download, forwarded to the portal as `localWebsites=true`).
 
 Upstream boringproxy has a `-behind-proxy` flag on both server and agent that appends to (rather than overwrites) a downstream-supplied `X-Forwarded-For` -- this fork removes it entirely (`http_proxy.go`'s `proxyRequest`/`proxyWebsocket`, `boringproxy.go`, `agent.go`, `cmd/boringproxy/main.go`) rather than keep it default-off. Trusting a client-supplied XFF value is only safe if the previous hop is fully controlled and known to have sanitized it -- a guarantee this deployment can't make (a self-hosted reverse-tunnel engine has no fixed, trusted "upstream LB" of its own). `X-Forwarded-For` is now unconditionally set to the real, non-spoofable immediate peer IP in every proxying path (plain HTTP and websocket), same as the flag's default (and only ever used) behavior. This was investigated after a report that the agent-side half of this flag (`agent.go`'s old `behindProxy` field) was already dead code for Selfie Proxy specifically -- it only ever fired for `Tunnel.TlsTermination == "client"`, a value `selfieproxy-portal`'s `TunnelMapper` never produces (it only emits `"server"`/`"client-tls"`/`"server-tls"`/`"passthrough"`) -- but removing the flag entirely closes off the underlying footgun rather than leaving unreachable-but-present machinery that a future change could silently reactivate.
 
@@ -161,12 +161,12 @@ the ZIP itself is built by selfieproxy-portal, see its CLAUDE.md's "Automatic co
   `AGE-SECRET-KEY-1...` line) -- never overwriting an existing or invalid one. Creating it while
   copies already exist logs a loud warning, and the status is `key-replaced` for 7 days while any
   copy made with another key id remains (read from each copy's `manifest.json`
-  `credentialsKeyId`, `copyKeyId`; old-named copies carry it in their name). Once a day, exactly at `-daily-backup-time` (`BackupConfig.At`; the loop sleeps until whichever of the
+  `credentialsKeyId`, `copyKeyId`). Once a day, exactly at `-daily-backup-time` (`BackupConfig.At`; the loop sleeps until whichever of the
   hourly tick and `nextBackupTime` comes first), it downloads to a
   `.tmp` file, checks the ZIP contains `manifest.json`, and renames it to
   `backup-configuration-<domain>-<yyyy-MM-dd-HHmmss UTC>.zip` (0644; seconds keep names unique,
-  an existing name is never overwritten, and older `selfieproxy-config-export-...-k<6hex>.zip`
-  names are still read, so retention keeps pruning them).
+  an existing name is never overwritten). Older `selfieproxy-config-export-...` copies are not
+  recognised at all (the user's call), so retention never touches them.
   No catch-up: a copy time missed while the agent was down is skipped (the user's call), so a new
   agent's first copy comes at the next copy time; a failed copy isn't retried either, and its
   `error` status keeps being reported until the next attempt (`configBackup.lastCopyError`). Retention keeps the
