@@ -167,9 +167,12 @@ the ZIP itself is built by selfieproxy-portal, see its CLAUDE.md's "Automatic co
   `backup-configuration-<domain>-<yyyy-MM-dd-HHmmss UTC>.zip` (0644; seconds keep names unique,
   an existing name is never overwritten). Older `selfieproxy-config-export-...` copies are not
   recognised at all (the user's call), so retention never touches them.
-  No catch-up: a copy time missed while the agent was down is skipped (the user's call), so a new
-  agent's first copy comes at the next copy time; a failed copy isn't retried either, and its
-  `error` status keeps being reported until the next attempt (`configBackup.lastCopyError`). Retention keeps the
+  On every agent start it makes a copy right away (`configBackup.startupCopyPending`, the user's
+  call 2026-12-13); if that first copy fails (eg. network not up yet after a homelab reboot) it is
+  retried on each hourly tick until one succeeds. Otherwise no catch-up: a copy time missed while the
+  agent was down is skipped, and a failed daily copy isn't retried -- its `error` status keeps being
+  reported until the next attempt (`configBackup.lastCopyError`). Restarting the agent several
+  times a day is harmless: retention keeps only the newest copy per day. Retention keeps the
   newest per day / ISO week / month within the three keep flags, always the newest copy, and only
   ever touches files matching that name pattern. Downloads use their own `backupHttpClient` that
   verifies the server's certificate -- unlike the agent's shared `httpClient`, which sets

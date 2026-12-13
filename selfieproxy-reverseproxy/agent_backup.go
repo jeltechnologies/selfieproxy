@@ -48,10 +48,10 @@ var backupFilePattern = regexp.MustCompile(`^backup-configuration-(.+)-(\d{4}-\d
 type BackupConfig struct {
 	Dir string
 	// At is the time of day the copy is made, as an offset from midnight UTC.
-	At          time.Duration
-	KeepDaily   int
-	KeepWeekly  int
-	KeepMonthly int
+	At            time.Duration
+	KeepDaily     int
+	KeepWeekly    int
+	KeepMonthly   int
 	LocalWebsites bool
 }
 
@@ -73,7 +73,8 @@ type configBackup struct {
 	config BackupConfig
 	agent  *Agent
 	// lastCopyError is why the last copy attempt failed, reported until the next attempt.
-	lastCopyError string
+	lastCopyError      string
+	startupCopyPending bool
 }
 
 // backupHttpClient verifies the server's certificate, unlike the agent's own httpClient: a copy
@@ -88,15 +89,19 @@ var backupHttpClient = &http.Client{
 func (b *configBackup) run(ctx context.Context) {
 	log.Printf("Configuration copies: saving a copy in %s every day at %s UTC", b.config.Dir, formatBackupTime(b.config.At))
 	next := nextBackupTime(time.Now().UTC(), b.config.At)
+	b.startupCopyPending = true
 	for {
-		// Only at the copy time itself: a copy time missed while the agent was down is skipped.
-		copyNow := !time.Now().UTC().Before(next)
-		if copyNow {
+		copyNow := b.startupCopyPending
+		if !time.Now().UTC().Before(next) {
+			copyNow = true
 			next = nextBackupTime(time.Now().UTC(), b.config.At)
 		}
 		status := b.runOnce(ctx, copyNow)
 		if ctx.Err() != nil {
 			return
+		}
+		if b.lastCopyError == "" {
+			b.startupCopyPending = false
 		}
 		b.report(ctx, status)
 
@@ -170,7 +175,11 @@ func (b *configBackup) runOnce(ctx context.Context, copyNow bool) backupStatus {
 				return backupStatus{}
 			}
 			b.lastCopyError = err.Error()
-			log.Printf("Configuration copies: could not save a copy, next try at %s UTC tomorrow: %v", formatBackupTime(b.config.At), err)
+			if b.startupCopyPending {
+				log.Printf("Configuration copies: could not save the first copy, next try in an hour: %v", err)
+			} else {
+				log.Printf("Configuration copies: could not save a copy, next try at %s UTC tomorrow: %v", formatBackupTime(b.config.At), err)
+			}
 			return backupStatus{status: "error", detail: err.Error(), newest: newest, keyId: keyId}
 		}
 		b.lastCopyError = ""

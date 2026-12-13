@@ -766,8 +766,8 @@ per-agent reports, refreshed hourly by each agent -- empty for up to an hour aft
 restart) into the Export page's "Automatic copies in homelabs" table, with a page warning when
 reports exist but none is from the last 48 hours (a notice instead when nothing has reported), and
 an "Off" status for a homelab that has never reported (copies not turned on), "Waiting for the first
-copy" for one that reported but has no copy yet (not a problem -- its first copy comes at the next
-copy time, up to 24 hours away, and the 48-hour page warning only counts homelabs with a copy), and
+copy" for one that reported but has no copy yet (normally brief -- the agent makes its first copy as
+soon as it starts, and the 48-hour page warning only counts homelabs with a copy), and
 a warning sign beside the homelab's name on the Homelabs list (`AgentListItem.backupProblem`,
 page render only, not the 2-second status refresh).
 
