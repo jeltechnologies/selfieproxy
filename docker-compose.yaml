@@ -56,6 +56,7 @@ services:
       - ./data/selfieproxy/sites-conf:/sites-conf
       - ./data/selfieproxy/sites:/sites
       - /etc/ssh/sshd_config:/etc/ssh/sshd_config:ro
+      - /etc/ssh/sshd_config.d:/etc/ssh/sshd_config.d:ro
     ports:
       - "127.0.0.1:8081:8080"
     logging: *default-logging

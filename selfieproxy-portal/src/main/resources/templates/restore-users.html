@@ -27,7 +27,7 @@
 				</div>
 				<div th:each="user : ${manifest.usersOrEmpty()}">
 					<label class="restore-item">
-						<input type="checkbox" name="users" th:value="${user.username()}">
+						<input type="checkbox" name="users" th:value="${user.username()}" checked>
 						<span th:text="${user.username()}"></span>
 						<span th:if="${existingUsers.contains(user.username())}" class="status-badge status-badge-existing">Existing</span>
 						<span th:unless="${existingUsers.contains(user.username())}" class="status-badge status-badge-new">New</span>

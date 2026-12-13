@@ -25,7 +25,7 @@
 				</div>
 				<div th:each="homelab : ${manifest.homelabs()}">
 					<label class="restore-item">
-						<input type="checkbox" name="homelabs" th:value="${homelab}">
+						<input type="checkbox" name="homelabs" th:value="${homelab}" checked>
 						<span th:text="${homelab}"></span>
 						<span th:if="${existingHomelabs.contains(homelab)}" class="status-badge status-badge-existing">Existing</span>
 						<span th:unless="${existingHomelabs.contains(homelab)}" class="status-badge status-badge-new">New</span>

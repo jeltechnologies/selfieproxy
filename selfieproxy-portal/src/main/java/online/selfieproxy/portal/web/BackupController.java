@@ -109,36 +109,92 @@ public class BackupController {
 
 	/** Import configuration page: upload form, plus any errors/result flashed back from the staging/apply flow below. */
 	@GetMapping("/import-configuration")
-	public String restorePage() {
+	public String restorePage(Model model) {
+		model.addAttribute("mode", MODE_MERGE);
 		return "restore";
 	}
 
 	@PostMapping("/import-configuration/stage")
 	public String stage(@RequestParam("backupZip") MultipartFile backupZip,
-			@RequestParam(name = "agentKeyFile", required = false) MultipartFile agentKeyFile,
-			@RequestParam(name = "agentKey", required = false) String agentKey, Model model) throws IOException {
+			@RequestParam(name = "mode", defaultValue = MODE_MERGE) String mode, Model model) throws IOException {
 		if (backupZip.isEmpty()) {
 			model.addAttribute("errors", List.of("Choose a configuration export ZIP file to upload."));
+			model.addAttribute("mode", mode);
 			return "restore";
-		}
-		// The key file is a few lines of text; anything big isn't one, and is never read whole.
-		String keyText = agentKey;
-		if (agentKeyFile != null && !agentKeyFile.isEmpty()) {
-			if (agentKeyFile.getSize() > 4096) {
-				model.addAttribute("errors", List.of("The agent key file is not valid. Choose the selfieproxy-agent.key file from the homelab's selfieproxy-backups folder."));
-				return "restore";
-			}
-			keyText = new String(agentKeyFile.getBytes(), StandardCharsets.UTF_8);
 		}
 		String stagingId;
 		try {
-			stagingId = backupService.stageRestore(backupZip.getInputStream(), keyText);
+			stagingId = backupService.stageRestore(backupZip.getInputStream());
 		} catch (IllegalArgumentException e) {
 			model.addAttribute("errors", List.of(e.getMessage()));
+			model.addAttribute("mode", mode);
 			return "restore";
 		}
 		BackupManifest manifest = backupService.readStagedManifest(stagingId);
-		return "redirect:/import-configuration/" + stagingId + "/" + firstStep(manifest);
+		if (manifest.hasEncryptedCredentials()) {
+			return "redirect:/import-configuration/" + stagingId + "/agent-key?mode=" + normalizeMode(mode);
+		}
+		return "redirect:" + afterKeyUrl(stagingId, manifest, mode);
+	}
+
+	@GetMapping("/import-configuration/{stagingId}/agent-key")
+	public String agentKeyStep(@PathVariable String stagingId,
+			@RequestParam(name = "mode", defaultValue = MODE_MERGE) String mode, Model model) {
+		BackupManifest manifest = backupService.readStagedManifest(stagingId);
+		model.addAttribute("stagingId", stagingId);
+		model.addAttribute("mode", normalizeMode(mode));
+		model.addAttribute("skipUrl", afterKeyUrl(stagingId, manifest, mode));
+		return "restore-agent-key";
+	}
+
+	@PostMapping("/import-configuration/{stagingId}/agent-key")
+	public String unlockCredentials(@PathVariable String stagingId,
+			@RequestParam(name = "agentKeyFile", required = false) MultipartFile agentKeyFile,
+			@RequestParam(name = "mode", defaultValue = MODE_MERGE) String mode, Model model) throws IOException {
+		String error = null;
+		if (agentKeyFile == null || agentKeyFile.isEmpty()) {
+			error = "Choose the agent key file, or click Skip.";
+		} else if (agentKeyFile.getSize() > 4096) {
+			error = "This is not an agent key.";
+		} else {
+			try {
+				backupService.unlockCredentials(stagingId, new String(agentKeyFile.getBytes(), StandardCharsets.UTF_8));
+			} catch (IllegalArgumentException e) {
+				error = e.getMessage();
+			}
+		}
+		if (error != null) {
+			model.addAttribute("errors", List.of(error));
+			return agentKeyStep(stagingId, mode, model);
+		}
+		return "redirect:" + afterKeyUrl(stagingId, backupService.readStagedManifest(stagingId), mode);
+	}
+
+	@GetMapping("/import-configuration/{stagingId}/replace")
+	public String replaceStep(@PathVariable String stagingId, Model model) {
+		model.addAttribute("stagingId", stagingId);
+		model.addAttribute("manifest", backupService.readStagedManifest(stagingId));
+		return "restore-replace";
+	}
+
+	@PostMapping("/import-configuration/{stagingId}/replace")
+	public String replace(@PathVariable String stagingId, RedirectAttributes redirectAttributes) {
+		redirectAttributes.addFlashAttribute("result", backupService.replaceAll(stagingId));
+		return "redirect:/import-configuration";
+	}
+
+	private static final String MODE_MERGE = "merge";
+	private static final String MODE_REPLACE = "replace";
+
+	private static String normalizeMode(String mode) {
+		return MODE_REPLACE.equals(mode) ? MODE_REPLACE : MODE_MERGE;
+	}
+
+	private String afterKeyUrl(String stagingId, BackupManifest manifest, String mode) {
+		if (MODE_REPLACE.equals(mode)) {
+			return "/import-configuration/" + stagingId + "/replace";
+		}
+		return "/import-configuration/" + stagingId + "/" + firstStep(manifest);
 	}
 
 	/** Wizard step (homelabs): every homelab in the staged manifest, New/Existing against live agents, unchecked until the admin actively picks one. Skipped entirely (see firstStep/nextStep) when the export has no homelabs. */

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html th:attr="data-theme=${theme}" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(title='Selfie Proxy - Import configuration')}"></head>
+<body>
+	<header th:replace="~{fragments/layout :: topbar(active='import')}"></header>
+
+	<main class="page">
+		<section class="page-header">
+			<div>
+				<h1>Restore from backup</h1>
+				<p class="page-subtitle">All current homelabs, users, servers, local websites and domains are removed, then everything in the ZIP is imported.</p>
+			</div>
+		</section>
+
+		<ul>
+			<li><strong th:text="${#lists.size(manifest.homelabs())}"></strong> homelab(s)</li>
+			<li><strong th:text="${#lists.size(manifest.usersOrEmpty())}"></strong> user(s)</li>
+			<li><strong th:text="${#lists.size(manifest.servers())}"></strong> server(s)</li>
+			<li><strong th:text="${#lists.size(manifest.localWebsites())}"></strong> local website(s)</li>
+		</ul>
+
+		<p class="warning-strong">This cannot be undone.</p>
+
+		<form id="cancel-form" method="post" th:action="@{/import-configuration/{stagingId}/cancel(stagingId=${stagingId})}"></form>
+
+		<form id="apply-form" method="post" th:action="@{/import-configuration/{stagingId}/replace(stagingId=${stagingId})}">
+			<div class="button-panel">
+				<button type="submit" form="cancel-form" class="button">Back</button>
+				<button type="submit" class="button button-danger">Restore</button>
+				<button type="submit" form="cancel-form" class="button button-cancel">Cancel</button>
+			</div>
+		</form>
+	</main>
+
+	<div id="importing-overlay" class="overlay">
+		<div class="overlay-card overlay-card-status">
+			<div class="spinner"></div>
+			<p>Restoring, please wait...</p>
+		</div>
+	</div>
+
+	<script th:src="@{/js/restore-wizard.js}"></script>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -1,11 +1,13 @@
 package online.selfieproxy.portal.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -313,7 +315,7 @@ class BackupServiceTest {
 		verify(boringProxyClient, times(3)).createTunnel(any());
 
 		ArgumentCaptor<Server> savedCaptor = ArgumentCaptor.forClass(Server.class);
-		verify(serverStore).save(savedCaptor.capture());
+		verify(serverStore, atLeastOnce()).save(savedCaptor.capture());
 		Server saved = savedCaptor.getValue();
 		assertEquals(55555, saved.terminal().exposedPort());
 		assertNull(saved.remoteDesktop());
@@ -428,7 +430,7 @@ class BackupServiceTest {
 		assertTrue(result.failures().isEmpty(), "unexpected failures: " + result.failures());
 
 		ArgumentCaptor<Server> saved = ArgumentCaptor.forClass(Server.class);
-		verify(serverStore).save(saved.capture());
+		verify(serverStore, atLeastOnce()).save(saved.capture());
 		assertEquals("web-pass", cipher.decrypt(saved.getValue().web().basicPassword()));
 		assertEquals("ssh-pass", cipher.decrypt(saved.getValue().terminal().encryptedSecret()));
 		assertEquals("rdp-pass", cipher.decrypt(saved.getValue().remoteDesktop().encryptedSecret()));
@@ -444,7 +446,7 @@ class BackupServiceTest {
 
 		IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
 				() -> service.stageRestore(new ByteArrayInputStream(zip), OTHER_AGENT_KEY));
-		assertTrue(e.getMessage().contains("ka47310"), e.getMessage());
+		assertEquals("This agent key does not belong to this ZIP.", e.getMessage());
 		assertThrows(IllegalArgumentException.class,
 				() -> service.stageRestore(new ByteArrayInputStream(zip), "not a key"));
 	}
@@ -470,12 +472,23 @@ class BackupServiceTest {
 		when(localWebsiteStore.list()).thenReturn(List.of());
 		byte[] zip = agentBackup(service);
 
-		String stagingId = service.stageRestore(new ByteArrayInputStream(zip), null);
+		String stagingId = service.stageRestore(new ByteArrayInputStream(zip));
 		Server staged = service.readStagedManifest(stagingId).servers().get(0);
-		assertNull(staged.web().basicPassword());
-		assertNull(staged.terminal().encryptedSecret());
-		assertNull(staged.remoteDesktop().encryptedSecret());
+		assertFalse(BackupService.isStagedCredential(staged.web().basicPassword()));
+		assertFalse(BackupService.isStagedCredential(staged.terminal().encryptedSecret()));
 		assertEquals("alice", staged.web().basicUsername());
+
+		when(boringProxyClient.createTunnel(any())).thenAnswer(invocation -> {
+			CreateTunnelRequestDto request = invocation.getArgument(0);
+			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",
+					request.clientPort(), false, request.tlsTermination(), false, false, "admin", "lab1", null, null, null, null);
+		});
+		service.applyRestore(stagingId, new RestoreSelection(List.of(), List.of("nas.example.com"), List.of(), Map.of()));
+		ArgumentCaptor<Server> saved = ArgumentCaptor.forClass(Server.class);
+		verify(serverStore, atLeastOnce()).save(saved.capture());
+		assertNull(saved.getValue().web().basicPassword());
+		assertNull(saved.getValue().terminal().encryptedSecret());
+		assertNull(saved.getValue().remoteDesktop().encryptedSecret());
 	}
 
 	@Test
@@ -507,5 +520,47 @@ class BackupServiceTest {
 		assertEquals(1, result.usersRestored());
 		assertEquals("second.org", domainStore.find("second.org").name());
 		verify(identityProviderClient).importUser(new UserExportDto("bob", hash));
+	}
+
+	@Test
+	void replaceAllRemovesCurrentConfigurationAndKeepsHomelabsInTheZip() throws IOException {
+		Server incoming = new Server("blog", "example.com", "lab1", "127.0.0.1",
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
+		Server current = new Server("old", "example.com", "lab2", "127.0.0.1",
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
+		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
+				"example.com", List.of("lab1"), List.of(incoming), List.of(), "light", new TerminalSettings(15, "dark", "default"),
+				null, List.of(), null);
+		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
+			zip.putNextEntry(new ZipEntry("manifest.json"));
+			zip.write(JsonMapper.builder().build().writeValueAsBytes(manifest));
+			zip.closeEntry();
+		}
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null), "lab2", new AgentStatusDto(null)));
+		when(serverStore.values()).thenReturn(List.of(current));
+		when(localWebsiteStore.list()).thenReturn(List.of());
+		when(identityProviderClient.listUsers()).thenReturn(List.of(
+				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("admin", true),
+				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("carol", false)));
+		when(boringProxyClient.createTunnel(any())).thenAnswer(invocation -> {
+			CreateTunnelRequestDto request = invocation.getArgument(0);
+			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",
+					request.clientPort(), false, request.tlsTermination(), false, false, "admin", "lab1", null, null, null, null);
+		});
+
+		BackupService service = newService();
+		domainStore.save(new SecondaryDomain("old.org"));
+		String stagingId = service.stageRestore(new ByteArrayInputStream(zipBytes.toByteArray()));
+		RestoreResult result = service.replaceAll(stagingId);
+
+		assertTrue(result.failures().isEmpty(), "unexpected failures: " + result.failures());
+		assertEquals(1, result.serversRestored());
+		verify(serverStore).delete("old.example.com");
+		verify(identityProviderClient).deleteUser("carol");
+		verify(identityProviderClient, never()).deleteUser("admin");
+		verify(boringProxyClient).deleteAgent(any(), eq("lab2"));
+		verify(boringProxyClient, never()).deleteAgent(any(), eq("lab1"));
+		assertNull(domainStore.find("old.org"));
 	}
 }

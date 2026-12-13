@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -32,19 +33,21 @@ import (
 
 const (
 	backupKeyFileName  = "selfieproxy-agent.key"
-	backupTmpFileName  = ".selfieproxy-config-export.tmp"
+	backupTmpFileName  = ".backup-configuration.tmp"
 	backupCheckEvery   = time.Hour
 	backupDownloadTime = 30 * time.Minute
-	backupTimeLayout   = "2006-01-02_150405"
-	// Copies named before seconds were added to the file name; still read, never written.
-	backupOldTimeLayout = "2006-01-02_1504"
+	backupTimeLayout   = "2006-01-02-150405"
+	// Older copy names, still read, never written.
+	backupOldTimeLayout       = "2006-01-02_150405"
+	backupOldMinuteTimeLayout = "2006-01-02_1504"
 	// How long the status stays key-replaced after a new key was made while copies made with
 	// an older key were still in the folder -- long enough to be noticed, short enough not to
 	// leave a permanent warning on the portal.
 	backupKeyReplacedWarning = 7 * 24 * time.Hour
 )
 
-var backupFilePattern = regexp.MustCompile(`^selfieproxy-config-export-(.+)-(\d{4}-\d{2}-\d{2}_\d{4}(?:\d{2})?)-(k[0-9a-f]{6})\.zip$`)
+var backupFilePattern = regexp.MustCompile(`^backup-configuration-(.+)-(\d{4}-\d{2}-\d{2}-\d{6})\.zip$`)
+var backupOldFilePattern = regexp.MustCompile(`^selfieproxy-config-export-(.+)-(\d{4}-\d{2}-\d{2}_\d{4}(?:\d{2})?)-(k[0-9a-f]{6})\.zip$`)
 
 type BackupConfig struct {
 	Dir string
@@ -188,7 +191,10 @@ func (b *configBackup) runOnce(ctx context.Context, copyNow bool) backupStatus {
 	}
 	if time.Since(created) < backupKeyReplacedWarning {
 		for _, f := range files {
-			if f.keyId != keyId {
+			if f.keyId == "" {
+				f.keyId = copyKeyId(filepath.Join(dir, f.name))
+			}
+			if f.keyId != "" && f.keyId != keyId {
 				status.status = "key-replaced"
 				status.detail = fmt.Sprintf("A new agent key was made on %s, because %s was missing.",
 					created.Format("2006-01-02"), backupKeyFileName)
@@ -219,13 +225,19 @@ func listBackupFiles(dir string) ([]backupFile, error) {
 		if entry.IsDir() {
 			continue
 		}
+		layout := backupTimeLayout
+		fileKeyId := ""
 		match := backupFilePattern.FindStringSubmatch(entry.Name())
 		if match == nil {
-			continue
-		}
-		layout := backupTimeLayout
-		if len(match[2]) == len(backupOldTimeLayout) {
+			match = backupOldFilePattern.FindStringSubmatch(entry.Name())
+			if match == nil {
+				continue
+			}
 			layout = backupOldTimeLayout
+			if len(match[2]) == len(backupOldMinuteTimeLayout) {
+				layout = backupOldMinuteTimeLayout
+			}
+			fileKeyId = match[3]
 		}
 		t, err := time.ParseInLocation(layout, match[2], time.UTC)
 		if err != nil {
@@ -235,7 +247,7 @@ func listBackupFiles(dir string) ([]backupFile, error) {
 		if info, err := entry.Info(); err == nil {
 			size = info.Size()
 		}
-		files = append(files, backupFile{name: entry.Name(), time: t, keyId: match[3], size: size})
+		files = append(files, backupFile{name: entry.Name(), time: t, keyId: fileKeyId, size: size})
 	}
 	return files, nil
 }
@@ -389,7 +401,7 @@ func (b *configBackup) download(ctx context.Context, dir, recipient, keyId strin
 	}
 
 	now := time.Now().UTC()
-	name := fmt.Sprintf("selfieproxy-config-export-%s-%s-%s.zip", domain, now.Format(backupTimeLayout), keyId)
+	name := fmt.Sprintf("backup-configuration-%s-%s.zip", domain, now.Format(backupTimeLayout))
 	finalPath := filepath.Join(dir, name)
 	if _, err := os.Stat(finalPath); err == nil {
 		os.Remove(tmpPath)
@@ -402,6 +414,32 @@ func (b *configBackup) download(ctx context.Context, dir, recipient, keyId strin
 	os.Chmod(finalPath, 0644)
 	savedAt, _ := time.ParseInLocation(backupTimeLayout, now.Format(backupTimeLayout), time.UTC)
 	return &backupFile{name: name, time: savedAt, keyId: keyId, size: size}, nil
+}
+
+func copyKeyId(path string) string {
+	r, err := zip.OpenReader(path)
+	if err != nil {
+		return ""
+	}
+	defer r.Close()
+	for _, f := range r.File {
+		if f.Name != "manifest.json" {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return ""
+		}
+		defer rc.Close()
+		var manifest struct {
+			CredentialsKeyId string `json:"credentialsKeyId"`
+		}
+		if json.NewDecoder(io.LimitReader(rc, 64<<20)).Decode(&manifest) != nil {
+			return ""
+		}
+		return manifest.CredentialsKeyId
+	}
+	return ""
 }
 
 func checkBackupZip(path string) error {

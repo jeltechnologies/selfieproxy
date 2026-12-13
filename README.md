@@ -118,9 +118,19 @@ Selfie Proxy includes:
    sudo sshd -T | grep -i gatewayports
    ```
 
-4. On the server, download the compose file and env template:
+   To check the status:
 
    ```bash
+   sudo sshd -T | grep -i gatewayports
+   ```
+
+   This should print `gatewayports clientspecified`.
+
+4. On the server, make a directory, then download the compose file and env template:
+
+   ```bash
+   mkdir selfieproxy
+   cd selfieproxy
    curl -O https://raw.githubusercontent.com/jeltechnologies/selfieproxy/main/docker-compose.yaml
    curl -o .env https://raw.githubusercontent.com/jeltechnologies/selfieproxy/main/.env.example
    ```
@@ -141,6 +151,22 @@ Selfie Proxy includes:
    ```bash
    docker compose up -d
    ```
+
+   If you receive the error `service "check-prerequisites" didn't complete successfully`,
+   check the logs:
+
+   ```bash
+   docker compose logs check-prerequisites
+   ```
+
+   Most likely the DNS is not set correctly, for example:
+
+   ```
+   ERROR: example.com resolves to 203.0.113.10, expected 198.51.100.20. Please fix the DNS records of example.com before starting Selfie Proxy.
+   ```
+
+   It may take time before DNS changes are applied. Once the DNS records point to your
+   server, run `docker compose up -d` again.
 
 7. Visit `selfieproxy.<your domain>`, log in with the credentials from step 5, and set a
    new password. The portal then walks you through connecting your first homelab and

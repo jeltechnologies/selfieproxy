@@ -1,6 +1,7 @@
 package boringproxy
 
 import (
+	"archive/zip"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -57,9 +58,12 @@ func TestBackupRetention(t *testing.T) {
 	for d := 0; d < 400; d++ {
 		for _, h := range []int{3, 9} {
 			ts := now.AddDate(0, 0, -d).Add(time.Duration(h-12) * time.Hour)
-			name := fmt.Sprintf("selfieproxy-config-export-example.com-%s-kabcdef.zip", ts.Format(backupTimeLayout))
+			name := fmt.Sprintf("backup-configuration-example.com-%s.zip", ts.Format(backupTimeLayout))
+			if d == 399 {
+				name = fmt.Sprintf("selfieproxy-config-export-example.com-%s-kabcdef.zip", ts.Format(backupOldTimeLayout))
+			}
 			os.WriteFile(filepath.Join(dir, name), nil, 0644)
-			files = append(files, backupFile{name: name, time: ts, keyId: "kabcdef"})
+			files = append(files, backupFile{name: name, time: ts})
 		}
 	}
 	os.WriteFile(filepath.Join(dir, "notes.txt"), nil, 0644)
@@ -145,5 +149,18 @@ func TestBackupFileNamesOldAndNew(t *testing.T) {
 	}
 	if want := time.Date(2026, 12, 12, 3, 0, 12, 0, time.UTC); !newestBackup(files).time.Equal(want) {
 		t.Fatalf("newest %v", newestBackup(files).time)
+	}
+}
+
+func TestCopyKeyIdReadsManifest(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "backup-configuration-example.com-2026-12-13-161520.zip")
+	f, _ := os.Create(path)
+	w := zip.NewWriter(f)
+	m, _ := w.Create("manifest.json")
+	m.Write([]byte(`{"version":5,"credentialsKeyId":"k53abbd"}`))
+	w.Close()
+	f.Close()
+	if got := copyKeyId(path); got != "k53abbd" {
+		t.Fatalf("copyKeyId = %q", got)
 	}
 }

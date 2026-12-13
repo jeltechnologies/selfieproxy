@@ -160,11 +160,13 @@ the ZIP itself is built by selfieproxy-portal, see its CLAUDE.md's "Automatic co
   (`O_EXCL`, 0600, `#` comment lines with creation date and public key, then the
   `AGE-SECRET-KEY-1...` line) -- never overwriting an existing or invalid one. Creating it while
   copies already exist logs a loud warning, and the status is `key-replaced` for 7 days while any
-  copy made with another key id remains. Once a day, exactly at `-daily-backup-time` (`BackupConfig.At`; the loop sleeps until whichever of the
+  copy made with another key id remains (read from each copy's `manifest.json`
+  `credentialsKeyId`, `copyKeyId`; old-named copies carry it in their name). Once a day, exactly at `-daily-backup-time` (`BackupConfig.At`; the loop sleeps until whichever of the
   hourly tick and `nextBackupTime` comes first), it downloads to a
   `.tmp` file, checks the ZIP contains `manifest.json`, and renames it to
-  `selfieproxy-config-export-<domain>-<yyyy-MM-dd_HHmmss UTC>-k<6hex>.zip` (0644; seconds keep
-  names unique, an existing name is never overwritten, and older `_HHmm` names are still read).
+  `backup-configuration-<domain>-<yyyy-MM-dd-HHmmss UTC>.zip` (0644; seconds keep names unique,
+  an existing name is never overwritten, and older `selfieproxy-config-export-...-k<6hex>.zip`
+  names are still read, so retention keeps pruning them).
   No catch-up: a copy time missed while the agent was down is skipped (the user's call), so a new
   agent's first copy comes at the next copy time; a failed copy isn't retried either, and its
   `error` status keeps being reported until the next attempt (`configBackup.lastCopyError`). Retention keeps the

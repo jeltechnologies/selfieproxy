@@ -27,7 +27,7 @@
 				</div>
 				<div th:each="server : ${manifest.servers()}">
 					<label class="restore-item">
-						<input type="checkbox" name="servers" th:value="${server.fqdn()}">
+						<input type="checkbox" name="servers" th:value="${server.fqdn()}" checked>
 						<span th:text="${(#strings.isEmpty(server.subdomain()) ? server.domain() : server.subdomain()) + ' (' + server.homelabName() + ')'}"></span>
 						<span th:if="${server.hasWeb()}" class="status-badge status-badge-primary">Web</span>
 						<span th:if="${server.hasTerminal()}" class="status-badge status-badge-primary">Terminal</span>

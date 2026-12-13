@@ -96,7 +96,7 @@
 
 		<form id="cancel-form" method="post" th:action="@{/import-configuration/{stagingId}/cancel(stagingId=${stagingId})}"></form>
 
-		<form method="post" th:action="@{/import-configuration/{stagingId}/apply(stagingId=${stagingId})}">
+		<form id="apply-form" method="post" th:action="@{/import-configuration/{stagingId}/apply(stagingId=${stagingId})}">
 			<input type="hidden" name="homelabs" th:each="h : ${selectedHomelabs}" th:value="${h}">
 			<input type="hidden" name="users" th:each="u : ${selectedUsers}" th:value="${u}">
 			<input type="hidden" name="servers" th:each="a : ${selectedServers}" th:value="${a}">
@@ -109,6 +109,15 @@
 			</div>
 		</form>
 	</main>
+
+	<div id="importing-overlay" class="overlay">
+		<div class="overlay-card overlay-card-status">
+			<div class="spinner"></div>
+			<p>Importing, please wait...</p>
+		</div>
+	</div>
+
+	<script th:src="@{/js/restore-wizard.js}"></script>
 
 	<footer th:replace="~{fragments/layout :: footer}"></footer>
 </body>

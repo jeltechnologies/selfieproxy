@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html th:attr="data-theme=${theme}" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(title='Selfie Proxy - Import configuration')}"></head>
+<body>
+	<header th:replace="~{fragments/layout :: topbar(active='import')}"></header>
+
+	<main class="page">
+		<section class="page-header">
+			<div>
+				<h1>Import configuration</h1>
+				<p class="page-subtitle">Optional: choose the agent key file to also import the passwords of your servers.</p>
+			</div>
+		</section>
+
+		<ul class="errors" th:if="${errors != null and not #lists.isEmpty(errors)}">
+			<li th:each="e : ${errors}" th:text="${e}"></li>
+		</ul>
+
+		<form id="cancel-form" method="post" th:action="@{/import-configuration/{stagingId}/cancel(stagingId=${stagingId})}"></form>
+
+		<form method="post" enctype="multipart/form-data" th:action="@{/import-configuration/{stagingId}/agent-key(stagingId=${stagingId})}">
+			<input type="hidden" name="mode" th:value="${mode}">
+			<div class="field">
+				<label for="agentKeyFile">selfieproxy-agent.key</label>
+				<input type="file" id="agentKeyFile" name="agentKeyFile" accept=".key,text/plain">
+			</div>
+			<div class="button-panel">
+				<button type="submit" form="cancel-form" class="button">Back</button>
+				<button type="submit" class="button">Next</button>
+				<a class="button" th:href="@{${skipUrl}}">Skip</a>
+				<button type="submit" form="cancel-form" class="button button-cancel">Cancel</button>
+			</div>
+		</form>
+	</main>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

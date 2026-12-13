@@ -16,4 +16,12 @@
 	if (selectNoneBtn) {
 		selectNoneBtn.addEventListener("click", function () { setAllChecked(false); });
 	}
+
+	var applyForm = document.getElementById("apply-form");
+	var importingOverlay = document.getElementById("importing-overlay");
+	if (applyForm && importingOverlay) {
+		applyForm.addEventListener("submit", function () {
+			importingOverlay.style.display = "flex";
+		});
+	}
 })();

@@ -620,4 +620,3 @@ table[data-sortable] th.sorted-desc::after { content: "\25BC"; color: var(--acce
 
 .homelab-copies { margin-bottom: 2rem; }
 .homelab-copies .list-table { margin-top: 0.75rem; }
-.agent-key-paste { width: 100%; font-family: monospace; }

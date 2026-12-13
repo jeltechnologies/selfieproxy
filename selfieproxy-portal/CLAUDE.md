@@ -283,13 +283,15 @@ own enable checkbox -- toggling one on/off never touches the others' fields or t
   independent `GatewayPorts` directive gating that (default `no`), which silently forces the bind
   back to loopback-only with no error anywhere: the SSH session and the tunnel both still report
   success, only the public port never actually opens. `GatewayPortsChecker`
-  (`domain/GatewayPortsChecker.java`) reads the host's real `/etc/ssh/sshd_config` -- bind-mounted
-  read-only into `selfieproxy-portal` (`selfieproxy.sshd-config-path`, `docker-compose.yaml`; no
-  `user:` override needed, since the container already runs as root and stock Ubuntu ships this
-  file world-readable anyway) -- and reports whether `GatewayPorts` is `yes`/`clientspecified`
-  (works) versus `no`/absent (broken). Deliberately only parses that one file, not any `Include`-d
-  snippet under `sshd_config.d/`, an accepted simplification since this is advisory, not a hard
-  gate. Surfaced in three places: this edit-page warning; the Servers list's existing red/green
+  (`domain/GatewayPortsChecker.java`) reads the host's real `/etc/ssh/sshd_config` plus
+  `/etc/ssh/sshd_config.d/` -- both bind-mounted read-only into `selfieproxy-portal`
+  (`selfieproxy.sshd-config-path`, `docker-compose.yaml`; never the whole `/etc/ssh`, which holds the
+  host's private keys) -- and reports whether `GatewayPorts` is `yes`/`clientspecified` (works)
+  versus `no`/absent (broken). It follows `Include` (globs sorted, relative to `/etc/ssh`) in order,
+  first value wins, stops at the first `Match`, same as sshd -- this matters because README's
+  setup script writes `sshd_config.d/00-selfieproxy.conf`, which only Ubuntu's top-of-file
+  `Include` brings in; reading the main file alone falsely warned on a correctly configured host
+  (fixed 2026-12-13). Surfaced in three places: this edit-page warning; the Servers list's existing red/green
   `status-dot` (`DashboardController.loadServerStatusItems`, alongside the homelab-disconnected/
   DNS-mismatch checks -- reuses that same mechanism, so a Port-Forwarding-only server's row also
   grays out its otherwise-unrelated Web/Terminal/Remote Desktop Connect buttons, an accepted
@@ -612,9 +614,21 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   must never be able to grant login access to a different server, so import never touches
   server-local auth material, only goes through the same `BoringProxyClient` REST calls the rest
   of the portal already uses.
-- **Import configuration page** (`GET /import-configuration`): just the upload form -- a bare file
-  input and a "Continue" button, no fieldset box around it, subtitle "Upload an exported
-  configuration ZIP. In the next steps you choose what to import from this ZIP file." (plus any
+- **Import configuration page** (`GET /import-configuration`): two radio options plus the ZIP file
+  input and "Continue", subtitle "Upload an exported configuration ZIP." (the agent key is asked for
+  on its own page afterward, only for an agent copy, see "Automatic copies in homelabs"; the
+  `mode` param is carried through that page). **Import and merge** (`mode=merge`, default) is the
+  review wizard described below. **Restore from backup** (`mode=replace`, added 2026-12-13) skips
+  the wizard: after the optional key page it shows a confirmation page (`restore-replace.html`,
+  counts per category, "This cannot be undone", red Restore button, please-wait overlay), then
+  `BackupService.replaceAll` removes the current configuration (`removeCurrentConfiguration`:
+  every Server and Local Website with its tunnels and site files, every registered domain, every
+  non-admin User, and every homelab *not* in the ZIP -- homelabs that are in the ZIP are kept, so
+  their secrets and connected agents keep working; This Server and the admin are never touched)
+  and imports everything in the ZIP at its original domains (missing ones are added). Both modes
+  end on the upload page with the result plus a fixed note that homelab keys may have changed, so
+  homelabs may need to be reconfigured. Text on these pages is kept minimal by the user's request.
+  For the merge wizard (plus any
   errors/result flashed back from the flow below). Uploading a ZIP (`POST
   /import-configuration/stage`) extracts it into a staging directory and validates `manifest.json`
   before anything live is touched, then redirects into a review wizard (`BackupController`'s
@@ -634,8 +648,8 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   import" / "Select which local websites to import" -- and the source domain/created-at from the
   manifest isn't shown per step at all, it's informational only and adds noise to a page the admin
   will click through repeatedly. Each surviving category step lists every item from the staged
-  manifest for that category with a checkbox (unchecked by default -- the admin actively picks
-  what to import, item by item, rather than starting from an implicit "everything selected") and a
+  manifest for that category with a checkbox (checked by default, the user's call 2026-12-13 -- the
+  common case is importing everything) and a
   New/Existing status badge computed against live state (`BackupService.diffManifest`, against
   `boringProxyClient.listAgents()`/`ServerStore.find`/`LocalWebsiteStore.find`; this badge is
   computed against the ZIP's own domain and doesn't live-update if the domain picker below is
@@ -664,7 +678,7 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   wizard copy -- too technical for this audience (see "Product principles" above). Each step's
   selection carries forward statelessly via GET query params/hidden fields (no server-side
   session) as the admin clicks Next; Previous reconstructs the prior surviving step's upstream
-  selections from those same params, though a step's own checkboxes reset to unchecked on a fresh
+  selections from those same params, though a step's own checkboxes reset to checked on a fresh
   render rather than preserving exact prior state -- an accepted simplification, since the common
   path is upload-then-review-forward, not repeated back-and-forth. Only one file can be staged at a
   time, so on whichever category step ends up effectively first (`previousUrl == null`), Previous
@@ -672,8 +686,14 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   Cancel, rather than being hidden -- clicking it abandons the current staged file (same effect as
   Cancel) and returns to the upload step so the admin can pick a different ZIP. The Overview step's
   final warning (when something was actually selected) is that importing cannot be undone.
-  Applying (`POST /import-configuration/{stagingId}/apply`, fed
-  by the Overview step's hidden fields) recreates each selected Server/Local Website's tunnel
+  Clicking Finish shows an "Importing, please wait..." spinner overlay (`restore-wizard.js`), since
+  creating each Web tunnel waits on its certificate. Applying (`POST
+  /import-configuration/{stagingId}/apply`, fed by the Overview step's hidden fields) saves every
+  selected Server's record first, then deletes the old tunnels of all of them with one 2s wait, then
+  creates the tunnels (skipping any already live, eg. made by `TunnelRepairService` meanwhile) --
+  so the Servers list shows every imported Server at once instead of filling in one by one while
+  the import is still running; a failed tunnel is reported but the record stays, and
+  `TunnelRepairService` recreates it later. Each Local Website still recreates its tunnel
   (the same delete-then-recreate-with-a-2s-wait pattern an ordinary edit already uses, just applied
   in bulk -- brief downtime for that homelab's users) at whichever domain its picker step chose
   (`BackupService.doApplyRestore` substitutes the ZIP's own domain with the picked one before
@@ -718,13 +738,16 @@ the everything-selected manifest in UTC, but instead of stripping credentials it
 (`NetworkServiceCredentialCipher`) and re-encrypts it to the agent's public key
 (`AgentKeyCrypto.encrypt`, age X25519 via the `jagged` library -- the agent side is Go's
 `filippo.io/age`), stored as `"age:" + base64`, and sets `manifest.credentialsKeyId` (`k` + first
-6 hex of sha256 of the `age1...` string, same as the `-k<id>` in the agent's file name).
+6 hex of sha256 of the `age1...` string).
 
-On import, the upload step takes an optional agent key (file or pasted, never stored).
-`BackupService.stageRestore(zip, keyText)` decrypts every `age:` value once and re-encrypts it
-with *this* server's cipher, stored in the staged manifest as `"local:" + ciphertext`
-(`stageCredentials`); a wrong key is refused naming the key id the ZIP needs; without a key, or
-for a manual export, every credential is null. `rebuildForDomain` unwraps `local:` values
+On import, the upload page takes only the ZIP. `stageRestore(zip)` keeps `age:` values staged
+as-is; when the manifest has `credentialsKeyId` (an agent copy -- a browser export never does),
+`stage` redirects to `restore-agent-key.html` (`/import-configuration/{id}/agent-key`, not counted
+in "Step N of M"): one key-file input (no paste field) and Skip. Its page text stays minimal by the
+user's request -- no notes or explanations. `unlockCredentials` decrypts every `age:` value once
+and re-encrypts it with *this* server's cipher as `"local:" + ciphertext` (key never stored); a
+wrong key is refused. Skipping imports everything else, Users included (their bcrypt hashes need
+no key). `rebuildForDomain` unwraps `local:` values
 (`unstageCredential`) and drops anything else. The Overview step shows Restored / Needs to be
 entered again per protected protocol (`BackupController.credentialStatuses`).
 `BackupManifest.users`/`credentialsKeyId` are optional fields, so `CURRENT_VERSION` stayed 5.

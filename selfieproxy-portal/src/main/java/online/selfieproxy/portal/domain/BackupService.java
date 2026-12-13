@@ -248,38 +248,16 @@ public class BackupService {
 				.toList();
 	}
 
-	/** Extracts zipData into a fresh staging directory and validates its manifest, without touching any live state. Returns the staging id for readStagedManifest/applyRestore/cancelStaged. */
 	public String stageRestore(InputStream zipData) throws IOException {
-		return stageRestore(zipData, null);
-	}
-
-	/**
-	 * Same as stageRestore(zipData), plus credentials: agentKeyText is the homelab agent's key
-	 * (its selfieproxy-agent.key file, or the pasted AGE-SECRET-KEY-1... line), or null/blank when
-	 * the admin didn't provide one. With a matching key every encrypted credential in the ZIP is
-	 * decrypted and immediately re-encrypted with this server's own key, and the staged manifest is
-	 * rewritten with those values -- so the agent key is used once, here, and never written to disk.
-	 * Without one, every credential is dropped and those Servers need theirs entered again, exactly
-	 * like a browser export. A key that doesn't fit the ZIP is refused with
-	 * IllegalArgumentException naming the key id the ZIP needs (also at the end of the agent's
-	 * filename for it).
-	 */
-	public String stageRestore(InputStream zipData, String agentKeyText) throws IOException {
-		String identity = null;
-		if (agentKeyText != null && !agentKeyText.isBlank()) {
-			identity = AgentKeyCrypto.extractIdentity(agentKeyText);
-			if (identity == null) {
-				throw new IllegalArgumentException(
-						"The agent key is not valid. Use the selfieproxy-agent.key file from the homelab's selfieproxy-backups folder, or paste the line starting with AGE-SECRET-KEY-1.");
-			}
-		}
 		String stagingId = UUID.randomUUID().toString();
 		Path dir = stagingRoot.resolve(stagingId);
 		Files.createDirectories(dir);
 		try {
 			ZipUtils.extract(zipData, dir);
 			BackupManifest manifest = readManifest(dir);
-			writeManifest(dir, stageCredentials(manifest, identity));
+			writeManifest(dir, withServers(manifest, manifest.servers().stream()
+					.map(server -> server.mapSecrets(secret -> AgentKeyCrypto.isEncrypted(secret) ? secret : null))
+					.toList()));
 		} catch (IOException | RuntimeException e) {
 			deleteStagingQuietly(dir);
 			throw e;
@@ -287,24 +265,44 @@ public class BackupService {
 		return stagingId;
 	}
 
-	private BackupManifest stageCredentials(BackupManifest manifest, String identity) {
-		UnaryOperator<String> transform;
-		if (identity == null || !manifest.hasEncryptedCredentials()) {
-			transform = secret -> null;
-		} else {
-			verifyAgentKey(manifest, identity);
-			transform = secret -> {
-				if (!AgentKeyCrypto.isEncrypted(secret)) {
-					return null;
-				}
-				try {
-					return STAGED_LOCAL_PREFIX + credentialCipher.encrypt(AgentKeyCrypto.decrypt(secret, identity));
-				} catch (GeneralSecurityException e) {
-					throw new IllegalArgumentException(wrongKeyMessage(manifest), e);
-				}
-			};
+	public String stageRestore(InputStream zipData, String agentKeyText) throws IOException {
+		String stagingId = stageRestore(zipData);
+		if (agentKeyText != null && !agentKeyText.isBlank()) {
+			try {
+				unlockCredentials(stagingId, agentKeyText);
+			} catch (IOException | RuntimeException e) {
+				cancelStaged(stagingId);
+				throw e;
+			}
 		}
-		List<Server> servers = manifest.servers().stream().map(server -> server.mapSecrets(transform)).toList();
+		return stagingId;
+	}
+
+	public void unlockCredentials(String stagingId, String agentKeyText) throws IOException {
+		String identity = agentKeyText == null ? null : AgentKeyCrypto.extractIdentity(agentKeyText);
+		if (identity == null) {
+			throw new IllegalArgumentException("This is not an agent key.");
+		}
+		Path dir = stagingRoot.resolve(stagingId);
+		BackupManifest manifest = readManifest(dir);
+		if (!manifest.hasEncryptedCredentials()) {
+			return;
+		}
+		verifyAgentKey(manifest, identity);
+		UnaryOperator<String> transform = secret -> {
+			if (!AgentKeyCrypto.isEncrypted(secret)) {
+				return secret;
+			}
+			try {
+				return STAGED_LOCAL_PREFIX + credentialCipher.encrypt(AgentKeyCrypto.decrypt(secret, identity));
+			} catch (GeneralSecurityException e) {
+				throw new IllegalArgumentException(WRONG_KEY_MESSAGE, e);
+			}
+		};
+		writeManifest(dir, withServers(manifest, manifest.servers().stream().map(server -> server.mapSecrets(transform)).toList()));
+	}
+
+	private static BackupManifest withServers(BackupManifest manifest, List<Server> servers) {
 		return new BackupManifest(manifest.version(), manifest.createdAt(), manifest.sourcePrimaryDomain(),
 				manifest.homelabs(), servers, manifest.localWebsites(), manifest.theme(), manifest.terminalSettings(),
 				manifest.loginScreenSettings(), manifest.users(), manifest.credentialsKeyId());
@@ -314,10 +312,10 @@ public class BackupService {
 	private void verifyAgentKey(BackupManifest manifest, String identity) {
 		try {
 			if (!AgentKeyCrypto.keyId(AgentKeyCrypto.recipientOf(identity)).equals(manifest.credentialsKeyId())) {
-				throw new IllegalArgumentException(wrongKeyMessage(manifest));
+				throw new IllegalArgumentException(WRONG_KEY_MESSAGE);
 			}
 		} catch (GeneralSecurityException e) {
-			throw new IllegalArgumentException(wrongKeyMessage(manifest), e);
+			throw new IllegalArgumentException(WRONG_KEY_MESSAGE, e);
 		}
 		List<String> encrypted = new ArrayList<>();
 		manifest.servers().forEach(server -> server.mapSecrets(secret -> {
@@ -332,14 +330,11 @@ public class BackupService {
 		try {
 			AgentKeyCrypto.decrypt(encrypted.get(0), identity);
 		} catch (GeneralSecurityException e) {
-			throw new IllegalArgumentException(wrongKeyMessage(manifest), e);
+			throw new IllegalArgumentException(WRONG_KEY_MESSAGE, e);
 		}
 	}
 
-	private static String wrongKeyMessage(BackupManifest manifest) {
-		return "This agent key does not belong to this configuration export. It needs agent key "
-				+ manifest.credentialsKeyId() + " -- the same id is at the end of the ZIP's file name.";
-	}
+	private static final String WRONG_KEY_MESSAGE = "This agent key does not belong to this ZIP.";
 
 	/** Whether a credential in a staged manifest was restored from the agent key (see stageRestore) -- for the import wizard's Overview step. */
 	public static boolean isStagedCredential(String secret) {
@@ -416,6 +411,80 @@ public class BackupService {
 		} finally {
 			deleteStagingQuietly(stagingDir);
 		}
+	}
+
+	public RestoreResult replaceAll(String stagingId) {
+		Path stagingDir = stagingRoot.resolve(stagingId);
+		BackupManifest manifest = readManifest(stagingDir);
+		try {
+			List<String> failures = new ArrayList<>(removeCurrentConfiguration(manifest));
+			RestoreSelection everything = new RestoreSelection(manifest.homelabs(),
+					manifest.servers().stream().map(Server::fqdn).toList(),
+					manifest.localWebsites().stream().map(LocalWebsite::fqdn).toList(),
+					Map.of(),
+					usersSupported() ? manifest.usersOrEmpty().stream().map(BackupUser::username).toList() : List.of());
+			RestoreResult result = doApplyRestore(manifest, everything, stagingDir);
+			failures.addAll(result.failures());
+			return new RestoreResult(result.homelabsRestored(), result.serversRestored(), result.localWebsitesRestored(),
+					result.usersRestored(), result.domainsAdded(), failures);
+		} finally {
+			deleteStagingQuietly(stagingDir);
+		}
+	}
+
+	private List<String> removeCurrentConfiguration(BackupManifest manifest) {
+		List<String> failures = new ArrayList<>();
+		for (Server server : serverStore.values()) {
+			try {
+				tunnelMapper.tunnelPlans(server, OWNER).values().forEach(plan -> boringProxyClient.deleteTunnelIfPresent(plan.fqdn()));
+				tunnelMapper.portForwardingTunnelPlans(server, OWNER).forEach(plan -> boringProxyClient.deleteTunnelIfPresent(plan.fqdn()));
+				serverStore.delete(server.fqdn());
+			} catch (Exception e) {
+				failures.add("Removing server " + server.fqdn() + ": " + e.getMessage());
+			}
+		}
+		for (LocalWebsite site : localWebsiteStore.list()) {
+			try {
+				boringProxyClient.deleteTunnelIfPresent(site.fqdn());
+				localWebsiteStore.delete(site.fqdn());
+				staticSiteProvisioner.remove(site.fqdn());
+			} catch (Exception e) {
+				failures.add("Removing local website " + site.fqdn() + ": " + e.getMessage());
+			}
+		}
+		for (SecondaryDomain domain : domainStore.list()) {
+			try {
+				domainStore.delete(domain.name());
+			} catch (Exception e) {
+				failures.add("Removing domain " + domain.name() + ": " + e.getMessage());
+			}
+		}
+		if (usersSupported()) {
+			try {
+				identityProviderClient.listUsers().stream()
+						.filter(user -> !user.isAdmin())
+						.forEach(user -> identityProviderClient.deleteUser(user.username()));
+			} catch (Exception e) {
+				failures.add("Removing users: " + e.getMessage());
+			}
+		}
+		Set<String> keep = new HashSet<>(manifest.homelabs());
+		keep.add(thisServerAgentProperties.agentName());
+		for (String agent : boringProxyClient.listAgents().keySet()) {
+			if (keep.contains(agent)) {
+				continue;
+			}
+			try {
+				boringProxyClient.listTokens().entrySet().stream()
+						.filter(e -> agent.equals(e.getValue().agent()))
+						.map(Map.Entry::getKey)
+						.forEach(boringProxyClient::deleteToken);
+				boringProxyClient.deleteAgent(OWNER, agent);
+			} catch (Exception e) {
+				failures.add("Removing homelab " + agent + ": " + e.getMessage());
+			}
+		}
+		return failures;
 	}
 
 	public void cancelStaged(String stagingId) {
@@ -495,6 +564,7 @@ public class BackupService {
 		Map<String, Server> appsByFqdn = manifest.servers().stream()
 				.collect(Collectors.toMap(Server::fqdn, a -> a));
 		int serversRestored = 0;
+		List<Server> importedServers = new ArrayList<>();
 		for (String fqdnKey : selection.serverFqdns()) {
 			Server original = appsByFqdn.get(fqdnKey);
 			if (original == null) {
@@ -507,35 +577,35 @@ public class BackupService {
 			}
 			try {
 				ensureHomelab(original.homelabName(), existingAgents);
-				// Substitute the target domain the restore wizard's per-item <select> chose (default:
-				// the ZIP's own domain if it's still registered here, else the primary domain -- see
-				// BackupController). Every enabled protocol's hidden tunnel FQDN is derived from the
-				// Application's own (new) full FQDN, so all of them are regenerated here too, not just
-				// Web's -- see HiddenTunnelFqdnAssigner/rebuildForDomain.
 				String targetDomain = selection.domainOverridesByFqdn().getOrDefault(fqdnKey, original.domain());
 				Server server = rebuildForDomain(original, targetDomain);
-				Map<ServerProtocol, TunnelMapper.ProtocolTunnel> plans = tunnelMapper.tunnelPlans(server, OWNER);
-				List<TunnelMapper.ProtocolTunnel> portForwardPlans = tunnelMapper.portForwardingTunnelPlans(server, OWNER);
-				plans.values().forEach(plan -> deleteTunnelIgnoringMissing(plan.fqdn()));
-				portForwardPlans.forEach(plan -> deleteTunnelIgnoringMissing(plan.fqdn()));
-				if (!plans.isEmpty() || !portForwardPlans.isEmpty()) {
-					sleep();
-				}
-				for (Map.Entry<ServerProtocol, TunnelMapper.ProtocolTunnel> entry : plans.entrySet()) {
-					TunnelDto tunnel = boringProxyClient.createTunnel(entry.getValue().request());
-					if (entry.getKey() == ServerProtocol.TERMINAL) {
-						server = server.withTerminalExposedPort(tunnel.tunnelPort());
-					} else if (entry.getKey() == ServerProtocol.REMOTE_DESKTOP) {
-						server = server.withRemoteDesktopExposedPort(tunnel.tunnelPort());
-					}
-				}
-				for (TunnelMapper.ProtocolTunnel plan : portForwardPlans) {
-					boringProxyClient.createTunnel(plan.request());
-				}
 				serverStore.save(server);
+				importedServers.add(server);
 				serversRestored++;
 			} catch (Exception e) {
 				failures.add("Server " + fqdnKey + ": " + e.getMessage());
+			}
+		}
+
+		boolean deletedAny = false;
+		for (Server server : importedServers) {
+			for (TunnelMapper.ProtocolTunnel plan : tunnelMapper.tunnelPlans(server, OWNER).values()) {
+				deleteTunnelIgnoringMissing(plan.fqdn());
+				deletedAny = true;
+			}
+			for (TunnelMapper.ProtocolTunnel plan : tunnelMapper.portForwardingTunnelPlans(server, OWNER)) {
+				deleteTunnelIgnoringMissing(plan.fqdn());
+				deletedAny = true;
+			}
+		}
+		if (deletedAny) {
+			sleep();
+		}
+		for (Server imported : importedServers) {
+			try {
+				createImportedServerTunnels(imported);
+			} catch (Exception e) {
+				failures.add("Server " + imported.fqdn() + ": " + e.getMessage());
 			}
 		}
 
@@ -674,6 +744,36 @@ public class BackupService {
 	}
 
 	/** The Tunnel record can already be gone (eg. restoring to a fresh server) -- don't let that block recreating it, mirrors LocalWebsiteController.deleteTunnelIgnoringMissing. */
+	private void createImportedServerTunnels(Server imported) {
+		Server server = serverStore.find(imported.fqdn());
+		if (server == null) {
+			server = imported;
+		}
+		Set<String> live = boringProxyClient.listTunnels().keySet();
+		boolean portsChanged = false;
+		for (Map.Entry<ServerProtocol, TunnelMapper.ProtocolTunnel> entry : tunnelMapper.tunnelPlans(server, OWNER).entrySet()) {
+			if (live.contains(entry.getValue().fqdn())) {
+				continue;
+			}
+			TunnelDto tunnel = boringProxyClient.createTunnel(entry.getValue().request());
+			if (entry.getKey() == ServerProtocol.TERMINAL) {
+				server = server.withTerminalExposedPort(tunnel.tunnelPort());
+				portsChanged = true;
+			} else if (entry.getKey() == ServerProtocol.REMOTE_DESKTOP) {
+				server = server.withRemoteDesktopExposedPort(tunnel.tunnelPort());
+				portsChanged = true;
+			}
+		}
+		for (TunnelMapper.ProtocolTunnel plan : tunnelMapper.portForwardingTunnelPlans(server, OWNER)) {
+			if (!live.contains(plan.fqdn())) {
+				boringProxyClient.createTunnel(plan.request());
+			}
+		}
+		if (portsChanged) {
+			serverStore.save(server);
+		}
+	}
+
 	private void deleteTunnelIgnoringMissing(String domain) {
 		try {
 			boringProxyClient.deleteTunnel(domain);

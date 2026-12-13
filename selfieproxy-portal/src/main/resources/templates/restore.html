@@ -8,7 +8,7 @@
 		<section class="page-header">
 			<div>
 				<h1>Import configuration</h1>
-				<p class="page-subtitle">Upload an exported configuration ZIP. In the next steps you choose what to import from this ZIP file.</p>
+				<p class="page-subtitle">Upload an exported configuration ZIP.</p>
 			</div>
 		</section>
 
@@ -27,6 +27,7 @@
 				Added to Domains: <strong th:text="${#strings.listJoin(result.domainsAdded(), ', ')}"></strong>.
 				Make sure each domain and its wildcard record point to this server.
 			</p>
+			<p>The keys of your homelabs may have changed during the import for security reasons. You may need to reconfigure your homelabs.</p>
 			<ul th:if="${result.hasFailures()}">
 				<li th:each="f : ${result.failures()}" th:text="${f}"></li>
 			</ul>
@@ -34,25 +35,19 @@
 
 		<form method="post" enctype="multipart/form-data" th:action="@{/import-configuration/stage}">
 			<div class="field">
+				<label class="restore-item">
+					<input type="radio" name="mode" value="merge" th:checked="${mode != 'replace'}">
+					Import and merge with the current configuration
+				</label>
+				<label class="restore-item">
+					<input type="radio" name="mode" value="replace" th:checked="${mode == 'replace'}">
+					Restore from backup and remove the current configuration
+				</label>
+			</div>
+			<div class="field">
 				<label for="backupZip">Configuration ZIP</label>
 				<input type="file" id="backupZip" name="backupZip" accept=".zip,application/zip" required>
 			</div>
-			<fieldset>
-				<legend>Agent key (optional)</legend>
-				<p class="muted">Restores the passwords and tokens of your servers from a copy a homelab saved
-					automatically. Use the selfieproxy-agent.key file from the same selfieproxy-backups folder as the
-					ZIP, or paste the key. Without it, everything else is imported and you enter those passwords
-					again. The key is only used for this import and is not stored.</p>
-				<div class="field">
-					<label for="agentKeyFile">Key file</label>
-					<input type="file" id="agentKeyFile" name="agentKeyFile" accept=".key,text/plain">
-				</div>
-				<div class="field">
-					<label for="agentKey">Or paste the key</label>
-					<input type="password" id="agentKey" name="agentKey" class="agent-key-paste"
-						   placeholder="AGE-SECRET-KEY-1..." autocomplete="off" spellcheck="false">
-				</div>
-			</fieldset>
 			<div class="button-panel">
 				<button type="button" class="button" disabled>Back</button>
 				<button type="submit" class="button">Continue</button>

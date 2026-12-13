@@ -1,8 +1,10 @@
 package online.selfieproxy.portal.domain;
 
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -10,26 +12,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/**
- * Whether the host's real sshd (see selfieproxy.sshd-config-path) has GatewayPorts set to a value
- * that actually lets a Port Forwarding tunnel's SSH remote-forward bind a non-loopback address --
- * "yes" or "clientspecified", the two values that satisfy the "0.0.0.0" permitlisten restriction
- * TunnelManager.addToAuthorizedKeys writes for an AllowExternalTcp tunnel (selfieproxy-reverseproxy).
- * Its default, "no", silently forces every such remote-forward back to loopback-only regardless of
- * what's requested -- with no error anywhere, since the SSH session and the tunnel itself both
- * still succeed, only the actual bind address is wrong. Only Port Forwarding is affected; Web is
- * boringproxy's own :443 listener and Terminal/Remote Desktop deliberately request loopback anyway.
- *
- * Deliberately only parses the one mounted file, not any Include-d snippet under
- * sshd_config.d/ (stock Ubuntu's own shipped default has "Include /etc/ssh/sshd_config.d/*.conf" at
- * the top, and such a snippet can technically override the main file) -- this is an advisory
- * warning, not a hard gate, and mounting the whole /etc/ssh directory just to resolve Include isn't
- * worth the extra host-filesystem exposure.
- */
 @Component
 public class GatewayPortsChecker {
 
 	private static final Logger log = LoggerFactory.getLogger(GatewayPortsChecker.class);
+	private static final int MAX_INCLUDE_DEPTH = 8;
 
 	private final Path sshdConfigPath;
 
@@ -37,28 +24,65 @@ public class GatewayPortsChecker {
 		this.sshdConfigPath = Path.of(sshdConfigPath);
 	}
 
-	/** True if GatewayPorts is "yes"/"clientspecified"; false if it's "no", any other value, absent, or the file can't be read. */
 	public boolean isConfigured() {
+		String value = gatewayPorts(sshdConfigPath, 0);
+		return value != null && (value.equalsIgnoreCase("yes") || value.equalsIgnoreCase("clientspecified"));
+	}
+
+	private String gatewayPorts(Path file, int depth) {
 		List<String> lines;
 		try {
-			lines = Files.readAllLines(sshdConfigPath);
+			lines = Files.readAllLines(file);
 		} catch (IOException e) {
-			log.debug("Could not read {} to check GatewayPorts: {}", sshdConfigPath, e.getMessage());
-			return false;
+			log.debug("Could not read {} to check GatewayPorts: {}", file, e.getMessage());
+			return null;
 		}
-		// sshd_config's own documented rule: the first uncommented definition of an option wins,
-		// later ones are ignored.
 		for (String line : lines) {
 			String trimmed = line.strip();
 			if (trimmed.isEmpty() || trimmed.startsWith("#")) {
 				continue;
 			}
 			String[] parts = trimmed.split("\\s+", 2);
-			if (parts.length == 2 && parts[0].equalsIgnoreCase("GatewayPorts")) {
-				String value = parts[1].strip();
-				return value.equalsIgnoreCase("yes") || value.equalsIgnoreCase("clientspecified");
+			String keyword = parts[0];
+			if (keyword.equalsIgnoreCase("Match")) {
+				return null;
+			}
+			if (parts.length < 2) {
+				continue;
+			}
+			if (keyword.equalsIgnoreCase("GatewayPorts")) {
+				return parts[1].strip();
+			}
+			if (keyword.equalsIgnoreCase("Include") && depth < MAX_INCLUDE_DEPTH) {
+				for (String pattern : parts[1].strip().split("\\s+")) {
+					for (Path included : expand(pattern)) {
+						String value = gatewayPorts(included, depth + 1);
+						if (value != null) {
+							return value;
+						}
+					}
+				}
 			}
 		}
-		return false;
+		return null;
+	}
+
+	private List<Path> expand(String pattern) {
+		Path base = sshdConfigPath.getParent() == null ? Path.of(".") : sshdConfigPath.getParent();
+		Path full = Path.of(pattern).isAbsolute() ? Path.of(pattern) : base.resolve(pattern);
+		Path dir = full.getParent();
+		String glob = full.getFileName().toString();
+		if (dir == null || !Files.isDirectory(dir)) {
+			return List.of();
+		}
+		List<Path> matches = new ArrayList<>();
+		try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, glob)) {
+			stream.forEach(matches::add);
+		} catch (IOException | RuntimeException e) {
+			log.debug("Could not list {} to check GatewayPorts: {}", full, e.getMessage());
+			return List.of();
+		}
+		matches.sort(null);
+		return matches;
 	}
 }
