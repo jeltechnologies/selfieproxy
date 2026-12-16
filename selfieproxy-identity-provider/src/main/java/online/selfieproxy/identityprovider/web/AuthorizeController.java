@@ -29,7 +29,9 @@ import online.selfieproxy.identityprovider.domain.IdpSessionService;
  * actually happens: startNew checks IdpSessionService for an existing IdP
  * login session before falling back to the login form -- if the browser
  * already proved its identity for any other domain, the request completes
- * silently with a fresh code instead of re-prompting.
+ * silently with a fresh code instead of re-prompting. The exception is a request
+ * carrying max_age, which boringproxy sends for a server with a stricter session limit
+ * than the default: a password entered longer ago than that shows the login form again.
  */
 @Controller
 public class AuthorizeController {
@@ -55,13 +57,14 @@ public class AuthorizeController {
 			@RequestParam(value = "state", required = false) String state,
 			@RequestParam(value = "code_challenge", required = false) String codeChallenge,
 			@RequestParam(value = "code_challenge_method", required = false) String codeChallengeMethod,
+			@RequestParam(value = "max_age", required = false) Long maxAge,
 			@RequestParam(value = "authz_id", required = false) String authzId,
 			HttpServletRequest request, HttpServletResponse response) throws IOException {
 
 		if (authzId != null) {
 			return continuePending(authzId, response);
 		}
-		return startNew(responseType, clientId, redirectUri, state, codeChallenge, codeChallengeMethod, request, response);
+		return startNew(responseType, clientId, redirectUri, state, codeChallenge, codeChallengeMethod, maxAge, request, response);
 	}
 
 	private String continuePending(String authzId, HttpServletResponse response) throws IOException {
@@ -77,7 +80,7 @@ public class AuthorizeController {
 	}
 
 	private String startNew(String responseType, String clientId, String redirectUri, String state,
-			String codeChallenge, String codeChallengeMethod, HttpServletRequest request, HttpServletResponse response)
+			String codeChallenge, String codeChallengeMethod, Long maxAge, HttpServletRequest request, HttpServletResponse response)
 			throws IOException {
 		if (!CLIENT_ID.equals(clientId) || redirectUri == null || !redirectUri.equals(properties.clientRedirectUri())) {
 			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown client_id or redirect_uri.");
@@ -93,9 +96,10 @@ public class AuthorizeController {
 		}
 
 		String authzId = authorizationService.start(redirectUri, codeChallenge, codeChallengeMethod, state);
-		Optional<IdpSessionService.SessionInfo> session = idpSessionService.validate(request);
+		Optional<IdpSessionService.SessionInfo> session = idpSessionService.validate(request, maxAge);
 		if (session.isPresent()) {
-			authorizationService.markAuthenticated(authzId, session.get().username(), session.get().isAdmin());
+			authorizationService.markAuthenticated(authzId, session.get().username(), session.get().isAdmin(),
+					session.get().authenticatedAt());
 			return issueCodeAndRedirect(authorizationService.get(authzId), authzId, response);
 		}
 		return "redirect:/login?authz_id=" + authzId;

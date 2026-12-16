@@ -11,6 +11,8 @@
 	var webEnabledCheckbox = document.getElementById("webEnabled");
 	var webRowFields = document.getElementById("web-row-fields");
 	var webAuthRadios = document.querySelectorAll("input[name=\"webAuthMethod\"]");
+	var webAuthSsoAdvanced = document.getElementById("web-auth-sso-advanced");
+	var webAuthSsoFields = document.getElementById("web-auth-sso-fields");
 	var webAuthBasicFields = document.getElementById("web-auth-basic-fields");
 	var webAuthTokenFields = document.getElementById("web-auth-token-fields");
 	var webAuthExceptions = document.getElementById("web-auth-exceptions");
@@ -105,6 +107,7 @@
 		// browser refusing to focus what it wants to complain about. Unchecking Web therefore has
 		// to release these too, which is why updateVisibility calls back into this.
 		var webOn = webEnabledCheckbox.checked;
+		updateSsoAdvanced(webOn && selected === "SSO");
 		toggleAuthFields(webAuthBasicFields, webOn && selected === "BASIC");
 		toggleAuthFields(webAuthTokenFields, webOn && selected === "TOKEN");
 		// There is nothing to make an exception to once "Not protected" is selected, so the
@@ -115,6 +118,25 @@
 		if (webAuthExceptions) {
 			webAuthExceptions.style.display = webOn && selected !== "NONE" ? "" : "none";
 		}
+	}
+
+	/**
+	 * The session limits are optional, so unlike the credential fields they stay folded behind the
+	 * Advanced button. They're disabled only when another method is selected, not when merely
+	 * folded: a disabled field isn't submitted, and the server would read that as "use the default".
+	 */
+	function updateSsoAdvanced(active) {
+		var expanded = webAuthSsoAdvanced.getAttribute("aria-expanded") === "true";
+		webAuthSsoAdvanced.style.display = active ? "" : "none";
+		webAuthSsoFields.style.display = active && expanded ? "" : "none";
+		webAuthSsoFields.querySelectorAll("input").forEach(function (input) {
+			input.disabled = !active;
+		});
+	}
+
+	function setSsoAdvancedExpanded(expanded) {
+		webAuthSsoAdvanced.setAttribute("aria-expanded", expanded ? "true" : "false");
+		updateWebAuthMethod();
 	}
 
 	function toggleAuthFields(container, active) {
@@ -369,6 +391,16 @@
 	webEnabledCheckbox.addEventListener("change", updateVisibility);
 	webAuthRadios.forEach(function (radio) {
 		radio.addEventListener("change", updateWebAuthMethod);
+	});
+	webAuthSsoAdvanced.addEventListener("click", function () {
+		setSsoAdvancedExpanded(webAuthSsoAdvanced.getAttribute("aria-expanded") !== "true");
+	});
+	// The browser can't point at an invalid field that is folded away, and would block saving
+	// without saying why.
+	webAuthSsoFields.querySelectorAll("input").forEach(function (input) {
+		input.addEventListener("invalid", function () {
+			setSsoAdvancedExpanded(true);
+		});
 	});
 	terminalEnabledCheckbox.addEventListener("change", updateVisibility);
 	remoteDesktopEnabledCheckbox.addEventListener("change", updateVisibility);

@@ -356,6 +356,17 @@ the `Bearer <token>` form, so a client that adds the prefix itself and one that 
 and the matched header is stripped before the request is forwarded to the homelab (the agent's own
 hop to an `HTTP` backend is cleartext, and the backend has no use for it).
 
+**Session limits per server** (the **Advanced** button beside "Protected by Selfie Proxy login",
+shown only while that method is selected): "Log out after inactivity" and "Always log out after", in
+minutes, stored as `WebConfig.ssoIdleMinutes`/`ssoMaxMinutes`. Empty means null means "follow the
+default" (`SSO_SESSION_IDLE_MINUTES`/`SSO_SESSION_MAX_MINUTES`), and the default's current value is
+never written into the record -- `SsoSessionProperties` reads it only for the placeholders and for
+validation (1 to 43200, and an idle limit can't exceed the maximum in force). `TunnelMapper` sends
+them only under `SSO`; the reverse proxy applies the default itself (`sessionLimits` in its
+`oidc_auth.go`). Both are kept on a switch to another method, from the stored record rather than the
+form, because the page disables the two inputs then. Changing one recreates the tunnel, like any
+other Web setting.
+
 **Exceptions for certain addresses** (the **Exceptions** disclosure at the bottom of the radio
 group, `<details class="disclosure">` in `edit-server.html`, collapsed unless the stored list is
 non-empty): URL path patterns that reach the homelab server *without* passing this Server's gate --

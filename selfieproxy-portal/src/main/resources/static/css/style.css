@@ -275,6 +275,16 @@ select {
 
 .auth-method-option input[type="radio"] { margin: 0; }
 
+/* An option with a button of its own beside it. */
+.auth-method-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.auth-method-row .auth-method-option { margin-bottom: 0; }
+
 /* Indented under the option that owns them, so it's obvious which method they belong to. */
 .auth-method-fields { margin: 0.5rem 0 0 1.6rem; }
 

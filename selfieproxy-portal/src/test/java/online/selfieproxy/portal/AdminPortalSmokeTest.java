@@ -1,5 +1,7 @@
 package online.selfieproxy.portal;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -28,6 +30,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import online.selfieproxy.portal.boringproxy.BoringProxyClient;
 import online.selfieproxy.portal.boringproxy.dto.AgentStatusDto;
@@ -88,7 +91,7 @@ class AdminPortalSmokeTest {
 		when(boringProxyClient.listTunnels()).thenReturn(Map.of());
 
 		Server musicServer = new Server("music", "example.com", "home", "127.0.0.1",
-				new WebConfig(Protocol.HTTPS, 443, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
+				new WebConfig(Protocol.HTTPS, 443, WebAuthMethod.NONE, null, null, null, null, null, null, null), null, null, null);
 		Server sshServer = new Server("ssh", "example.com", "home", "127.0.0.1", null,
 				new TerminalConfig("ssh-example-com-22.example.com", 22, 51234, "user", null), null, null);
 		serverStore.save(musicServer);
@@ -131,6 +134,48 @@ class AdminPortalSmokeTest {
 		mockMvc.perform(post("/servers/ssh.example.com/delete").session(session))
 				.andExpect(status().is3xxRedirection())
 				.andExpect(redirectedUrl("/servers"));
+	}
+
+	@Test
+	void sessionLimitsAreStoredOnlyWhenSetAndCheckedAgainstTheDefaults() throws Exception {
+		MockHttpSession session = authenticatedSession();
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("home", new AgentStatusDto(null)));
+		when(boringProxyClient.listTunnels()).thenReturn(Map.of());
+		when(boringProxyClient.createTunnel(any(CreateTunnelRequestDto.class))).thenReturn(
+				new TunnelDto("limits.example.com", "admin.example.com", 22, "", "user",
+						12345, "", "127.0.0.1", 443, false, "server", true, false, "admin", "home", "", "", null, null));
+		String url = "/servers/limits.example.com";
+
+		mockMvc.perform(get("/servers/new").session(session))
+				.andExpect(content().string(containsString("Default (30)")))
+				.andExpect(content().string(containsString("Default (600)")));
+
+		mockMvc.perform(limitsForm("/servers", "SSO", "5", "").session(session)).andExpect(redirectedUrl("/servers"));
+		assertEquals(5, serverStore.find("limits.example.com").web().ssoIdleMinutes());
+		assertNull(serverStore.find("limits.example.com").web().ssoMaxMinutes());
+		mockMvc.perform(get(url + "/edit").session(session))
+				.andExpect(content().string(containsString("aria-expanded=\"true\"")));
+
+		mockMvc.perform(limitsForm(url, "SSO", "601", "").session(session)).andExpect(status().isOk())
+				.andExpect(content().string(containsString("600 minutes, the default")));
+		mockMvc.perform(limitsForm(url, "SSO", "0", "").session(session)).andExpect(status().isOk())
+				.andExpect(content().string(containsString("must be between 1 and 43200 minutes")));
+		assertEquals(5, serverStore.find("limits.example.com").web().ssoIdleMinutes());
+
+		mockMvc.perform(limitsForm(url, "NONE", null, null).session(session)).andExpect(redirectedUrl("/servers"));
+		assertEquals(5, serverStore.find("limits.example.com").web().ssoIdleMinutes());
+
+		mockMvc.perform(limitsForm(url, "SSO", "", "").session(session)).andExpect(redirectedUrl("/servers"));
+		assertNull(serverStore.find("limits.example.com").web().ssoIdleMinutes());
+		serverStore.delete("limits.example.com");
+	}
+
+	private static MockHttpServletRequestBuilder limitsForm(String url, String authMethod, String idle, String max) {
+		MockHttpServletRequestBuilder form = post(url)
+				.param("subdomain", "limits").param("domain", "example.com").param("homelabName", "home")
+				.param("host", "127.0.0.1").param("webEnabled", "true").param("webProtocol", "HTTPS")
+				.param("webPort", "443").param("webAuthMethod", authMethod);
+		return idle == null ? form : form.param("webSsoIdleMinutes", idle).param("webSsoMaxMinutes", max);
 	}
 
 	@Test

@@ -307,7 +307,10 @@ cookie's sliding idle deadline and absolute cap, and also size `selfieproxy-iden
 login session (`sso.session-idle-minutes`/`sso.session-max-minutes`, `IdpSessionService`) — the
 session that makes sign-on actually silent between domains, since a valid one lets a second
 single-sign-on-protected domain's authorization round trip skip the login form entirely — see
-`selfieproxy-reverseproxy/CLAUDE.md`'s OIDC section. The colocated homelab's name is hardcoded to
+`selfieproxy-reverseproxy/CLAUDE.md`'s OIDC section. Both are defaults: a Server can override either
+from its edit page (see `selfieproxy-portal/CLAUDE.md`'s "Session limits per server"). Only the
+override is ever stored, so changing a default here reaches every server without its own value,
+sessions that already exist included. The colocated homelab's name is hardcoded to
 `selfieproxy-internal-agent` on both sides (docker-compose.yaml's selfieproxy-localsites-agent service
 and selfieproxy-portal's `this-server.agent-name`) rather than even optionally env-configurable,
 since the two must always match. Agent hosts are out of scope for this repo entirely — there's

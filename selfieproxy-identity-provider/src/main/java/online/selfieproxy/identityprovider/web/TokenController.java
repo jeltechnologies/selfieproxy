@@ -113,6 +113,7 @@ public class TokenController {
 				.claim("email", issued.username())
 				.claim("name", issued.username())
 				.claim("is_admin", issued.isAdmin())
+				.claim("auth_time", issued.authenticatedAt().getEpochSecond())
 				.build();
 
 		JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(rsaKey.getKeyID()).build();

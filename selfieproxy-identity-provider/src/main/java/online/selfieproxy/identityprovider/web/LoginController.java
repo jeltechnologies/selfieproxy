@@ -1,6 +1,7 @@
 package online.selfieproxy.identityprovider.web;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Optional;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -94,16 +95,16 @@ public class LoginController {
 			if (adminUser.mustChangePassword()) {
 				return "redirect:/change-password?authz_id=" + authzId;
 			}
-			idpSessionService.startSession(response, username, true);
-			authorizationService.markAuthenticated(authzId, username, true);
+			idpSessionService.startSession(response, username, true, adminUser.passwordHash());
+			authorizationService.markAuthenticated(authzId, username, true, Instant.now());
 			return "redirect:/authorize?authz_id=" + authzId;
 		}
 
 		Optional<User> user = userStore.find(username);
 		if (user.isPresent() && passwordEncoder.matches(password, user.get().passwordHash())) {
 			loginAttemptTracker.recordSuccess(username);
-			idpSessionService.startSession(response, username, false);
-			authorizationService.markAuthenticated(authzId, username, false);
+			idpSessionService.startSession(response, username, false, user.get().passwordHash());
+			authorizationService.markAuthenticated(authzId, username, false, Instant.now());
 			return "redirect:/authorize?authz_id=" + authzId;
 		}
 

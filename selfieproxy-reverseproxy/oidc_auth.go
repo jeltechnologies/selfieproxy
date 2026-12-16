@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +30,21 @@ const (
 	ssoDiscoveryTimeout  = 5 * time.Second
 	ssoDiscoveryMinWait  = 250 * time.Millisecond
 	ssoDiscoveryMaxWait  = 3 * time.Second
+	// ssoAuthTimeLeeway absorbs clock skew and the time between the IdP accepting an
+	// existing login and HandleCallback checking its age.
+	ssoAuthTimeLeeway = 60 * time.Second
+)
+
+// tokenPurpose is mixed into every signature, so a token of one kind never verifies as
+// another. This is load-bearing: the state token is handed to visitors who haven't logged
+// in, and its fields are a superset of the relay token's -- without this it could be replayed
+// as ?sso_token= to obtain a session without logging in at all.
+type tokenPurpose string
+
+const (
+	purposeSession tokenPurpose = "session"
+	purposeRelay   tokenPurpose = "relay"
+	purposeState   tokenPurpose = "state"
 )
 
 // oidcAuthHolder is populated asynchronously by StartOidcAuth -- see its
@@ -42,8 +59,9 @@ var oidcAuthHolder atomic.Pointer[OidcAuthenticator]
 // shared across every "server"-termination tunnel request and the portal
 // domain. RequireAuth is the single check called from the dispatch path.
 // idleTTL/maxTTL come from -sso-idle-minutes/-sso-max-minutes (defaults 30
-// and 600 minutes, matching Keycloak's own SSO Session Idle/Max defaults --
-// see setSessionCookie).
+// and 600 minutes, matching Keycloak's own SSO Session Idle/Max defaults)
+// and apply to every domain whose tunnel doesn't override them -- see
+// sessionLimits.
 type OidcAuthenticator struct {
 	verifier      *oidc.IDTokenVerifier
 	oauth2Config  oauth2.Config
@@ -53,22 +71,23 @@ type OidcAuthenticator struct {
 	signingKey    []byte
 	idleTTL       time.Duration
 	maxTTL        time.Duration
+	lookupTunnel  func(domain string) (Tunnel, bool)
 }
 
-// ssoClaims backs both the session cookie and the relay token -- both are
-// stateless, self-verifying HMAC-signed {domain, exp, max_exp} triples,
-// deliberately not sharing a name with ssoStateClaims even though the shape
-// overlaps, since the two are signed with the same key but must never be
-// interchangeable (a relay token must not be replayable as a state value).
-// Exp is the sliding idle deadline (refreshed on every valid request, see
-// setSessionCookie); MaxExp is the absolute cap set once at login and never
-// extended. The relay token also uses this struct but only ever checks Exp
-// (MaxExp is left zero there -- it's single-use and 60s-lived, an absolute
-// cap adds nothing).
-type ssoClaims struct {
+// ssoSessionClaims is the session cookie. It records when things happened rather than when
+// they expire, so the limits in force right now are applied on every request: changing a
+// limit affects sessions that already exist, in both directions.
+type ssoSessionClaims struct {
+	Domain   string `json:"domain"`
+	LoginAt  int64  `json:"login_at"`
+	LastSeen int64  `json:"last_seen"`
+}
+
+// ssoRelayClaims is the single-hop ?sso_token= that carries a completed login from the admin
+// domain's callback back to the domain the user was visiting.
+type ssoRelayClaims struct {
 	Domain string `json:"domain"`
 	Exp    int64  `json:"exp"`
-	MaxExp int64  `json:"max_exp"`
 }
 
 // ssoStateClaims is the "state" param round-tripped through the IdP. It
@@ -80,6 +99,9 @@ type ssoStateClaims struct {
 	ReturnTo string `json:"return_to"`
 	Verifier string `json:"verifier"`
 	Exp      int64  `json:"exp"`
+	// MaxAge is the max_age (seconds) sent to the IdP, 0 if none. Kept here so
+	// HandleCallback can check the answer even if the visitor edited the IdP's URL.
+	MaxAge int64 `json:"max_age,omitempty"`
 }
 
 // StartOidcAuth kicks off asynchronous OIDC discovery against issuer and
@@ -100,7 +122,8 @@ type ssoStateClaims struct {
 // Selfie Proxy deployment, where docker-compose.yaml always
 // computes a default pointing at the bundled server, but kept as an
 // escape hatch for anyone running the bare boringproxy binary directly.
-func StartOidcAuth(issuer, clientId, clientSecret, adminDomain, portalDomain, consoleDomain string, idleTTL, maxTTL time.Duration) {
+func StartOidcAuth(issuer, clientId, clientSecret, adminDomain, portalDomain, consoleDomain string, idleTTL, maxTTL time.Duration,
+	lookupTunnel func(domain string) (Tunnel, bool)) {
 	if issuer == "" {
 		log.Println("Single sign on disabled (-oidc-issuer not set)")
 		return
@@ -134,6 +157,7 @@ func StartOidcAuth(issuer, clientId, clientSecret, adminDomain, portalDomain, co
 					signingKey:    signingKey,
 					idleTTL:       idleTTL,
 					maxTTL:        maxTTL,
+					lookupTunnel:  lookupTunnel,
 				})
 				log.Printf("OIDC single sign on ready (issuer %s)\n", issuer)
 				return
@@ -190,24 +214,57 @@ func requireSsoIfNeeded(w http.ResponseWriter, r *http.Request, domain string, p
 	return oidcAuth.RequireAuth(w, r, domain)
 }
 
-// RequireAuth is the single sign on check: valid session cookie for this exact
-// domain proceeds, sliding its idle deadline forward (capped at its
-// existing, unextended absolute MaxExp); a valid relay token (?sso_token=)
-// for this domain sets a fresh cookie (a new absolute MaxExp, since this is
-// the moment of actual login) and strips the token from the URL; anything
-// else starts a fresh authorization round trip via the admin domain.
+// sessionLimits returns the idle and absolute limits in force for domain: the tunnel's own
+// where it has them, the server-wide ones otherwise. The portal and console domains have no
+// tunnel and so always use the server-wide limits.
+func (a *OidcAuthenticator) sessionLimits(domain string) (idle, max time.Duration) {
+	idle, max = a.idleTTL, a.maxTTL
+	if tunnel, exists := a.lookupTunnel(domain); exists {
+		if tunnel.SsoIdleMinutes > 0 {
+			idle = time.Duration(tunnel.SsoIdleMinutes) * time.Minute
+		}
+		if tunnel.SsoMaxMinutes > 0 {
+			max = time.Duration(tunnel.SsoMaxMinutes) * time.Minute
+		}
+	}
+	return idle, max
+}
+
+// maxLoginAge is how long ago the password may have been entered for the IdP to log a user in
+// to domain silently, 0 meaning "the IdP's own session decides". It is only set where a limit
+// is stricter than the server-wide one. The IdP's session follows the server-wide limits, so
+// without this it would silently replace a session a stricter limit had just ended. An expired
+// session is always at least this old, so expiry always leads to the login form.
+func (a *OidcAuthenticator) maxLoginAge(domain string) time.Duration {
+	idle, max := a.sessionLimits(domain)
+	var age time.Duration
+	if idle < a.idleTTL {
+		age = idle
+	}
+	if max < a.maxTTL && (age == 0 || max < age) {
+		age = max
+	}
+	return age
+}
+
+// RequireAuth is the single sign on check: a valid session cookie for this
+// exact domain proceeds and has its last-seen time refreshed (never its login
+// time, so activity can't extend the absolute limit); a valid relay token
+// (?sso_token=) for this domain starts a new session and strips the token from
+// the URL; anything else starts a fresh authorization round trip via the admin
+// domain.
 func (a *OidcAuthenticator) RequireAuth(w http.ResponseWriter, r *http.Request, domain string) bool {
 	if claims, ok := a.validSessionCookie(r, domain); ok {
-		a.setSessionCookie(w, domain, claims.MaxExp)
+		a.setSessionCookie(w, domain, claims.LoginAt)
 		return true
 	}
 
 	if ssoToken := r.URL.Query().Get("sso_token"); ssoToken != "" {
-		var claims ssoClaims
-		if payload, ok := a.verifyToken(ssoToken); ok && json.Unmarshal(payload, &claims) == nil &&
+		var claims ssoRelayClaims
+		if payload, ok := a.verifyToken(purposeRelay, ssoToken); ok && json.Unmarshal(payload, &claims) == nil &&
 			claims.Domain == domain && time.Now().Unix() <= claims.Exp {
 
-			a.setSessionCookie(w, domain, time.Now().Add(a.maxTTL).Unix())
+			a.setSessionCookie(w, domain, time.Now().Unix())
 
 			q := r.URL.Query()
 			q.Del("sso_token")
@@ -241,16 +298,32 @@ func (a *OidcAuthenticator) HandleAuthorize(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	verifier := oauth2.GenerateVerifier()
+	// The relay token is appended to return_to, so it must only ever go back to the domain
+	// it is valid for -- anywhere else and a link could hand a logged-in user's session to
+	// another site.
+	returnUrl, err := url.Parse(returnTo)
+	if err != nil || returnUrl.Scheme != "https" || !strings.EqualFold(returnUrl.Hostname(), domain) {
+		http.Error(w, "return_to does not match domain", http.StatusBadRequest)
+		return
+	}
 
-	state := a.signToken(ssoStateClaims{
+	verifier := oauth2.GenerateVerifier()
+	options := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier)}
+
+	maxAge := int64(a.maxLoginAge(domain) / time.Second)
+	if maxAge > 0 {
+		options = append(options, oauth2.SetAuthURLParam("max_age", strconv.FormatInt(maxAge, 10)))
+	}
+
+	state := a.signToken(purposeState, ssoStateClaims{
 		Domain:   domain,
 		ReturnTo: returnTo,
 		Verifier: verifier,
 		Exp:      time.Now().Add(ssoStateTTL).Unix(),
+		MaxAge:   maxAge,
 	})
 
-	authUrl := a.oauth2Config.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
+	authUrl := a.oauth2Config.AuthCodeURL(state, options...)
 	http.Redirect(w, r, authUrl, http.StatusFound)
 }
 
@@ -268,7 +341,7 @@ func (a *OidcAuthenticator) HandleCallback(w http.ResponseWriter, r *http.Reques
 	code := r.URL.Query().Get("code")
 	state := r.URL.Query().Get("state")
 
-	payload, ok := a.verifyToken(state)
+	payload, ok := a.verifyToken(purposeState, state)
 	if !ok {
 		http.Error(w, "invalid or tampered single sign on state", http.StatusBadRequest)
 		return
@@ -298,6 +371,24 @@ func (a *OidcAuthenticator) HandleCallback(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if claims.MaxAge > 0 {
+		var loginClaims struct {
+			AuthTime *float64 `json:"auth_time"`
+		}
+		if err := idToken.Claims(&loginClaims); err != nil {
+			http.Error(w, "failed to parse id_token claims: "+err.Error(), http.StatusForbidden)
+			return
+		}
+		if loginClaims.AuthTime == nil {
+			// Required by the OIDC spec once max_age is sent, but refusing would lock
+			// everyone out of this domain if the configured IdP doesn't implement it.
+			log.Printf("The identity provider returned no auth_time for %s, so its shorter session limit could not be enforced at login\n", claims.Domain)
+		} else if !loginRecentEnough(*loginClaims.AuthTime, claims.MaxAge, time.Now()) {
+			http.Error(w, "This server requires a more recent login. Please log in again.", http.StatusForbidden)
+			return
+		}
+	}
+
 	// The is_admin claim only gates the portal and console domains -- an absent
 	// claim (any IdP other than the bundled selfieproxy-identity-provider) is
 	// treated as permissive, which is what scopes this whole restriction to the
@@ -320,7 +411,7 @@ func (a *OidcAuthenticator) HandleCallback(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	relayToken := a.signToken(ssoClaims{
+	relayToken := a.signToken(purposeRelay, ssoRelayClaims{
 		Domain: claims.Domain,
 		Exp:    time.Now().Add(ssoRelayTokenTTL).Unix(),
 	})
@@ -335,6 +426,10 @@ func (a *OidcAuthenticator) HandleCallback(w http.ResponseWriter, r *http.Reques
 	returnUrl.RawQuery = q.Encode()
 
 	http.Redirect(w, r, returnUrl.String(), http.StatusFound)
+}
+
+func loginRecentEnough(authTime float64, maxAge int64, now time.Time) bool {
+	return now.Unix()-int64(authTime) <= maxAge+int64(ssoAuthTimeLeeway/time.Second)
 }
 
 // HandleLogout serves /oidc/logout -- a top-level carve-out checked on
@@ -374,21 +469,14 @@ func HandleLogout(w http.ResponseWriter, r *http.Request, ssoDomain string) {
 	http.Redirect(w, r, loggedOutUrl, http.StatusFound)
 }
 
-// setSessionCookie issues (or slides) the session cookie for domain. maxExp
-// is the absolute cutoff: pass a freshly computed one at login, or the
-// existing claims' MaxExp unchanged when sliding an already-valid session,
-// so the absolute cap is never itself extended by activity. The idle
-// deadline (Exp) is capped at maxExp so a session nearing its absolute cutoff
-// isn't idle-extended past it.
-func (a *OidcAuthenticator) setSessionCookie(w http.ResponseWriter, domain string, maxExp int64) {
-	idleExp := time.Now().Add(a.idleTTL).Unix()
-	if idleExp > maxExp {
-		idleExp = maxExp
-	}
-	token := a.signToken(ssoClaims{
-		Domain: domain,
-		Exp:    idleExp,
-		MaxExp: maxExp,
+// setSessionCookie issues (or refreshes) the session cookie for domain. loginAt
+// is the current time at login, or the existing claims' LoginAt unchanged when
+// refreshing.
+func (a *OidcAuthenticator) setSessionCookie(w http.ResponseWriter, domain string, loginAt int64) {
+	token := a.signToken(purposeSession, ssoSessionClaims{
+		Domain:   domain,
+		LoginAt:  loginAt,
+		LastSeen: time.Now().Unix(),
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     ssoSessionCookieName,
@@ -401,29 +489,29 @@ func (a *OidcAuthenticator) setSessionCookie(w http.ResponseWriter, domain strin
 }
 
 // validSessionCookie also returns the parsed claims so RequireAuth can carry
-// MaxExp forward unchanged when sliding the idle deadline. A cookie signed
-// before MaxExp existed unmarshals with MaxExp == 0, which fails the
-// "not past its absolute cap" check below -- a graceful one-time forced
-// re-login on rollout, not a crash.
-func (a *OidcAuthenticator) validSessionCookie(r *http.Request, domain string) (ssoClaims, bool) {
+// LoginAt forward unchanged. A cookie in the format used before LoginAt
+// existed fails signature verification (it was signed without a purpose) -- a
+// one-time forced re-login on rollout, not a crash.
+func (a *OidcAuthenticator) validSessionCookie(r *http.Request, domain string) (ssoSessionClaims, bool) {
 	cookie, err := r.Cookie(ssoSessionCookieName)
 	if err != nil {
-		return ssoClaims{}, false
+		return ssoSessionClaims{}, false
 	}
 
-	payload, ok := a.verifyToken(cookie.Value)
+	payload, ok := a.verifyToken(purposeSession, cookie.Value)
 	if !ok {
-		return ssoClaims{}, false
+		return ssoSessionClaims{}, false
 	}
 
-	var claims ssoClaims
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		return ssoClaims{}, false
+	var claims ssoSessionClaims
+	if err := json.Unmarshal(payload, &claims); err != nil || claims.Domain != domain {
+		return ssoSessionClaims{}, false
 	}
 
+	idle, max := a.sessionLimits(domain)
 	now := time.Now().Unix()
-	if claims.Domain != domain || now > claims.Exp || now > claims.MaxExp {
-		return ssoClaims{}, false
+	if now > claims.LastSeen+int64(idle/time.Second) || now > claims.LoginAt+int64(max/time.Second) {
+		return ssoSessionClaims{}, false
 	}
 
 	return claims, true
@@ -431,9 +519,9 @@ func (a *OidcAuthenticator) validSessionCookie(r *http.Request, domain string) (
 
 // signToken/verifyToken implement the stateless, self-verifying token
 // scheme shared by the session cookie, the relay token, and the state
-// param: base64url(JSON payload) + "." + base64url(HMAC-SHA256 of the raw
-// JSON payload), all under one persisted signing key (loadOrCreateSsoSigningKey).
-func (a *OidcAuthenticator) signToken(claims any) string {
+// param: base64url(JSON payload) + "." + base64url(HMAC-SHA256 of the
+// token's purpose and the raw JSON payload), all under one persisted signing key (loadOrCreateSsoSigningKey).
+func (a *OidcAuthenticator) signToken(purpose tokenPurpose, claims any) string {
 	payload, err := json.Marshal(claims)
 	if err != nil {
 		// Only ever the fixed struct types above -- a marshal failure here
@@ -443,13 +531,14 @@ func (a *OidcAuthenticator) signToken(claims any) string {
 	}
 
 	mac := hmac.New(sha256.New, a.signingKey)
+	mac.Write([]byte(string(purpose) + "\x00"))
 	mac.Write(payload)
 	sig := mac.Sum(nil)
 
 	return base64.RawURLEncoding.EncodeToString(payload) + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
-func (a *OidcAuthenticator) verifyToken(token string) ([]byte, bool) {
+func (a *OidcAuthenticator) verifyToken(purpose tokenPurpose, token string) ([]byte, bool) {
 	dot := -1
 	for i := len(token) - 1; i >= 0; i-- {
 		if token[i] == '.' {
@@ -471,6 +560,7 @@ func (a *OidcAuthenticator) verifyToken(token string) ([]byte, bool) {
 	}
 
 	mac := hmac.New(sha256.New, a.signingKey)
+	mac.Write([]byte(string(purpose) + "\x00"))
 	mac.Write(payload)
 	if !hmac.Equal(sig, mac.Sum(nil)) {
 		return nil, false

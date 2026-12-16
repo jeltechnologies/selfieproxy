@@ -81,8 +81,8 @@ func Listen() {
 	oidcIssuer := flagSet.String("oidc-issuer", "", "OIDC issuer URL boringproxy authenticates the portal domain and any tunnel protected with single sign on against; blank disables single sign on entirely")
 	oidcClientId := flagSet.String("oidc-client-id", "", "OIDC client ID boringproxy registers as with -oidc-issuer")
 	oidcClientSecret := flagSet.String("oidc-client-secret", "", "OIDC client secret, if the issuer requires one (blank for the bundled selfieproxy-sso-server, which trusts PKCE alone)")
-	ssoIdleMinutes := flagSet.Int("sso-idle-minutes", 30, "Minutes of inactivity before a single sign on session (portal domain or a tunnel protected with single sign on) expires; refreshed on every request")
-	ssoMaxMinutes := flagSet.Int("sso-max-minutes", 600, "Absolute maximum minutes a single sign on session stays valid, regardless of activity")
+	ssoIdleMinutes := flagSet.Int("sso-idle-minutes", 30, "Minutes of inactivity before a single sign on session (portal domain or a tunnel protected with single sign on) expires; refreshed on every request. A tunnel can override it")
+	ssoMaxMinutes := flagSet.Int("sso-max-minutes", 600, "Absolute maximum minutes a single sign on session stays valid, regardless of activity. A tunnel can override it")
 	sshServerPort := flagSet.Int("ssh-server-port", 22, "SSH Server Port")
 	stealthMode := flagSet.Bool("stealth-mode", false, "Disguise agent SSH reverse tunnels as HTTPS on port 443 (real TLS handshake to the admin domain, custom ALPN marker) instead of dialing -ssh-server-port directly -- for agents on networks that block outbound SSH but allow 443")
 	dbDir := flagSet.String("db-dir", "", "Database file directory")
@@ -243,7 +243,7 @@ func Listen() {
 	}
 
 	StartOidcAuth(*oidcIssuer, *oidcClientId, *oidcClientSecret, adminDomain, *portalDomain, *consoleDomain,
-		time.Duration(*ssoIdleMinutes)*time.Minute, time.Duration(*ssoMaxMinutes)*time.Minute)
+		time.Duration(*ssoIdleMinutes)*time.Minute, time.Duration(*ssoMaxMinutes)*time.Minute, db.GetTunnel)
 
 	// Add admin user if it doesn't already exist
 	users := db.GetUsers()

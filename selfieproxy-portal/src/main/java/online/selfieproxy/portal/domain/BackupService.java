@@ -916,7 +916,7 @@ public class BackupService {
 				null,
 				null,
 				null,
-				null);
+				null, null, null);
 	}
 
 	/** Copies whichever background image files the staged export actually carried (see writeLoginScreenImages) back into the live login-screen images directory before persisting the settings that reference them. */

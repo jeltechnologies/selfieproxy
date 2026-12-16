@@ -26,5 +26,7 @@ public record CreateTunnelRequestDto(
 		@JsonProperty("token-value") String tokenValue,
 		@JsonProperty("auth-exempt-paths") String authExemptPaths,
 		@JsonProperty("ssh-server-addr") String sshServerAddr,
-		@JsonProperty("ssh-server-port") Integer sshServerPort) {
+		@JsonProperty("ssh-server-port") Integer sshServerPort,
+		@JsonProperty("sso-idle-minutes") Integer ssoIdleMinutes,
+		@JsonProperty("sso-max-minutes") Integer ssoMaxMinutes) {
 }

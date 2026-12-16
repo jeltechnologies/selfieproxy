@@ -16,6 +16,8 @@ import java.util.function.UnaryOperator;
  * @param tokenHeaderName header carrying the static token, null meaning {@code Authorization} -- see checkTunnelAuth in the reverse proxy's http_proxy.go
  * @param tokenValue      the static token itself, encrypted at rest alongside basicPassword
  * @param authExemptPaths URL path patterns that bypass whichever gate is selected, null or empty meaning "no exceptions" -- see {@link #authExemptPathsOrEmpty()}
+ * @param ssoIdleMinutes  "Log out after inactivity" for this Server only, null meaning it follows SSO_SESSION_IDLE_MINUTES -- never filled in with the default's current value, or a later change of the default would no longer reach it
+ * @param ssoMaxMinutes   "Always log out after" for this Server only, null meaning it follows SSO_SESSION_MAX_MINUTES
  */
 public record WebConfig(
 		Protocol protocol,
@@ -25,7 +27,9 @@ public record WebConfig(
 		String basicPassword,
 		String tokenHeaderName,
 		String tokenValue,
-		List<String> authExemptPaths) {
+		List<String> authExemptPaths,
+		Integer ssoIdleMinutes,
+		Integer ssoMaxMinutes) {
 
 	/**
 	 * Records written before authMethod existed are migrated on read (see {@link WebAuthMigration}),
@@ -56,6 +60,10 @@ public record WebConfig(
 		return authExemptPaths == null ? List.of() : authExemptPaths;
 	}
 
+	public boolean hasOwnSessionLimits() {
+		return ssoIdleMinutes != null || ssoMaxMinutes != null;
+	}
+
 	/** The header the token is presented in -- boringproxy applies the same default, this just keeps the UI honest. */
 	public String tokenHeaderNameOrDefault() {
 		return tokenHeaderName == null || tokenHeaderName.isBlank() ? "Authorization" : tokenHeaderName;
@@ -67,12 +75,13 @@ public record WebConfig(
 	 * host's NetworkServiceCredentialCipher key and would be undecryptable anywhere else anyway.
 	 */
 	public WebConfig withoutSecret() {
-		return new WebConfig(protocol, port, authMethod, basicUsername, null, tokenHeaderName, null, authExemptPaths);
+		return new WebConfig(protocol, port, authMethod, basicUsername, null, tokenHeaderName, null, authExemptPaths,
+				ssoIdleMinutes, ssoMaxMinutes);
 	}
 
 	/** Same settings with both credential slots passed through transform -- see Server.mapSecrets. */
 	public WebConfig mapSecrets(UnaryOperator<String> transform) {
 		return new WebConfig(protocol, port, authMethod, basicUsername, transform.apply(basicPassword), tokenHeaderName,
-				transform.apply(tokenValue), authExemptPaths);
+				transform.apply(tokenValue), authExemptPaths, ssoIdleMinutes, ssoMaxMinutes);
 	}
 }

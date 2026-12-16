@@ -36,6 +36,7 @@ public class DiscoveryController {
 		doc.put("scopes_supported", List.of("openid", "profile", "email"));
 		doc.put("token_endpoint_auth_methods_supported", List.of("none"));
 		doc.put("code_challenge_methods_supported", List.of("S256"));
+		doc.put("claims_supported", List.of("iss", "sub", "aud", "iat", "exp", "email", "name", "is_admin", "auth_time"));
 		return doc;
 	}
 

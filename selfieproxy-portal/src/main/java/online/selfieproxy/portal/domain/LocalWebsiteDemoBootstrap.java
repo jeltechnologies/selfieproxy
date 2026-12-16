@@ -141,7 +141,7 @@ public class LocalWebsiteDemoBootstrap {
 				null,
 				null,
 				null,
-				null);
+				null, null, null);
 	}
 
 	private void writeMarker(Path markerPath) {

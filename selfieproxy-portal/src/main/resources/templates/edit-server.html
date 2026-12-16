@@ -73,11 +73,35 @@
 						<label class="auth-method-legend">Authentication methods</label>
 
 						<div class="field">
-							<label class="auth-method-option">
-								<input type="radio" name="webAuthMethod" id="webAuthSso" value="SSO"
-									   th:checked="${!server.hasWeb() or server.web().authMethodOrDefault().name() == 'SSO'}">
-								Protected by Selfie Proxy login (recommended)
-							</label>
+							<div class="auth-method-row">
+								<label class="auth-method-option">
+									<input type="radio" name="webAuthMethod" id="webAuthSso" value="SSO"
+										   th:checked="${!server.hasWeb() or server.web().authMethodOrDefault().name() == 'SSO'}">
+									Protected by Selfie Proxy login (recommended)
+								</label>
+								<button type="button" class="button-small" id="web-auth-sso-advanced"
+										aria-controls="web-auth-sso-fields"
+										th:attr="aria-expanded=${server.hasWeb() and server.web().hasOwnSessionLimits()} ? 'true' : 'false'">Advanced</button>
+							</div>
+							<div class="auth-method-fields" id="web-auth-sso-fields">
+								<p class="muted">Leave empty to use the default for all servers.</p>
+								<div class="field-row">
+									<div class="field">
+										<label for="webSsoIdleMinutes">Log out after inactivity (minutes)</label>
+										<input type="number" id="webSsoIdleMinutes" name="webSsoIdleMinutes"
+											   min="1" max="43200" step="1"
+											   th:value="${server.hasWeb() ? server.web().ssoIdleMinutes() : null}"
+											   th:placeholder="${'Default (' + ssoDefaults.sessionIdleMinutes() + ')'}">
+									</div>
+									<div class="field">
+										<label for="webSsoMaxMinutes">Always log out after (minutes)</label>
+										<input type="number" id="webSsoMaxMinutes" name="webSsoMaxMinutes"
+											   min="1" max="43200" step="1"
+											   th:value="${server.hasWeb() ? server.web().ssoMaxMinutes() : null}"
+											   th:placeholder="${'Default (' + ssoDefaults.sessionMaxMinutes() + ')'}">
+									</div>
+								</div>
+							</div>
 						</div>
 
 						<div class="field">

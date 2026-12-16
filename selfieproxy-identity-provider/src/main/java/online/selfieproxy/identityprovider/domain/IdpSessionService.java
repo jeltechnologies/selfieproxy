@@ -28,6 +28,11 @@ import online.selfieproxy.identityprovider.config.SsoProperties;
  * possible session lifetime; the shorter idle timeout (sessionIdleMinutes)
  * is enforced independently server-side, in this map, and slides on every
  * successful validate().
+ *
+ * A session also ends as soon as its user is removed or renamed or their password changes:
+ * each session remembers the password hash it was opened with, and validate() compares that
+ * with the stored record. Checking here, rather than ending sessions from every place that
+ * edits a user, means no such place can be forgotten.
  */
 @Component
 public class IdpSessionService {
@@ -37,26 +42,36 @@ public class IdpSessionService {
 
 	private final Map<String, Session> sessionsByToken = new ConcurrentHashMap<>();
 	private final SsoProperties properties;
+	private final AdminUserStore adminUserStore;
+	private final UserStore userStore;
 
-	public IdpSessionService(SsoProperties properties) {
+	public IdpSessionService(SsoProperties properties, AdminUserStore adminUserStore, UserStore userStore) {
 		this.properties = properties;
+		this.adminUserStore = adminUserStore;
+		this.userStore = userStore;
 	}
 
-	/** Mints a new session and sets its cookie on the response -- call this once, right after a successful login/password-change. */
-	public void startSession(HttpServletResponse response, String username, boolean isAdmin) {
+	/** Mints a new session and sets its cookie on the response -- call this once, right after a successful login/password-change, with the hash that password was checked against. */
+	public void startSession(HttpServletResponse response, String username, boolean isAdmin, String passwordHash) {
 		String token = randomToken();
 		Instant now = Instant.now();
+		sessionsByToken.values().removeIf(session -> session.isExpired(now));
 		Instant maxExpiry = now.plusSeconds(properties.sessionMaxMinutes() * 60L);
 		Instant idleExpiry = capAtMax(now.plusSeconds(properties.sessionIdleMinutes() * 60L), maxExpiry);
-		sessionsByToken.put(token, new Session(username, isAdmin, idleExpiry, maxExpiry));
+		sessionsByToken.put(token, new Session(username, isAdmin, passwordHash, now, idleExpiry, maxExpiry));
 
 		long maxAgeSeconds = properties.sessionMaxMinutes() * 60L;
 		response.addHeader("Set-Cookie", COOKIE_NAME + "=" + token
 				+ "; Path=/; Max-Age=" + maxAgeSeconds + "; HttpOnly; Secure; SameSite=Lax");
 	}
 
-	/** Present if the browser presents a still-valid session cookie -- slides the idle deadline (capped at the absolute max) on success. */
-	public Optional<SessionInfo> validate(HttpServletRequest request) {
+	/**
+	 * Present if the browser presents a still-valid session cookie -- slides the idle deadline
+	 * (capped at the absolute max) on success. maxAgeSeconds is OIDC's max_age, null when the
+	 * request has none: a session whose password was entered longer ago than that is not used, but
+	 * is left in place, since it is still good enough for every domain without a stricter limit.
+	 */
+	public Optional<SessionInfo> validate(HttpServletRequest request, Long maxAgeSeconds) {
 		String token = readCookie(request);
 		if (token == null) {
 			return Optional.empty();
@@ -66,13 +81,26 @@ public class IdpSessionService {
 			return Optional.empty();
 		}
 		Instant now = Instant.now();
-		if (now.isAfter(session.idleExpiry()) || now.isAfter(session.maxExpiry())) {
+		if (session.isExpired(now) || !credentialsUnchanged(session)) {
 			sessionsByToken.remove(token);
 			return Optional.empty();
 		}
+		if (maxAgeSeconds != null && now.getEpochSecond() - session.authenticatedAt().getEpochSecond() >= maxAgeSeconds) {
+			return Optional.empty();
+		}
 		Instant slidIdleExpiry = capAtMax(now.plusSeconds(properties.sessionIdleMinutes() * 60L), session.maxExpiry());
-		sessionsByToken.put(token, new Session(session.username(), session.isAdmin(), slidIdleExpiry, session.maxExpiry()));
-		return Optional.of(new SessionInfo(session.username(), session.isAdmin()));
+		sessionsByToken.put(token, session.withIdleExpiry(slidIdleExpiry));
+		return Optional.of(new SessionInfo(session.username(), session.isAdmin(), session.authenticatedAt()));
+	}
+
+	private boolean credentialsUnchanged(Session session) {
+		if (session.isAdmin()) {
+			AdminUser admin = adminUserStore.load();
+			return admin.username().equals(session.username()) && admin.passwordHash().equals(session.passwordHash());
+		}
+		return userStore.find(session.username())
+				.filter(user -> user.passwordHash().equals(session.passwordHash()))
+				.isPresent();
 	}
 
 	/** Ends the session server-side (if any) and clears the cookie -- call on explicit logout. */
@@ -107,10 +135,19 @@ public class IdpSessionService {
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 	}
 
-	private record Session(String username, boolean isAdmin, Instant idleExpiry, Instant maxExpiry) {
+	private record Session(String username, boolean isAdmin, String passwordHash, Instant authenticatedAt,
+			Instant idleExpiry, Instant maxExpiry) {
+
+		boolean isExpired(Instant now) {
+			return now.isAfter(idleExpiry) || now.isAfter(maxExpiry);
+		}
+
+		Session withIdleExpiry(Instant newIdleExpiry) {
+			return new Session(username, isAdmin, passwordHash, authenticatedAt, newIdleExpiry, maxExpiry);
+		}
 	}
 
-	/** Who a still-valid session belongs to -- returned by validate() for AuthorizeController's silent single-sign-on path. */
-	public record SessionInfo(String username, boolean isAdmin) {
+	/** Who a still-valid session belongs to and when they entered their password -- returned by validate() for AuthorizeController's silent single-sign-on path. */
+	public record SessionInfo(String username, boolean isAdmin, Instant authenticatedAt) {
 	}
 }
