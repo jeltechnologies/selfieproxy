@@ -10,7 +10,7 @@ class ServerTest {
 
 	private Server appWithSubdomain(String subdomain) {
 		return new Server(subdomain, "example.com", "lab1", "127.0.0.1",
-				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null, null, null), null, null, null);
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
 	}
 
 	@Test
@@ -31,7 +31,7 @@ class ServerTest {
 	@Test
 	void homelabAddressListsEveryEnabledProtocolsPortWithoutDuplicates() {
 		Server server = new Server("blog", "example.com", "lab1", "192.168.1.22",
-				new WebConfig(Protocol.HTTPS, 443, WebAuthMethod.NONE, null, null, null, null, null, null, null),
+				new WebConfig(Protocol.HTTPS, 443, WebAuthMethod.NONE, null, null, null, null, null),
 				new TerminalConfig("ssh.example.com", 22, null, null, null),
 				new RemoteDesktopConfig("rdp.example.com", RemoteDesktopProtocol.RDP, 3389, null, null, null, true),
 				List.of(new PortForwardingConfig("pf.example.com", PortForwardingProtocol.TCP, 2222, 22, null),
@@ -43,7 +43,7 @@ class ServerTest {
 	@Test
 	void homelabAddressWithOneProtocolShowsOnePort() {
 		Server server = new Server("blog", "example.com", "lab1", "localserver.home.com",
-				new WebConfig(Protocol.HTTP, 80, WebAuthMethod.NONE, null, null, null, null, null, null, null), null, null, null);
+				new WebConfig(Protocol.HTTP, 80, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
 
 		assertEquals("localserver.home.com:80", server.homelabAddress());
 	}

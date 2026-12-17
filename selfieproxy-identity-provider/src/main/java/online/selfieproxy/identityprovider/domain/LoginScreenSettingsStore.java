@@ -60,6 +60,7 @@ public class LoginScreenSettingsStore {
 				blankToDefault(settings.usernameLabel(), LoginScreenSettings.DEFAULT_USERNAME_LABEL),
 				blankToDefault(settings.passwordLabel(), LoginScreenSettings.DEFAULT_PASSWORD_LABEL),
 				blankToDefault(settings.loginButtonLabel(), LoginScreenSettings.DEFAULT_LOGIN_BUTTON_LABEL),
+				blankToDefault(settings.rememberMeLabel(), LoginScreenSettings.DEFAULT_REMEMBER_ME_LABEL),
 				settings.footerEnabled(),
 				settings.backgroundLightFilename(),
 				settings.backgroundDarkFilename());

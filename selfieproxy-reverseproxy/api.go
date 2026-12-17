@@ -427,15 +427,6 @@ func (a *Api) CreateTunnel(tokenData TokenData, params url.Values) (*Tunnel, err
 	// both credential gates, and a tunnel with no gate at all simply never consults it.
 	authExemptPaths := params.Get("auth-exempt-paths")
 
-	ssoIdleMinutes, err := optionalMinutes(params, "sso-idle-minutes")
-	if err != nil {
-		return nil, err
-	}
-	ssoMaxMinutes, err := optionalMinutes(params, "sso-max-minutes")
-	if err != nil {
-		return nil, err
-	}
-
 	tlsTerm := params.Get("tls-termination")
 	if tlsTerm != "server" && tlsTerm != "client" && tlsTerm != "passthrough" && tlsTerm != "client-tls" && tlsTerm != "server-tls" {
 		return nil, errors.New("Invalid tls-termination parameter")
@@ -470,8 +461,6 @@ func (a *Api) CreateTunnel(tokenData TokenData, params url.Values) (*Tunnel, err
 		AuthTokenHeader:  tokenHeader,
 		AuthTokenValue:   tokenValue,
 		AuthExemptPaths:  authExemptPaths,
-		SsoIdleMinutes:   ssoIdleMinutes,
-		SsoMaxMinutes:    ssoMaxMinutes,
 		TlsTermination:   tlsTerm,
 		SsoProtected:     ssoProtect,
 		ServerAddress:    sshServerAddr,
@@ -484,19 +473,6 @@ func (a *Api) CreateTunnel(tokenData TokenData, params url.Values) (*Tunnel, err
 	}
 
 	return &tunnel, nil
-}
-
-// optionalMinutes reads a positive number of minutes, 0 when the parameter is absent.
-func optionalMinutes(params url.Values, name string) (int, error) {
-	value := params.Get(name)
-	if value == "" {
-		return 0, nil
-	}
-	minutes, err := strconv.Atoi(value)
-	if err != nil || minutes < 1 {
-		return 0, fmt.Errorf("Invalid %s parameter", name)
-	}
-	return minutes, nil
 }
 
 func (a *Api) DeleteTunnel(tokenData TokenData, params url.Values) error {

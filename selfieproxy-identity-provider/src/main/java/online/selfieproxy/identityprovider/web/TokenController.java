@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -28,9 +29,15 @@ import com.nimbusds.jwt.SignedJWT;
 import online.selfieproxy.identityprovider.config.SsoProperties;
 import online.selfieproxy.identityprovider.domain.AuthorizationService;
 import online.selfieproxy.identityprovider.domain.AuthorizationService.IssuedCode;
+import online.selfieproxy.identityprovider.domain.IdpSessionService;
+import online.selfieproxy.identityprovider.domain.Login;
 import online.selfieproxy.identityprovider.domain.SigningKeyProvider;
 
-/** Standard authorization-code + PKCE exchange (S256 only -- this bundled IdP doesn't support the "plain" code_challenge_method) for the single hardcoded public client. */
+/**
+ * Standard authorization-code + PKCE exchange (S256 only -- this bundled IdP doesn't support the
+ * "plain" code_challenge_method) for the single hardcoded public client, and the refresh_token
+ * grant boringproxy uses to check regularly that a login still stands.
+ */
 @RestController
 public class TokenController {
 
@@ -41,29 +48,47 @@ public class TokenController {
 	private final AuthorizationService authorizationService;
 	private final SigningKeyProvider signingKeyProvider;
 	private final SsoProperties ssoProperties;
+	private final IdpSessionService idpSessionService;
 
 	public TokenController(AuthorizationService authorizationService, SigningKeyProvider signingKeyProvider,
-			SsoProperties ssoProperties) {
+			SsoProperties ssoProperties, IdpSessionService idpSessionService) {
 		this.authorizationService = authorizationService;
 		this.signingKeyProvider = signingKeyProvider;
 		this.ssoProperties = ssoProperties;
+		this.idpSessionService = idpSessionService;
 	}
 
 	@PostMapping(value = "/token", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
 	public ResponseEntity<Map<String, Object>> token(
 			@RequestParam("grant_type") String grantType,
-			@RequestParam("code") String code,
-			@RequestParam("redirect_uri") String redirectUri,
-			@RequestParam("code_verifier") String codeVerifier,
+			@RequestParam(value = "code", required = false) String code,
+			@RequestParam(value = "redirect_uri", required = false) String redirectUri,
+			@RequestParam(value = "code_verifier", required = false) String codeVerifier,
+			@RequestParam(value = "refresh_token", required = false) String refreshToken,
 			@RequestParam(value = "client_id", required = false) String clientId) {
 
-		if (!"authorization_code".equals(grantType)) {
-			return badRequest("unsupported_grant_type");
-		}
 		if (clientId != null && !CLIENT_ID.equals(clientId)) {
 			return badRequest("invalid_client");
 		}
+		return switch (grantType) {
+			case "authorization_code" -> exchangeCode(code, redirectUri, codeVerifier);
+			case "refresh_token" -> refresh(refreshToken);
+			default -> badRequest("unsupported_grant_type");
+		};
+	}
 
+	private ResponseEntity<Map<String, Object>> refresh(String refreshToken) {
+		if (refreshToken == null) {
+			return badRequest("invalid_request");
+		}
+		Optional<Login> login = idpSessionService.refresh(refreshToken);
+		return login.isPresent() ? tokens(login.get(), refreshToken) : badRequest("invalid_grant");
+	}
+
+	private ResponseEntity<Map<String, Object>> exchangeCode(String code, String redirectUri, String codeVerifier) {
+		if (code == null || redirectUri == null || codeVerifier == null) {
+			return badRequest("invalid_request");
+		}
 		IssuedCode issued = authorizationService.consumeCode(code);
 		if (issued == null) {
 			return badRequest("invalid_grant");
@@ -78,12 +103,17 @@ public class TokenController {
 			return badRequest("invalid_grant");
 		}
 
+		return tokens(issued.login(), idpSessionService.issueRefreshToken(issued.login()));
+	}
+
+	private ResponseEntity<Map<String, Object>> tokens(Login login, String refreshToken) {
 		try {
 			Map<String, Object> body = Map.of(
 					"access_token", randomToken(),
 					"token_type", "Bearer",
 					"expires_in", ID_TOKEN_TTL_SECONDS,
-					"id_token", mintIdToken(issued));
+					"refresh_token", refreshToken,
+					"id_token", mintIdToken(login));
 			return ResponseEntity.ok(body);
 		} catch (JOSEException e) {
 			throw new IllegalStateException("Failed to sign ID token", e);
@@ -100,20 +130,20 @@ public class TokenController {
 		}
 	}
 
-	private String mintIdToken(IssuedCode issued) throws JOSEException {
+	private String mintIdToken(Login login) throws JOSEException {
 		RSAKey rsaKey = signingKeyProvider.getRsaKey();
 		Instant now = Instant.now();
 
 		JWTClaimsSet claims = new JWTClaimsSet.Builder()
 				.issuer(ssoProperties.issuerUrl())
-				.subject(issued.username())
+				.subject(login.username())
 				.audience(CLIENT_ID)
 				.issueTime(Date.from(now))
 				.expirationTime(Date.from(now.plusSeconds(ID_TOKEN_TTL_SECONDS)))
-				.claim("email", issued.username())
-				.claim("name", issued.username())
-				.claim("is_admin", issued.isAdmin())
-				.claim("auth_time", issued.authenticatedAt().getEpochSecond())
+				.claim("email", login.username())
+				.claim("name", login.username())
+				.claim("is_admin", login.admin())
+				.claim("auth_time", login.authenticatedAt().getEpochSecond())
 				.build();
 
 		JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(rsaKey.getKeyID()).build();

@@ -28,7 +28,7 @@ class TunnelMapperTest {
 
 	private Server serverWith(WebAuthMethod method, List<String> exemptPaths) {
 		return new Server("music", "example.com", "home", "127.0.0.1",
-				new WebConfig(Protocol.HTTPS, 443, method, null, null, null, null, exemptPaths, null, null),
+				new WebConfig(Protocol.HTTPS, 443, method, null, null, null, null, exemptPaths),
 				null, null, null);
 	}
 
@@ -58,39 +58,5 @@ class TunnelMapperTest {
 				.get(ServerProtocol.WEB);
 
 		assertNull(plan.request().authExemptPaths());
-	}
-
-	private Server serverWithLimits(WebAuthMethod method, Integer idleMinutes, Integer maxMinutes) {
-		return new Server("music", "example.com", "home", "127.0.0.1",
-				new WebConfig(Protocol.HTTPS, 443, method, null, null, null, null, null, idleMinutes, maxMinutes),
-				null, null, null);
-	}
-
-	@Test
-	void ownSessionLimitsReachTheWebTunnel() {
-		var request = mapper().tunnelPlans(serverWithLimits(WebAuthMethod.SSO, 5, 60), "admin")
-				.get(ServerProtocol.WEB).request();
-
-		assertEquals(5, request.ssoIdleMinutes());
-		assertEquals(60, request.ssoMaxMinutes());
-	}
-
-	/** Never the default's current value -- boringproxy applies that itself, so a changed default still reaches this server. */
-	@Test
-	void aLimitThatIsNotSetIsNotSent() {
-		var request = mapper().tunnelPlans(serverWithLimits(WebAuthMethod.SSO, 5, null), "admin")
-				.get(ServerProtocol.WEB).request();
-
-		assertEquals(5, request.ssoIdleMinutes());
-		assertNull(request.ssoMaxMinutes());
-	}
-
-	@Test
-	void sessionLimitsAreOnlySentForSingleSignOn() {
-		var request = mapper().tunnelPlans(serverWithLimits(WebAuthMethod.NONE, 5, 60), "admin")
-				.get(ServerProtocol.WEB).request();
-
-		assertNull(request.ssoIdleMinutes());
-		assertNull(request.ssoMaxMinutes());
 	}
 }

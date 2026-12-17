@@ -310,7 +310,7 @@ public class DomainsController {
 				null,
 				null,
 				null,
-				null, null, null);
+				null);
 	}
 
 	/** The Tunnel record can go stale (eg. already removed from boringproxy some other way); don't let that block the rest of the rename, mirrors ServerController/LocalWebsiteController/BackupService's own identical helper. */

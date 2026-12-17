@@ -85,12 +85,6 @@ type Tunnel struct {
 	// SyncTunnels diffs tunnels with ==, which a slice field would make uncompilable.
 	// See authPathExempt in http_proxy.go.
 	AuthExemptPaths string `json:"auth_exempt_paths"`
-	// SsoIdleMinutes/SsoMaxMinutes override the server-wide single sign on session limits
-	// for this tunnel only. 0 means "not overridden", never "no session": the server-wide
-	// value is looked up per request rather than copied in here, so changing it still
-	// reaches every tunnel without its own setting. See sessionLimits in oidc_auth.go.
-	SsoIdleMinutes int `json:"sso_idle_minutes"`
-	SsoMaxMinutes  int `json:"sso_max_minutes"`
 }
 
 func NewDatabase(path string) (*Database, error) {

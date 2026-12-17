@@ -170,6 +170,14 @@ label {
 	color: var(--muted);
 }
 
+.remember-me {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin-bottom: 1rem;
+}
+.remember-me input { margin: 0; }
+
 input[type="text"],
 input[type="password"],
 input[type="number"] {

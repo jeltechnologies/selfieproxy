@@ -1,7 +1,6 @@
 package online.selfieproxy.identityprovider.web;
 
 import java.io.IOException;
-import java.time.Instant;
 import java.util.List;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -11,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import online.selfieproxy.identityprovider.domain.AdminUser;
@@ -47,26 +47,30 @@ public class ChangePasswordController {
 	}
 
 	@GetMapping("/change-password")
-	public String changePasswordPage(@RequestParam("authz_id") String authzId, Model model,
+	public String changePasswordPage(@RequestParam("authz_id") String authzId,
+			@RequestParam(value = "remember_me", defaultValue = "false") boolean rememberMe, Model model,
 			HttpServletResponse response) throws IOException {
 		if (authorizationService.get(authzId) == null) {
 			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or expired authorization request.");
 			return null;
 		}
 		model.addAttribute("authzId", authzId);
+		model.addAttribute("rememberMe", rememberMe);
 		model.addAttribute("username", adminUserStore.load().username());
 		return "change-password";
 	}
 
 	@PostMapping("/change-password")
 	public String changePassword(@RequestParam String username, @RequestParam String newPassword,
-			@RequestParam String confirmNewPassword, @RequestParam("authz_id") String authzId, Model model,
-			HttpServletResponse response) throws IOException {
+			@RequestParam String confirmNewPassword, @RequestParam("authz_id") String authzId,
+			@RequestParam(value = "remember_me", defaultValue = "false") boolean rememberMe, Model model,
+			HttpServletRequest request, HttpServletResponse response) throws IOException {
 		if (authorizationService.get(authzId) == null) {
 			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or expired authorization request.");
 			return null;
 		}
 		model.addAttribute("authzId", authzId);
+		model.addAttribute("rememberMe", rememberMe);
 
 		AdminUser adminUser = adminUserStore.load();
 
@@ -86,8 +90,8 @@ public class ChangePasswordController {
 
 		String passwordHash = passwordEncoder.encode(newPassword);
 		adminUserStore.save(new AdminUser(trimmedUsername, passwordHash, false));
-		idpSessionService.startSession(response, trimmedUsername, true, passwordHash);
-		authorizationService.markAuthenticated(authzId, trimmedUsername, true, Instant.now());
+		authorizationService.markAuthenticated(authzId,
+				idpSessionService.startSession(request, response, trimmedUsername, true, passwordHash, rememberMe));
 		return "redirect:/authorize?authz_id=" + authzId;
 	}
 }

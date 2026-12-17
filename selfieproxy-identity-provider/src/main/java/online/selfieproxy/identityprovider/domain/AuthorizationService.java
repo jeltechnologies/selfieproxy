@@ -29,7 +29,7 @@ public class AuthorizationService {
 	/** Starts a new pending authorization request; caller must have already validated client_id/redirect_uri. */
 	public String start(String redirectUri, String codeChallenge, String codeChallengeMethod, String state) {
 		String authzId = randomToken();
-		pendingByAuthzId.put(authzId, new PendingAuthorization(redirectUri, codeChallenge, codeChallengeMethod, state, false, null, false, null));
+		pendingByAuthzId.put(authzId, new PendingAuthorization(redirectUri, codeChallenge, codeChallengeMethod, state, null));
 		return authzId;
 	}
 
@@ -37,9 +37,8 @@ public class AuthorizationService {
 		return pendingByAuthzId.get(authzId);
 	}
 
-	/** authenticatedAt is when the password was entered, which for a silent login is earlier than now -- it becomes the ID token's auth_time. */
-	public void markAuthenticated(String authzId, String username, boolean isAdmin, Instant authenticatedAt) {
-		pendingByAuthzId.computeIfPresent(authzId, (id, pending) -> pending.withAuthenticated(username, isAdmin, authenticatedAt));
+	public void markAuthenticated(String authzId, Login login) {
+		pendingByAuthzId.computeIfPresent(authzId, (id, pending) -> pending.withLogin(login));
 	}
 
 	/** One-time: removes the pending authorization and mints a short-lived code bound to the same redirect_uri/code_challenge, for /token to verify later. Returns null if authzId is unknown or not yet authenticated. */
@@ -53,7 +52,7 @@ public class AuthorizationService {
 		String code = randomToken();
 		Instant expiry = Instant.now().plusSeconds(CODE_TTL_SECONDS);
 		codesByCode.put(code, new IssuedCode(pending.redirectUri(), pending.codeChallenge(), pending.codeChallengeMethod(),
-				pending.username(), pending.isAdmin(), pending.authenticatedAt(), expiry));
+				pending.login(), expiry));
 		return code;
 	}
 
@@ -83,14 +82,18 @@ public class AuthorizationService {
 	}
 
 	public record PendingAuthorization(String redirectUri, String codeChallenge, String codeChallengeMethod, String state,
-			boolean authenticated, String username, boolean isAdmin, Instant authenticatedAt) {
-		PendingAuthorization withAuthenticated(String username, boolean isAdmin, Instant authenticatedAt) {
-			return new PendingAuthorization(redirectUri, codeChallenge, codeChallengeMethod, state, true, username, isAdmin, authenticatedAt);
+			Login login) {
+		public boolean authenticated() {
+			return login != null;
+		}
+
+		PendingAuthorization withLogin(Login login) {
+			return new PendingAuthorization(redirectUri, codeChallenge, codeChallengeMethod, state, login);
 		}
 	}
 
-	public record IssuedCode(String redirectUri, String codeChallenge, String codeChallengeMethod, String username,
-			boolean isAdmin, Instant authenticatedAt, Instant expiry) {
+	public record IssuedCode(String redirectUri, String codeChallenge, String codeChallengeMethod, Login login,
+			Instant expiry) {
 		boolean isExpired() {
 			return Instant.now().isAfter(expiry);
 		}

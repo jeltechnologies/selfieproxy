@@ -19,9 +19,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * subdomain) -- see LogoutController, which is the only consumer: it uses
  * this to make sure the public, unauthenticated /logged-out?return_to=
  * endpoint can only link back into this deployment's own domain family, not
- * an arbitrary attacker-supplied site.
+ * an arbitrary attacker-supplied site. rememberMeDays: how long a login made with "Remember me"
+ * lasts instead, 0 removing that option from the login page. sessionStorePath: where
+ * IdpSessionService persists logins.
  */
 @ConfigurationProperties(prefix = "sso")
 public record SsoProperties(String signingKeyPath, String issuerUrl, String clientRedirectUri,
-		long sessionIdleMinutes, long sessionMaxMinutes, String primaryDomain) {
+		long sessionIdleMinutes, long sessionMaxMinutes, String primaryDomain,
+		long rememberMeDays, String sessionStorePath) {
 }

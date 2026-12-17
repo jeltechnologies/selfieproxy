@@ -93,9 +93,7 @@ public class TunnelMapper {
 				token ? web.tokenHeaderName() : null,
 				token ? credentials.decrypt(web.tokenValue()) : null,
 				exemptPaths(web, authMethod),
-				null, null,
-				authMethod == WebAuthMethod.SSO ? web.ssoIdleMinutes() : null,
-				authMethod == WebAuthMethod.SSO ? web.ssoMaxMinutes() : null);
+				null, null);
 		return new ProtocolTunnel(server.fqdn(), request);
 	}
 
@@ -118,7 +116,7 @@ public class TunnelMapper {
 		TerminalConfig terminal = server.terminal();
 		CreateTunnelRequestDto request = new CreateTunnelRequestDto(
 				terminal.fqdn(), owner, server.homelabName(), terminal.port(), server.host(), null, false, null, null, null,
-				"passthrough", null, null, null, null, null, null, null, null, null);
+				"passthrough", null, null, null, null, null, null, null);
 		return new ProtocolTunnel(terminal.fqdn(), request);
 	}
 
@@ -126,7 +124,7 @@ public class TunnelMapper {
 		RemoteDesktopConfig remoteDesktop = server.remoteDesktop();
 		CreateTunnelRequestDto request = new CreateTunnelRequestDto(
 				remoteDesktop.fqdn(), owner, server.homelabName(), remoteDesktop.port(), server.host(), null, false, null,
-				null, null, "passthrough", null, null, null, null, null, null, null, null, null);
+				null, null, "passthrough", null, null, null, null, null, null, null);
 		return new ProtocolTunnel(remoteDesktop.fqdn(), request);
 	}
 
@@ -134,7 +132,7 @@ public class TunnelMapper {
 	private ProtocolTunnel portForwardingTunnel(Server server, PortForwardingConfig entry, String owner) {
 		CreateTunnelRequestDto request = new CreateTunnelRequestDto(
 				entry.fqdn(), owner, server.homelabName(), entry.targetPort(), server.host(),
-				entry.publicPort(), true, null, null, null, "passthrough", null, null, null, null, null, null, null, null, null);
+				entry.publicPort(), true, null, null, null, "passthrough", null, null, null, null, null, null, null);
 		return new ProtocolTunnel(entry.fqdn(), request);
 	}
 }

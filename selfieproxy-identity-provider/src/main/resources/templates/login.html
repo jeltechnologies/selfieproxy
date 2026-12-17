@@ -34,6 +34,10 @@
 			<input type="text" id="username" name="username" required autofocus>
 			<label for="password" th:text="${loginScreenSettings.passwordLabel()}">Password</label>
 			<input type="password" id="password" name="password" required>
+			<label class="remember-me" th:if="${rememberMeOffered}">
+				<input type="checkbox" name="remember_me" value="true" th:checked="${rememberMe}">
+				<span th:text="${loginScreenSettings.rememberMeLabel()}">Remember me</span>
+			</label>
 			<button type="submit" th:text="${loginScreenSettings.loginButtonLabel()}">Log in</button>
 		</form>
 	</main>

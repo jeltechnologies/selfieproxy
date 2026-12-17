@@ -20,7 +20,6 @@ import online.selfieproxy.portal.boringproxy.AgentStatusService;
 import online.selfieproxy.portal.boringproxy.BoringProxyClient;
 import online.selfieproxy.portal.boringproxy.dto.TunnelDto;
 import online.selfieproxy.portal.config.BoringProxyProperties;
-import online.selfieproxy.portal.config.SsoSessionProperties;
 import online.selfieproxy.portal.config.ThisServerAgentProperties;
 import online.selfieproxy.portal.domain.AuthExemptPaths;
 import online.selfieproxy.portal.domain.ServerProtocol;
@@ -59,8 +58,6 @@ public class ServerController {
 	private static final int MAX_PORT_FORWARDING_ENTRIES = 8;
 	private static final long TUNNEL_RECREATE_WAIT_MS = 2000;
 	private static final String OWNER = "admin";
-	/** 30 days. */
-	private static final int MAX_SESSION_MINUTES = 43_200;
 
 	private final BoringProxyClient boringProxyClient;
 	private final TunnelMapper tunnelMapper;
@@ -74,14 +71,13 @@ public class ServerController {
 	private final HiddenTunnelFqdnAssigner fqdnAssigner;
 	private final GatewayPortsChecker gatewayPortsChecker;
 	private final TunnelRepairService tunnelRepairService;
-	private final SsoSessionProperties ssoSessionProperties;
 
 	public ServerController(BoringProxyClient boringProxyClient, TunnelMapper tunnelMapper,
 			BoringProxyProperties properties, ServerStore serverStore, NetworkServiceCredentialCipher cipher,
 			ThisServerAgentProperties thisServerAgentProperties, DomainService domainService,
 			AgentStatusService agentStatusService, LastUsedServerDefaultsStore lastUsedServerDefaultsStore,
 			HiddenTunnelFqdnAssigner fqdnAssigner, GatewayPortsChecker gatewayPortsChecker,
-			TunnelRepairService tunnelRepairService, SsoSessionProperties ssoSessionProperties) {
+			TunnelRepairService tunnelRepairService) {
 		this.boringProxyClient = boringProxyClient;
 		this.tunnelMapper = tunnelMapper;
 		this.properties = properties;
@@ -94,12 +90,6 @@ public class ServerController {
 		this.fqdnAssigner = fqdnAssigner;
 		this.gatewayPortsChecker = gatewayPortsChecker;
 		this.tunnelRepairService = tunnelRepairService;
-		this.ssoSessionProperties = ssoSessionProperties;
-	}
-
-	@ModelAttribute("ssoDefaults")
-	public SsoSessionProperties ssoDefaults() {
-		return ssoSessionProperties;
 	}
 
 	@GetMapping("/servers/new")
@@ -113,7 +103,7 @@ public class ServerController {
 		// Web starts enabled and SSO-protected by default -- the common case is a single-sign-on
 		// protected website, and the admin opts out rather than in. Every other protocol checkbox
 		// still starts unchecked -- the admin picks which of those to enable.
-		WebConfig defaultWeb = new WebConfig(Protocol.HTTPS, 443, WebAuthMethod.SSO, null, null, null, null, null, null, null);
+		WebConfig defaultWeb = new WebConfig(Protocol.HTTPS, 443, WebAuthMethod.SSO, null, null, null, null, null);
 		Server server = new Server("", defaultDomain, defaultHomelab, "127.0.0.1", defaultWeb, null, null, null);
 		model.addAttribute("server", server);
 		model.addAttribute("isNew", true);
@@ -358,17 +348,9 @@ public class ServerController {
 			// discarding it on a switch to another method (or to NONE and back while testing
 			// something) would lose work the admin has no reason to expect to be method-specific.
 			List<String> exemptPaths = AuthExemptPaths.parse(form.webAuthExemptPaths());
-			// Also kept on a switch to another method, but taken from the stored record: the page
-			// doesn't submit these two fields unless single sign on is selected.
-			boolean sso = authMethod == WebAuthMethod.SSO;
-			Integer ssoIdleMinutes = sso ? form.webSsoIdleMinutes()
-					: previousWeb != null ? previousWeb.ssoIdleMinutes() : null;
-			Integer ssoMaxMinutes = sso ? form.webSsoMaxMinutes()
-					: previousWeb != null ? previousWeb.ssoMaxMinutes() : null;
 			web = new WebConfig(form.webProtocol() != null ? form.webProtocol() : Protocol.HTTPS,
 					form.webPort() != null ? form.webPort() : 0, authMethod,
-					basicUsername, basicPassword, tokenHeaderName, tokenValue, exemptPaths,
-					ssoIdleMinutes, ssoMaxMinutes);
+					basicUsername, basicPassword, tokenHeaderName, tokenValue, exemptPaths);
 		} else {
 			web = null;
 		}
@@ -473,35 +455,6 @@ public class ServerController {
 		errors.addAll(AuthExemptPaths.validate(web.authExemptPathsOrEmpty()));
 	}
 
-	/**
-	 * An idle limit above the maximum would silently never apply, so it's refused -- but only when
-	 * the admin typed that idle limit here. An inherited one above this Server's own shorter
-	 * maximum is fine: the maximum simply ends the session first.
-	 */
-	private void validateSessionLimits(WebConfig web, List<String> errors) {
-		if (web.authMethodOrDefault() != WebAuthMethod.SSO) {
-			return;
-		}
-		boolean valid = validateSessionMinutes(web.ssoIdleMinutes(), "Log out after inactivity", errors)
-				& validateSessionMinutes(web.ssoMaxMinutes(), "Always log out after", errors);
-		if (!valid || web.ssoIdleMinutes() == null) {
-			return;
-		}
-		int maxMinutes = web.ssoMaxMinutes() != null ? web.ssoMaxMinutes() : ssoSessionProperties.sessionMaxMinutes();
-		if (web.ssoIdleMinutes() > maxMinutes) {
-			errors.add("\"Log out after inactivity\" cannot be longer than \"Always log out after\" (" + maxMinutes
-					+ " minutes" + (web.ssoMaxMinutes() == null ? ", the default" : "") + ").");
-		}
-	}
-
-	private boolean validateSessionMinutes(Integer minutes, String fieldLabel, List<String> errors) {
-		if (minutes == null || (minutes >= 1 && minutes <= MAX_SESSION_MINUTES)) {
-			return true;
-		}
-		errors.add("\"" + fieldLabel + "\" must be between 1 and " + MAX_SESSION_MINUTES + " minutes.");
-		return false;
-	}
-
 	/** RFC 9110's `token` production -- the only thing that can legally name a header. */
 	private boolean isHttpHeaderName(String value) {
 		for (int i = 0; i < value.length(); i++) {
@@ -598,7 +551,6 @@ public class ServerController {
 			validatePortRange(server.web().port(), "Homelab server port", errors);
 			validateWebAuth(server.web(), errors);
 			validateAuthExemptPaths(server.web(), errors);
-			validateSessionLimits(server.web(), errors);
 		}
 		if (server.hasTerminal()) {
 			validatePortRange(server.terminal().port(), "Homelab server port", errors);

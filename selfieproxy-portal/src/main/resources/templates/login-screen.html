@@ -41,9 +41,15 @@
 				</div>
 			</div>
 
-			<div class="field">
-				<label for="loginButtonLabel">Login button label</label>
-				<input type="text" id="loginButtonLabel" name="loginButtonLabel" th:value="${settings.loginButtonLabel()}" maxlength="50">
+			<div class="field-row">
+				<div class="field">
+					<label for="rememberMeLabel">Remember me label</label>
+					<input type="text" id="rememberMeLabel" name="rememberMeLabel" th:value="${settings.rememberMeLabel()}" maxlength="50">
+				</div>
+				<div class="field">
+					<label for="loginButtonLabel">Login button label</label>
+					<input type="text" id="loginButtonLabel" name="loginButtonLabel" th:value="${settings.loginButtonLabel()}" maxlength="50">
+				</div>
 			</div>
 
 			<div class="field">

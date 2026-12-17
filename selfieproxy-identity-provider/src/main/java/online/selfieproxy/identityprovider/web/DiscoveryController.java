@@ -31,6 +31,7 @@ public class DiscoveryController {
 		doc.put("token_endpoint", issuer + "/token");
 		doc.put("jwks_uri", issuer + "/jwks.json");
 		doc.put("response_types_supported", List.of("code"));
+		doc.put("grant_types_supported", List.of("authorization_code", "refresh_token"));
 		doc.put("subject_types_supported", List.of("public"));
 		doc.put("id_token_signing_alg_values_supported", List.of("RS256"));
 		doc.put("scopes_supported", List.of("openid", "profile", "email"));

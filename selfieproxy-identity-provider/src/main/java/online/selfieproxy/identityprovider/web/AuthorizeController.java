@@ -16,6 +16,7 @@ import online.selfieproxy.identityprovider.config.SsoProperties;
 import online.selfieproxy.identityprovider.domain.AuthorizationService;
 import online.selfieproxy.identityprovider.domain.AuthorizationService.PendingAuthorization;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
+import online.selfieproxy.identityprovider.domain.Login;
 
 /**
  * Starts/continues the OIDC authorization-code + PKCE flow for the single
@@ -30,8 +31,8 @@ import online.selfieproxy.identityprovider.domain.IdpSessionService;
  * login session before falling back to the login form -- if the browser
  * already proved its identity for any other domain, the request completes
  * silently with a fresh code instead of re-prompting. The exception is a request
- * carrying max_age, which boringproxy sends for a server with a stricter session limit
- * than the default: a password entered longer ago than that shows the login form again.
+ * carrying OIDC's max_age (boringproxy never sends one, an external client may): a password
+ * entered longer ago than that shows the login form again.
  */
 @Controller
 public class AuthorizeController {
@@ -96,10 +97,9 @@ public class AuthorizeController {
 		}
 
 		String authzId = authorizationService.start(redirectUri, codeChallenge, codeChallengeMethod, state);
-		Optional<IdpSessionService.SessionInfo> session = idpSessionService.validate(request, maxAge);
-		if (session.isPresent()) {
-			authorizationService.markAuthenticated(authzId, session.get().username(), session.get().isAdmin(),
-					session.get().authenticatedAt());
+		Optional<Login> login = idpSessionService.validate(request, maxAge);
+		if (login.isPresent()) {
+			authorizationService.markAuthenticated(authzId, login.get());
 			return issueCodeAndRedirect(authorizationService.get(authzId), authzId, response);
 		}
 		return "redirect:/login?authz_id=" + authzId;

@@ -64,6 +64,7 @@ public class LoginScreenController {
 			@RequestParam(defaultValue = "") String title, @RequestParam(defaultValue = "") String slogan,
 			@RequestParam(defaultValue = "") String usernameLabel, @RequestParam(defaultValue = "") String passwordLabel,
 			@RequestParam(defaultValue = "") String loginButtonLabel,
+			@RequestParam(defaultValue = "") String rememberMeLabel,
 			@RequestParam(defaultValue = "false") boolean footerEnabled,
 			HttpServletResponse response) throws IOException {
 		if (blockExternalOidc(response)) {
@@ -77,6 +78,7 @@ public class LoginScreenController {
 				blankToDefault(usernameLabel, LoginScreenSettings.DEFAULT_USERNAME_LABEL),
 				blankToDefault(passwordLabel, LoginScreenSettings.DEFAULT_PASSWORD_LABEL),
 				blankToDefault(loginButtonLabel, LoginScreenSettings.DEFAULT_LOGIN_BUTTON_LABEL),
+				blankToDefault(rememberMeLabel, LoginScreenSettings.DEFAULT_REMEMBER_ME_LABEL),
 				footerEnabled,
 				current.backgroundLightFilename(),
 				current.backgroundDarkFilename()));
@@ -98,6 +100,7 @@ public class LoginScreenController {
 				defaults.usernameLabel(),
 				defaults.passwordLabel(),
 				defaults.loginButtonLabel(),
+				defaults.rememberMeLabel(),
 				defaults.footerEnabled(),
 				current.backgroundLightFilename(),
 				current.backgroundDarkFilename()));
@@ -168,10 +171,10 @@ public class LoginScreenController {
 		return "light".equals(mode)
 				? new LoginScreenSettings(settings.logoEnabled(), settings.title(), settings.slogan(),
 						settings.usernameLabel(), settings.passwordLabel(), settings.loginButtonLabel(),
-						settings.footerEnabled(), filename, settings.backgroundDarkFilename())
+						settings.rememberMeLabel(), settings.footerEnabled(), filename, settings.backgroundDarkFilename())
 				: new LoginScreenSettings(settings.logoEnabled(), settings.title(), settings.slogan(),
 						settings.usernameLabel(), settings.passwordLabel(), settings.loginButtonLabel(),
-						settings.footerEnabled(), settings.backgroundLightFilename(), filename);
+						settings.rememberMeLabel(), settings.footerEnabled(), settings.backgroundLightFilename(), filename);
 	}
 
 	private String blankToDefault(String value, String defaultValue) {

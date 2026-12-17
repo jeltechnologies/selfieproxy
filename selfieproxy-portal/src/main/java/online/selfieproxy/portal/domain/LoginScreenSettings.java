@@ -18,6 +18,7 @@ public record LoginScreenSettings(
 		String usernameLabel,
 		String passwordLabel,
 		String loginButtonLabel,
+		String rememberMeLabel,
 		boolean footerEnabled,
 		String backgroundLightFilename,
 		String backgroundDarkFilename) {
@@ -27,9 +28,10 @@ public record LoginScreenSettings(
 	public static final String DEFAULT_USERNAME_LABEL = "Username";
 	public static final String DEFAULT_PASSWORD_LABEL = "Password";
 	public static final String DEFAULT_LOGIN_BUTTON_LABEL = "Log in";
+	public static final String DEFAULT_REMEMBER_ME_LABEL = "Remember me";
 
 	public static LoginScreenSettings defaults() {
 		return new LoginScreenSettings(true, DEFAULT_TITLE, DEFAULT_SLOGAN, DEFAULT_USERNAME_LABEL,
-				DEFAULT_PASSWORD_LABEL, DEFAULT_LOGIN_BUTTON_LABEL, true, null, null);
+				DEFAULT_PASSWORD_LABEL, DEFAULT_LOGIN_BUTTON_LABEL, DEFAULT_REMEMBER_ME_LABEL, true, null, null);
 	}
 }

@@ -1,11 +1,13 @@
 package online.selfieproxy.identityprovider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -26,12 +28,17 @@ import com.nimbusds.jwt.SignedJWT;
 
 import jakarta.servlet.http.Cookie;
 
+import online.selfieproxy.identityprovider.config.SsoProperties;
+import online.selfieproxy.identityprovider.domain.AdminUser;
+import online.selfieproxy.identityprovider.domain.AdminUserStore;
+import online.selfieproxy.identityprovider.domain.IdpSessionService;
 import online.selfieproxy.identityprovider.domain.User;
 import online.selfieproxy.identityprovider.domain.UserStore;
 
 /**
  * When an existing login may be reused silently for another domain, and when the login form has to
- * come back: a server with a stricter session limit (max_age), a removed user, a changed password.
+ * come back: a client's max_age, a removed user, a changed password.
+ * The same events must also end the refresh tokens boringproxy checks its running sessions with.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -50,6 +57,7 @@ class LoginSessionTest {
 		registry.add("users.store-path", () -> tempDir.resolve("users.json").toString());
 		registry.add("sso.client-redirect-uri", () -> REDIRECT_URI);
 		registry.add("sso.signing-key-path", () -> tempDir.resolve("key.pem").toString());
+		registry.add("sso.session-store-path", () -> tempDir.resolve("login-sessions.json").toString());
 		registry.add("internal-api.token-path", () -> tempDir.resolve("token").toString());
 		registry.add("internal-api.port", () -> "0");
 	}
@@ -63,6 +71,12 @@ class LoginSessionTest {
 	@Autowired
 	private PasswordEncoder passwordEncoder;
 
+	@Autowired
+	private SsoProperties ssoProperties;
+
+	@Autowired
+	private AdminUserStore adminUserStore;
+
 	private Cookie session;
 
 	@BeforeEach
@@ -70,14 +84,57 @@ class LoginSessionTest {
 		userStore.remove("alice");
 		userStore.add(new User("alice", passwordEncoder.encode(PASSWORD)));
 
-		String loginForm = authorize(null, null);
-		assertTrue(loginForm.startsWith("/login?authz_id="), loginForm);
-		var response = mockMvc.perform(post("/login")
+		session = cookieValue(submitLogin(authorize(null, null), null, false));
+	}
+
+	/** Returns the Set-Cookie header. */
+	private String submitLogin(String loginForm, Cookie cookie, boolean rememberMe) throws Exception {
+		assertLoginForm(loginForm);
+		var request = post("/login")
 				.param("username", "alice")
 				.param("password", PASSWORD)
-				.param("authz_id", loginForm.substring(loginForm.indexOf('=') + 1))).andReturn().getResponse();
-		String header = response.getHeader("Set-Cookie");
-		session = new Cookie("selfieproxy_idp_session", header.substring(header.indexOf('=') + 1, header.indexOf(';')));
+				.param("authz_id", loginForm.substring(loginForm.indexOf('=') + 1));
+		if (rememberMe) {
+			request.param("remember_me", "true");
+		}
+		if (cookie != null) {
+			request.cookie(cookie);
+		}
+		return mockMvc.perform(request).andReturn().getResponse().getHeader("Set-Cookie");
+	}
+
+	private static Cookie cookieValue(String header) {
+		return new Cookie("selfieproxy_idp_session", header.substring(header.indexOf('=') + 1, header.indexOf(';')));
+	}
+
+	private String exchange(Cookie cookie) throws Exception {
+		String location = authorize(cookie, null);
+		return mockMvc.perform(post("/token")
+				.contentType("application/x-www-form-urlencoded")
+				.param("grant_type", "authorization_code")
+				.param("code", location.substring(location.indexOf("code=") + 5, location.indexOf("&state=")))
+				.param("redirect_uri", REDIRECT_URI)
+				.param("code_verifier", VERIFIER)).andReturn().getResponse().getContentAsString();
+	}
+
+	private static String field(String json, String name) {
+		return json.replaceAll(".*\"" + name + "\":\"([^\"]+)\".*", "$1");
+	}
+
+	private String refresh(String refreshToken) throws Exception {
+		return mockMvc.perform(post("/token")
+				.contentType("application/x-www-form-urlencoded")
+				.param("grant_type", "refresh_token")
+				.param("refresh_token", refreshToken)).andReturn().getResponse().getContentAsString();
+	}
+
+	private void assertStands(String refreshToken) throws Exception {
+		String body = refresh(refreshToken);
+		assertEquals("alice", SignedJWT.parse(field(body, "id_token")).getJWTClaimsSet().getSubject());
+	}
+
+	private void assertEnded(String refreshToken) throws Exception {
+		assertEquals("invalid_grant", field(refresh(refreshToken), "error"));
 	}
 
 	private String authorize(Cookie cookie, String maxAge) throws Exception {
@@ -141,20 +198,86 @@ class LoginSessionTest {
 	@Test
 	void theIdTokenSaysWhenThePasswordWasEntered() throws Exception {
 		long before = Instant.now().getEpochSecond();
-		String location = authorize(session, "300");
-		String code = location.substring(location.indexOf("code=") + 5, location.indexOf("&state="));
-
-		String body = mockMvc.perform(post("/token")
-				.contentType("application/x-www-form-urlencoded")
-				.param("grant_type", "authorization_code")
-				.param("code", code)
-				.param("redirect_uri", REDIRECT_URI)
-				.param("code_verifier", VERIFIER)).andReturn().getResponse().getContentAsString();
-
-		String idToken = body.replaceAll(".*\"id_token\":\"([^\"]+)\".*", "$1");
-		var claims = SignedJWT.parse(idToken).getJWTClaimsSet();
+		var claims = SignedJWT.parse(field(exchange(session), "id_token")).getJWTClaimsSet();
 		assertEquals("alice", claims.getSubject());
 		long authTime = claims.getLongClaim("auth_time");
 		assertTrue(authTime <= before + 1 && authTime > before - 60, "auth_time " + authTime);
+	}
+
+	@Test
+	void aRefreshTokenWorksRepeatedlyAndUnknownOnesDoNot() throws Exception {
+		String token = field(exchange(session), "refresh_token");
+		assertStands(token);
+		assertStands(token);
+		assertEnded("made-up");
+	}
+
+	@Test
+	void removingTheUserEndsRefreshTokens() throws Exception {
+		String token = field(exchange(session), "refresh_token");
+		userStore.remove("alice");
+		assertEnded(token);
+		userStore.add(new User("alice", passwordEncoder.encode(PASSWORD)));
+		assertEnded(token);
+	}
+
+	@Test
+	void aChangedPasswordEndsRefreshTokens() throws Exception {
+		String token = field(exchange(session), "refresh_token");
+		userStore.updatePassword("alice", passwordEncoder.encode("another password entirely"));
+		assertEnded(token);
+	}
+
+	@Test
+	void loggingOutEndsEveryServerOfThisBrowserOnly() throws Exception {
+		String first = field(exchange(session), "refresh_token");
+		Cookie again = cookieValue(submitLogin(authorize(session, "0"), session, false));
+		String second = field(exchange(again), "refresh_token");
+		Cookie otherBrowser = cookieValue(submitLogin(authorize(null, null), null, false));
+		String other = field(exchange(otherBrowser), "refresh_token");
+
+		mockMvc.perform(get("/logged-out").cookie(again));
+
+		assertEnded(first);
+		assertEnded(second);
+		assertStands(other);
+	}
+
+	@Test
+	void rememberMeLastsLonger() throws Exception {
+		assertTrue(mockMvc.perform(get(authorize(null, null))).andReturn().getResponse().getContentAsString().contains("Remember me"));
+
+		String ordinary = submitLogin(authorize(null, null), null, false);
+		assertTrue(ordinary.contains("Max-Age=36000;"), ordinary);
+
+		String remembered = submitLogin(authorize(null, null), null, true);
+		assertTrue(remembered.contains("Max-Age=2592000;"), remembered);
+	}
+
+	@Test
+	void rememberMeIsIgnoredForTheAdmin() throws Exception {
+		AdminUser original = adminUserStore.load();
+		adminUserStore.save(new AdminUser("admin", passwordEncoder.encode(PASSWORD), false));
+		try {
+			String loginForm = authorize(null, null);
+			String header = mockMvc.perform(post("/login")
+					.param("username", "admin")
+					.param("password", PASSWORD)
+					.param("authz_id", loginForm.substring(loginForm.indexOf('=') + 1))
+					.param("remember_me", "true")).andReturn().getResponse().getHeader("Set-Cookie");
+			assertTrue(header.contains("Max-Age=36000;"), header);
+		} finally {
+			adminUserStore.save(original);
+		}
+	}
+
+	@Test
+	void loginsSurviveARestartAndNoTokenIsStoredReadably() throws Exception {
+		String token = field(exchange(session), "refresh_token");
+		assertTrue(new IdpSessionService(ssoProperties, adminUserStore, userStore).refresh(token).isPresent());
+
+		String stored = Files.readString(tempDir.resolve("login-sessions.json"));
+		assertFalse(stored.contains(token));
+		assertFalse(stored.contains(session.getValue()));
 	}
 }

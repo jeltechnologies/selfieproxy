@@ -1,7 +1,6 @@
 package online.selfieproxy.identityprovider.web;
 
 import java.io.IOException;
-import java.time.Instant;
 import java.util.Optional;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -11,8 +10,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import online.selfieproxy.identityprovider.config.SsoProperties;
 import online.selfieproxy.identityprovider.domain.AdminUser;
 import online.selfieproxy.identityprovider.domain.AdminUserStore;
 import online.selfieproxy.identityprovider.domain.AuthorizationService;
@@ -53,16 +54,18 @@ public class LoginController {
 	private final PasswordEncoder passwordEncoder;
 	private final IdpSessionService idpSessionService;
 	private final LoginAttemptTracker loginAttemptTracker;
+	private final SsoProperties ssoProperties;
 
 	public LoginController(AuthorizationService authorizationService, AdminUserStore adminUserStore,
 			UserStore userStore, PasswordEncoder passwordEncoder, IdpSessionService idpSessionService,
-			LoginAttemptTracker loginAttemptTracker) {
+			LoginAttemptTracker loginAttemptTracker, SsoProperties ssoProperties) {
 		this.authorizationService = authorizationService;
 		this.adminUserStore = adminUserStore;
 		this.userStore = userStore;
 		this.passwordEncoder = passwordEncoder;
 		this.idpSessionService = idpSessionService;
 		this.loginAttemptTracker = loginAttemptTracker;
+		this.ssoProperties = ssoProperties;
 	}
 
 	@GetMapping("/login")
@@ -71,46 +74,51 @@ public class LoginController {
 			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or expired authorization request.");
 			return null;
 		}
+		return loginForm(authzId, false, null, model);
+	}
+
+	private String loginForm(String authzId, boolean rememberMe, String error, Model model) {
 		model.addAttribute("authzId", authzId);
+		model.addAttribute("rememberMeOffered", ssoProperties.rememberMeDays() > 0);
+		model.addAttribute("rememberMe", rememberMe);
+		model.addAttribute("error", error);
 		return "login";
 	}
 
 	@PostMapping("/login")
 	public String login(@RequestParam String username, @RequestParam String password,
-			@RequestParam("authz_id") String authzId, Model model, HttpServletResponse response) throws IOException {
+			@RequestParam("authz_id") String authzId,
+			@RequestParam(value = "remember_me", defaultValue = "false") boolean rememberMe, Model model,
+			HttpServletRequest request, HttpServletResponse response) throws IOException {
 		if (authorizationService.get(authzId) == null) {
 			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or expired authorization request.");
 			return null;
 		}
 
 		if (loginAttemptTracker.secondsUntilNextAttempt(username) > 0) {
-			model.addAttribute("error", "Too many failed attempts. Try again later.");
-			model.addAttribute("authzId", authzId);
-			return "login";
+			return loginForm(authzId, rememberMe, "Too many failed attempts. Try again later.", model);
 		}
 
 		AdminUser adminUser = adminUserStore.load();
 		if (username.equals(adminUser.username()) && passwordEncoder.matches(password, adminUser.passwordHash())) {
 			loginAttemptTracker.recordSuccess(username);
 			if (adminUser.mustChangePassword()) {
-				return "redirect:/change-password?authz_id=" + authzId;
+				return "redirect:/change-password?authz_id=" + authzId + "&remember_me=" + rememberMe;
 			}
-			idpSessionService.startSession(response, username, true, adminUser.passwordHash());
-			authorizationService.markAuthenticated(authzId, username, true, Instant.now());
+			authorizationService.markAuthenticated(authzId,
+					idpSessionService.startSession(request, response, username, true, adminUser.passwordHash(), rememberMe));
 			return "redirect:/authorize?authz_id=" + authzId;
 		}
 
 		Optional<User> user = userStore.find(username);
 		if (user.isPresent() && passwordEncoder.matches(password, user.get().passwordHash())) {
 			loginAttemptTracker.recordSuccess(username);
-			idpSessionService.startSession(response, username, false, user.get().passwordHash());
-			authorizationService.markAuthenticated(authzId, username, false, Instant.now());
+			authorizationService.markAuthenticated(authzId,
+					idpSessionService.startSession(request, response, username, false, user.get().passwordHash(), rememberMe));
 			return "redirect:/authorize?authz_id=" + authzId;
 		}
 
 		loginAttemptTracker.recordFailure(username);
-		model.addAttribute("error", "Invalid username or password.");
-		model.addAttribute("authzId", authzId);
-		return "login";
+		return loginForm(authzId, rememberMe, "Invalid username or password.", model);
 	}
 }

@@ -16,8 +16,7 @@ import online.selfieproxy.portal.domain.WebAuthMethod;
  * and token credential pairs is ever meaningful on a given submission. webAuthExemptPaths is that
  * group's "Exceptions" list -- one repeatable input per path pattern, bound from same-named inputs
  * the same way the Port Forwarding rows below are, and method-independent, so it is carried over
- * unchanged whichever radio is selected. webSsoIdleMinutes/webSsoMaxMinutes are the single sign on
- * option's "Advanced" session limits, blank meaning "use the default". Port Forwarding has no protocol field here -- it's always TCP
+ * unchanged whichever radio is selected. Port Forwarding has no protocol field here -- it's always TCP
  * (see ServerController.toServer), so there's nothing for the admin to choose -- just up to 8
  * repeatable target/public port/description triples, rendered as table rows (see edit-server.html);
  * Spring binds these from same-named, repeated &lt;input&gt;s in document order, so
@@ -39,8 +38,6 @@ public record ServerForm(
 		String webTokenHeaderName,
 		String webTokenValue,
 		List<String> webAuthExemptPaths,
-		Integer webSsoIdleMinutes,
-		Integer webSsoMaxMinutes,
 		// Terminal row
 		Boolean terminalEnabled,
 		Integer terminalPort,

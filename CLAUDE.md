@@ -81,6 +81,7 @@ runtime config/volumes they use:
 │       │                            # (markers, see LocalWebsiteDemoBootstrap -- independently tracked so
 │       │                            # deleting one of the two default Local Websites doesn't recreate it),
 │       │                            # sso-signing-key.pem (selfieproxy-identity-provider's self-provisioned RSA key),
+│       │                            # login-sessions.json (IdpSessionService -- current logins, token hashes only),
 │       │                            # theme.json (ThemeStore -- shared Light/Dark UI theme, written by
 │       │                            # selfieproxy-portal, read by both it and selfieproxy-identity-provider),
 │       │                            # remote-console-settings.json (TerminalSettingsStore -- SSH console
@@ -307,10 +308,22 @@ cookie's sliding idle deadline and absolute cap, and also size `selfieproxy-iden
 login session (`sso.session-idle-minutes`/`sso.session-max-minutes`, `IdpSessionService`) — the
 session that makes sign-on actually silent between domains, since a valid one lets a second
 single-sign-on-protected domain's authorization round trip skip the login form entirely — see
-`selfieproxy-reverseproxy/CLAUDE.md`'s OIDC section. Both are defaults: a Server can override either
-from its edit page (see `selfieproxy-portal/CLAUDE.md`'s "Session limits per server"). Only the
-override is ever stored, so changing a default here reaches every server without its own value,
-sessions that already exist included. The colocated homelab's name is hardcoded to
+`selfieproxy-reverseproxy/CLAUDE.md`'s OIDC section. Both apply to every server alike, and a change
+reaches sessions that already exist too. (Per-server limits existed briefly in the unreleased commit
+2b1f9f4 and were removed again on 2026-12-17: the user didn't want different timers per server, and
+with Remember me they made the behaviour too hard to explain.) `SSO_REMEMBER_ME_DAYS` (default `30`, `0` = not offered)
+is read by `selfieproxy-identity-provider` alone (`sso.remember-me-days`): a login made with
+"Remember me" ticked keeps the IdP's own session for that many days, with no idle limit and surviving
+a browser restart. Never for the admin (`IdpSessionService.startSession` ignores the tick for
+an admin login): the admin can reach the portal, the console and every homelab, so a 30-day login
+in some browser is too much. The checkbox is still shown, since the login page can't know who is
+logging in before the form is sent. boringproxy knows nothing of it -- every server keeps its normal limits, and when
+one of its sessions ends the IdP logs the user straight back in. Kept this simple deliberately: an
+earlier version also stretched boringproxy's own limits, which was too hard to explain. Both services persist
+their side of every login so a restart doesn't log anyone out (`data/selfieproxy/login-sessions.json`,
+token hashes only; `data/reverseproxy/storage/selfieproxy_sso_sessions.json`, holds refresh tokens),
+and boringproxy checks each session in use with the IdP every 5 minutes, so removing a user, changing
+a password or logging out anywhere ends that login's sessions on every server within that time. The colocated homelab's name is hardcoded to
 `selfieproxy-internal-agent` on both sides (docker-compose.yaml's selfieproxy-localsites-agent service
 and selfieproxy-portal's `this-server.agent-name`) rather than even optionally env-configurable,
 since the two must always match. Agent hosts are out of scope for this repo entirely — there's
