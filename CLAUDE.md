@@ -255,9 +255,12 @@ and the real password only lives in that hashed record. Sibling to that record i
 `data/selfieproxy/users.json` (`UserStore`), the list of non-admin Users — login-only identities
 that can authenticate against any exposed server protected with single sign on but never the portal (see the "Users"
 entry under the admin portal's Settings menu, `selfieproxy-portal/CLAUDE.md`'s Login section). No
-bootstrap: the file simply doesn't exist until the admin adds the first user. Like the admin
+bootstrap: the file simply doesn't exist until the admin adds the first user. Each User record
+also carries `disabled` (absent = enabled) and `lastLoginAt` (the last time the password was typed;
+`admin-user.json` has `lastLoginAt` too) -- see `selfieproxy-portal/CLAUDE.md`'s "Users page" for
+what disabling does. Like the admin
 record's absence from exports, though, `data/selfieproxy/users.json`'s non-admin Users *are* included in a
-configuration export/import (username + bcrypt hash, through the IdP's `/internal/users-export`/
+configuration export/import (username + bcrypt hash + `disabled`, never `lastLoginAt`, through the IdP's `/internal/users-export`/
 `/internal/users-import`, see `selfieproxy-portal/CLAUDE.md`'s "Backup and restore"), and the file is
 irrelevant whenever `OIDC_ISSUER_URL` is set — an external IdP means Selfie Proxy no longer
 controls who can authenticate at all, so the Users list itself is hidden from the Settings menu in

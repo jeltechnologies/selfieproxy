@@ -17,6 +17,18 @@
 		});
 	});
 
+	function pad(n) {
+		return (n < 10 ? "0" : "") + n;
+	}
+
+	document.querySelectorAll("time.local-time").forEach(function (el) {
+		var date = new Date(el.getAttribute("datetime"));
+		if (isNaN(date)) return;
+		el.textContent = date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate())
+			+ " " + pad(date.getHours()) + ":" + pad(date.getMinutes());
+		el.title = el.getAttribute("datetime");
+	});
+
 	var removeButton = document.getElementById("remove-button");
 	var overlay = document.getElementById("confirm-overlay");
 	var confirmRemove = document.getElementById("confirm-remove");

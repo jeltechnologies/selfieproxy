@@ -40,12 +40,13 @@ import online.selfieproxy.identityprovider.config.SsoProperties;
  * whether the login behind one of its own sessions still stands.
  *
  * The two end differently. The browser's session has the server-wide limits (or the longer
- * "Remember me" one, never for the admin, who can reach the portal and every homelab). A refresh token has no limit of its own beyond UNUSED_REFRESH_TOKEN_TTL,
- * since boringproxy applies the limits of each server, which can be longer than the server-wide
- * ones; it ends when the user logs out. Both end as soon as the user is removed or renamed or the
- * password changes: each login remembers the password hash it was opened with, and every use
- * compares that with the stored record. Checking here, rather than ending logins from every place
- * that edits a user, means no such place can be forgotten.
+ * "Remember me" one, never for the admin, who can reach the portal and every homelab). A refresh
+ * token has no limit of its own beyond UNUSED_REFRESH_TOKEN_TTL, since boringproxy applies the
+ * limits itself; it ends when the user logs out. Both end as soon as the user is removed, renamed
+ * or disabled or the password changes: each login remembers the password hash it was opened with,
+ * and every use compares that with the stored record. Checking here, rather than ending logins from
+ * every place that edits a user, means no such place can be forgotten -- endLoginsOf only makes it
+ * show at once on the Users page.
  *
  * Refresh tokens are not replaced on use: they only ever travel between boringproxy and this
  * server, and never reach a browser.
@@ -59,7 +60,7 @@ public class IdpSessionService {
 
 	private static final String COOKIE_NAME = "selfieproxy_idp_session";
 	private static final SecureRandom RANDOM = new SecureRandom();
-	/** Just over the longest session limit a server can have (43200 minutes). */
+	/** A refresh token boringproxy hasn't used for this long belongs to a session that is long over. */
 	private static final Duration UNUSED_REFRESH_TOKEN_TTL = Duration.ofDays(31);
 	/** Activity is written to disk at most this often, which is as much of it as a restart can lose. */
 	private static final Duration ACTIVITY_SAVE_INTERVAL = Duration.ofMinutes(1);
@@ -109,6 +110,11 @@ public class IdpSessionService {
 				rememberMe && !isAdmin && properties.rememberMeDays() > 0);
 		sessions.put(hash(token), new Entry(login, now));
 		save();
+		if (isAdmin) {
+			adminUserStore.recordLogin(now);
+		} else {
+			userStore.recordLogin(username, now);
+		}
 
 		response.addHeader("Set-Cookie", COOKIE_NAME + "=" + token
 				+ "; Path=/; Max-Age=" + maxAge(login).toSeconds() + "; HttpOnly; Secure; SameSite=Lax");
@@ -185,6 +191,45 @@ public class IdpSessionService {
 		response.addHeader("Set-Cookie", COOKIE_NAME + "=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
 	}
 
+	/** Ends every login of this non-admin user at once, in every browser -- on disabling, removing or a password change. */
+	public synchronized void endLoginsOf(String username) {
+		sessions.values().removeIf(session -> !session.login().admin() && session.login().username().equals(username));
+		refreshTokens.values().removeIf(entry -> !entry.login().admin() && entry.login().username().equals(username));
+		save();
+	}
+
+	/**
+	 * Per username, the login that lasts longest: when the password has to be typed again, unless there's
+	 * activity first. Activity on a server reaches this only through boringproxy's regular check, so it is
+	 * up to ssoRecheckInterval (5 minutes) behind.
+	 */
+	public synchronized Map<String, ActiveLogin> activeLogins() {
+		Instant now = Instant.now();
+		Map<String, ActiveLogin> result = new HashMap<>();
+		for (Entry session : sessions.values()) {
+			Login login = session.login();
+			if (isExpired(session, now) || !credentialsUnchanged(login)) {
+				continue;
+			}
+			ActiveLogin active = new ActiveLogin(endsAt(session), isRemembered(login));
+			result.merge(login.username(), active, (a, b) -> a.endsAt().isAfter(b.endsAt()) ? a : b);
+		}
+		return result;
+	}
+
+	public record ActiveLogin(Instant endsAt, boolean rememberMe) {
+	}
+
+	private Instant endsAt(Entry session) {
+		Login login = session.login();
+		Instant max = login.authenticatedAt().plus(maxAge(login));
+		if (isRemembered(login)) {
+			return max;
+		}
+		Instant idle = session.lastUsed().plus(Duration.ofMinutes(properties.sessionIdleMinutes()));
+		return idle.isBefore(max) ? idle : max;
+	}
+
 	private void endLogin(String loginId) {
 		sessions.values().removeIf(session -> session.login().id().equals(loginId));
 		refreshTokens.values().removeIf(entry -> entry.login().id().equals(loginId));
@@ -196,7 +241,7 @@ public class IdpSessionService {
 			return admin.username().equals(login.username()) && hash(admin.passwordHash()).equals(login.passwordFingerprint());
 		}
 		return userStore.find(login.username())
-				.filter(user -> hash(user.passwordHash()).equals(login.passwordFingerprint()))
+				.filter(user -> !user.disabled() && hash(user.passwordHash()).equals(login.passwordFingerprint()))
 				.isPresent();
 	}
 

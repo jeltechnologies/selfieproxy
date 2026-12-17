@@ -87,6 +87,35 @@ every homelab-management redirect target it directly, not `/`).
   a link back into the portal — which immediately requires logging in again, since both session
   and cookie are gone.
 
+### Users page
+
+`/users` (`UsersController`, `users.html`) lists the admin first, then every User alphabetically,
+with **Last login** (`lastLoginAt`, the last time the password was typed -- a silent login to another
+server doesn't count; rendered as UTC on the server and switched to the browser's local time by
+`users.js`, "Never" if none) and **Session** (`UsersController.sessionText`): "Active, 24 min left",
+"Active, 27 days left (Remember me)", "Not logged in" or "Disabled". The time left is when the
+password has to be typed again unless there's activity first -- the identity provider's own login
+(`IdpSessionService.activeLogins`, the longest-lasting one if the user is logged in on several
+browsers). Activity on a server reaches it only through boringproxy's 5-minute regular check, so it
+can be up to 5 minutes behind.
+
+A User's edit page (never the admin's) has an **Enabled** switch (`.switch` in style.css, a real
+checkbox). Saving it off:
+- the identity provider ends all of the user's logins (`IdpSessionService.endLoginsOf`), and treats
+  a disabled user like a changed password (`credentialsUnchanged`), so no silent login or refresh
+  works either;
+- the portal calls boringproxy's `DELETE /rest/sso-sessions?subject=<username>`
+  (`BoringProxyClient.endSsoSessions`), so every server logs them out at their next request instead
+  of at the next regular check. A failure there is only logged, the regular check covers it.
+- the login page refuses them with "This account is disabled.", but only after the correct
+  password, so it doesn't reveal which accounts exist.
+
+Removing a User, renaming one or changing their password also ends their sessions at once the same
+way (the user's call, 2026-12-17). Not for the admin row: changing the admin's own password from
+this page would otherwise log the admin out of the portal mid-edit. Enabling again restores nothing;
+the user simply logs in. `disabled` is in the configuration export/import (`BackupUser.disabled`,
+absent in older exports = enabled); `lastLoginAt` is not, it's history rather than configuration.
+
 ## Domains
 
 - Selfie Proxy always has one **primary domain** (`PRIMARY_DOMAIN` in `.env`), fixed for the life of

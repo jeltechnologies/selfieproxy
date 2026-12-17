@@ -18,25 +18,31 @@
 			<thead>
 				<tr>
 					<th>Username</th>
+					<th>Last login</th>
+					<th>Session</th>
 					<th></th>
 				</tr>
 			</thead>
 			<tbody>
-				<tr>
-					<td th:text="${adminUsername} + ' (admin)'"></td>
+				<tr th:each="u : ${users}" th:classappend="${u.disabled()} ? 'user-disabled'">
 					<td>
-						<a class="button-small" th:href="@{/users/{username}/edit(username=${adminUsername})}">Edit</a>
+						<span th:text="${u.isAdmin()} ? ${u.username()} + ' (admin)' : ${u.username()}"></span>
+						<span class="status-badge status-badge-error" th:if="${u.disabled()}">Disabled</span>
 					</td>
-				</tr>
-				<tr th:each="u : ${users}">
-					<td th:text="${u}"></td>
 					<td>
-						<a class="button-small" th:href="@{/users/{username}/edit(username=${u})}">Edit</a>
+						<time class="local-time" th:if="${u.lastLogin() != null}" th:attr="datetime=${u.lastLogin()}" th:text="${u.lastLoginText()}"></time>
+						<span class="muted" th:if="${u.lastLogin() == null}">Never</span>
+					</td>
+					<td th:text="${u.session()}" th:classappend="${!u.session().startsWith('Active')} ? 'muted'"></td>
+					<td>
+						<a class="button-small" th:href="@{/users/{username}/edit(username=${u.username()})}">Edit</a>
 					</td>
 				</tr>
 			</tbody>
 		</table>
 	</main>
+
+	<script th:src="@{/js/users.js}"></script>
 
 	<footer th:replace="~{fragments/layout :: footer}"></footer>
 </body>

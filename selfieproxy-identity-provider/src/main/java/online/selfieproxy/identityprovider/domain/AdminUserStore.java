@@ -3,6 +3,7 @@ package online.selfieproxy.identityprovider.domain;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -91,11 +92,18 @@ public class AdminUserStore {
 				throw new IllegalStateException("Failed to read " + path, e);
 			}
 			if (user.username() == null || user.username().isBlank()) {
-				user = new AdminUser(authProperties.username(), user.passwordHash(), user.mustChangePassword());
+				user = new AdminUser(authProperties.username(), user.passwordHash(), user.mustChangePassword(), user.lastLoginAt());
 				save(user);
 				log.info("Migrated admin record at {} to include a username (backfilled from admin-portal.username)", path);
 			}
 			return user;
+		}
+	}
+
+	public void recordLogin(Instant at) {
+		synchronized (lock) {
+			AdminUser user = load();
+			save(new AdminUser(user.username(), user.passwordHash(), user.mustChangePassword(), at));
 		}
 	}
 

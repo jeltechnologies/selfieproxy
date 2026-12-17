@@ -113,6 +113,9 @@ public class LoginController {
 		Optional<User> user = userStore.find(username);
 		if (user.isPresent() && passwordEncoder.matches(password, user.get().passwordHash())) {
 			loginAttemptTracker.recordSuccess(username);
+			if (user.get().disabled()) {
+				return loginForm(authzId, rememberMe, "This account is disabled.", model);
+			}
 			authorizationService.markAuthenticated(authzId,
 					idpSessionService.startSession(request, response, username, false, user.get().passwordHash(), rememberMe));
 			return "redirect:/authorize?authz_id=" + authzId;

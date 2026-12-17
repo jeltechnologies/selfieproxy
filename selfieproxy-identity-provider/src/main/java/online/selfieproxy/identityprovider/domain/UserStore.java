@@ -3,6 +3,7 @@ package online.selfieproxy.identityprovider.domain;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -10,6 +11,7 @@ import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
@@ -42,7 +44,11 @@ import tools.jackson.databind.json.JsonMapper;
 public class UserStore {
 
 	private final Path path;
-	private final ObjectMapper objectMapper = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
+	/** FAIL_ON_NULL_FOR_PRIMITIVES off: records written before User.disabled existed lack it, which must read as false. */
+	private final ObjectMapper objectMapper = JsonMapper.builder()
+			.enable(SerializationFeature.INDENT_OUTPUT)
+			.disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+			.build();
 	private final Object lock = new Object();
 
 	public UserStore(@Value("${users.store-path}") String path) {
@@ -83,7 +89,7 @@ public class UserStore {
 				throw new IllegalStateException("Username already exists: " + newUsername);
 			}
 			List<User> updated = all.stream()
-					.map(u -> u.username().equals(oldUsername) ? new User(newUsername, u.passwordHash()) : u)
+					.map(u -> u.username().equals(oldUsername) ? new User(newUsername, u.passwordHash(), u.disabled(), u.lastLoginAt()) : u)
 					.toList();
 			writeAll(updated);
 		}
@@ -93,9 +99,25 @@ public class UserStore {
 		synchronized (lock) {
 			List<User> all = readAll();
 			List<User> updated = all.stream()
-					.map(u -> u.username().equals(username) ? new User(u.username(), newPasswordHash) : u)
+					.map(u -> u.username().equals(username) ? new User(u.username(), newPasswordHash, u.disabled(), u.lastLoginAt()) : u)
 					.toList();
 			writeAll(updated);
+		}
+	}
+
+	public void setDisabled(String username, boolean disabled) {
+		synchronized (lock) {
+			writeAll(readAll().stream()
+					.map(u -> u.username().equals(username) ? new User(u.username(), u.passwordHash(), disabled, u.lastLoginAt()) : u)
+					.toList());
+		}
+	}
+
+	public void recordLogin(String username, Instant at) {
+		synchronized (lock) {
+			writeAll(readAll().stream()
+					.map(u -> u.username().equals(username) ? new User(u.username(), u.passwordHash(), u.disabled(), at) : u)
+					.toList());
 		}
 	}
 

@@ -59,6 +59,7 @@ func NewRestApi(config *Config, db *Database, auth *Auth, api *Api, internalToke
 	mux.HandleFunc("/cert-renewal-failures", restApi.handleCertRenewalFailures)
 	mux.HandleFunc("/configuration-copies", restApi.handleConfigurationCopies)
 	mux.HandleFunc("/certificates", restApi.handleCertificates)
+	mux.HandleFunc("/sso-sessions", restApi.handleSsoSessions)
 
 	return restApi
 }
@@ -249,6 +250,42 @@ func (a *RestApi) handleCertRenewalFailures(w http.ResponseWriter, r *http.Reque
 	}
 
 	writeJSON(w, 200, a.api.certRenewalFailures.All())
+}
+
+// handleSsoSessions ends every single sign on session of one user at once (DELETE
+// ?subject=<sub>), for selfieproxy-portal when it disables, removes, renames or changes the
+// password of a User -- without it, those sessions would only end at their next regular check.
+func (a *RestApi) handleSsoSessions(w http.ResponseWriter, r *http.Request) {
+
+	tokenData, ok := a.authenticate(w, r)
+	if !ok {
+		return
+	}
+
+	user, _ := a.db.GetUser(tokenData.Owner)
+	if tokenData.Agent != "" || !user.IsAdmin {
+		writeJSONError(w, 403, "Not authorized")
+		return
+	}
+
+	if r.Method != "DELETE" {
+		writeJSONError(w, 405, "Invalid method for /sso-sessions")
+		return
+	}
+
+	subject := r.URL.Query().Get("subject")
+	if subject == "" {
+		writeJSONError(w, 400, "Missing subject parameter")
+		return
+	}
+
+	oidcAuth := oidcAuthHolder.Load()
+	if oidcAuth == nil {
+		writeJSONError(w, 503, "Single sign on is not ready")
+		return
+	}
+
+	writeJSON(w, 200, map[string]int{"ended": oidcAuth.sessions.removeSubject(subject)})
 }
 
 // handleTunnelItem serves /tunnels/{domain} and /tunnels/{domain}/private-key

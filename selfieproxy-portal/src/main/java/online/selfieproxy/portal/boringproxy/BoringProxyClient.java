@@ -264,6 +264,18 @@ public class BoringProxyClient {
 		}
 	}
 
+	/** Ends every single sign on session of one user on every server at once, instead of at its next regular check. */
+	public void endSsoSessions(String subject) {
+		withToken((Function<String, Void>) token -> {
+			restClient.delete()
+					.uri("/sso-sessions?subject={subject}", subject)
+					.header("access_token", token)
+					.retrieve()
+					.toBodilessEntity();
+			return null;
+		});
+	}
+
 	public void deleteTunnel(String domain) {
 		withToken((Function<String, Void>) token -> {
 			restClient.delete()

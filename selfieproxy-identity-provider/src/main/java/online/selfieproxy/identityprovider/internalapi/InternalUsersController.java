@@ -3,6 +3,7 @@ package online.selfieproxy.identityprovider.internalapi;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
@@ -18,6 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import online.selfieproxy.identityprovider.domain.AdminUser;
 import online.selfieproxy.identityprovider.domain.AdminUserStore;
+import online.selfieproxy.identityprovider.domain.IdpSessionService;
+import online.selfieproxy.identityprovider.domain.IdpSessionService.ActiveLogin;
 import online.selfieproxy.identityprovider.domain.PasswordPolicy;
 import online.selfieproxy.identityprovider.domain.User;
 import online.selfieproxy.identityprovider.domain.UserStore;
@@ -48,33 +51,52 @@ public class InternalUsersController {
 	private final AdminUserStore adminUserStore;
 	private final PasswordEncoder passwordEncoder;
 	private final PasswordPolicy passwordPolicy;
+	private final IdpSessionService idpSessionService;
 
 	public InternalUsersController(UserStore userStore, AdminUserStore adminUserStore, PasswordEncoder passwordEncoder,
-			PasswordPolicy passwordPolicy) {
+			PasswordPolicy passwordPolicy, IdpSessionService idpSessionService) {
 		this.userStore = userStore;
 		this.adminUserStore = adminUserStore;
 		this.passwordEncoder = passwordEncoder;
 		this.passwordPolicy = passwordPolicy;
+		this.idpSessionService = idpSessionService;
 	}
 
 	@GetMapping("/internal/users")
 	public List<UserSummaryDto> list() {
-		String adminUsername = adminUserStore.load().username();
+		Map<String, ActiveLogin> active = idpSessionService.activeLogins();
 		List<UserSummaryDto> result = new ArrayList<>();
-		result.add(new UserSummaryDto(adminUsername, true));
+		result.add(adminSummary(adminUserStore.load(), active));
 		userStore.list().stream()
 				.sorted(Comparator.comparing(User::username))
-				.forEach(u -> result.add(new UserSummaryDto(u.username(), false)));
+				.forEach(u -> result.add(userSummary(u, active)));
 		return result;
 	}
 
 	@GetMapping("/internal/users/{username}")
 	public ResponseEntity<?> get(@PathVariable String username) {
-		boolean isAdminRow = username.equals(adminUserStore.load().username());
-		if (!isAdminRow && userStore.find(username).isEmpty()) {
+		Map<String, ActiveLogin> active = idpSessionService.activeLogins();
+		AdminUser admin = adminUserStore.load();
+		if (username.equals(admin.username())) {
+			return ResponseEntity.ok(adminSummary(admin, active));
+		}
+		Optional<User> user = userStore.find(username);
+		if (user.isEmpty()) {
 			return notFound();
 		}
-		return ResponseEntity.ok(new UserSummaryDto(username, isAdminRow));
+		return ResponseEntity.ok(userSummary(user.get(), active));
+	}
+
+	private static UserSummaryDto adminSummary(AdminUser admin, Map<String, ActiveLogin> active) {
+		ActiveLogin login = active.get(admin.username());
+		return new UserSummaryDto(admin.username(), true, false, admin.lastLoginAt(),
+				login == null ? null : login.endsAt(), login != null && login.rememberMe());
+	}
+
+	private static UserSummaryDto userSummary(User user, Map<String, ActiveLogin> active) {
+		ActiveLogin login = user.disabled() ? null : active.get(user.username());
+		return new UserSummaryDto(user.username(), false, user.disabled(), user.lastLoginAt(),
+				login == null ? null : login.endsAt(), login != null && login.rememberMe());
 	}
 
 	@PostMapping("/internal/users")
@@ -152,7 +174,7 @@ public class InternalUsersController {
 
 		if (isAdminRow) {
 			String passwordHash = changingPassword ? passwordEncoder.encode(newPassword) : adminUser.passwordHash();
-			adminUserStore.save(new AdminUser(trimmedUsername, passwordHash, adminUser.mustChangePassword()));
+			adminUserStore.save(new AdminUser(trimmedUsername, passwordHash, adminUser.mustChangePassword(), adminUser.lastLoginAt()));
 		} else {
 			try {
 				userStore.rename(username, trimmedUsername);
@@ -164,6 +186,13 @@ public class InternalUsersController {
 			if (changingPassword) {
 				userStore.updatePassword(trimmedUsername, passwordEncoder.encode(newPassword));
 			}
+			if (request.disabled() != null) {
+				userStore.setDisabled(trimmedUsername, request.disabled());
+			}
+			boolean disabling = Boolean.TRUE.equals(request.disabled());
+			if (changingPassword || disabling || !trimmedUsername.equals(username)) {
+				idpSessionService.endLoginsOf(username);
+			}
 		}
 		return ResponseEntity.ok(UserResultDto.ok());
 	}
@@ -173,7 +202,7 @@ public class InternalUsersController {
 	public List<UserExportDto> export() {
 		return userStore.list().stream()
 				.sorted(Comparator.comparing(User::username))
-				.map(u -> new UserExportDto(u.username(), u.passwordHash()))
+				.map(u -> new UserExportDto(u.username(), u.passwordHash(), u.disabled()))
 				.toList();
 	}
 
@@ -196,12 +225,16 @@ public class InternalUsersController {
 		}
 		if (userStore.find(username).isPresent()) {
 			userStore.updatePassword(username, request.passwordHash());
-			return UserResultDto.ok();
+		} else {
+			try {
+				userStore.add(new User(username, request.passwordHash(), request.disabled(), null));
+			} catch (IllegalStateException e) {
+				userStore.updatePassword(username, request.passwordHash());
+			}
 		}
-		try {
-			userStore.add(new User(username, request.passwordHash()));
-		} catch (IllegalStateException e) {
-			userStore.updatePassword(username, request.passwordHash());
+		userStore.setDisabled(username, request.disabled());
+		if (request.disabled()) {
+			idpSessionService.endLoginsOf(username);
 		}
 		return UserResultDto.ok();
 	}
@@ -216,6 +249,7 @@ public class InternalUsersController {
 			return ResponseEntity.badRequest().body(new ApiErrorDto("The admin user cannot be removed."));
 		}
 		userStore.remove(username);
+		idpSessionService.endLoginsOf(username);
 		return ResponseEntity.noContent().build();
 	}
 

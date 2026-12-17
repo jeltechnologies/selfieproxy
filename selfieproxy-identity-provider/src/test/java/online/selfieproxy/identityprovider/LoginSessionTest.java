@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 
@@ -76,6 +77,9 @@ class LoginSessionTest {
 
 	@Autowired
 	private AdminUserStore adminUserStore;
+
+	@Autowired
+	private IdpSessionService idpSessionService;
 
 	private Cookie session;
 
@@ -202,6 +206,47 @@ class LoginSessionTest {
 		assertEquals("alice", claims.getSubject());
 		long authTime = claims.getLongClaim("auth_time");
 		assertTrue(authTime <= before + 1 && authTime > before - 60, "auth_time " + authTime);
+	}
+
+	@Test
+	void aDisabledUserIsLoggedOutAndCannotLogInUntilEnabled() throws Exception {
+		String token = field(exchange(session), "refresh_token");
+		userStore.setDisabled("alice", true);
+
+		assertEnded(token);
+		assertLoginForm(authorize(session, null));
+		String loginForm = authorize(null, null);
+		var refused = mockMvc.perform(post("/login")
+				.param("username", "alice")
+				.param("password", PASSWORD)
+				.param("authz_id", loginForm.substring(loginForm.indexOf('=') + 1))).andReturn().getResponse();
+		assertTrue(refused.getContentAsString().contains("This account is disabled."));
+		assertEquals(null, refused.getHeader("Set-Cookie"));
+
+		userStore.setDisabled("alice", false);
+		assertSilent(authorize(cookieValue(submitLogin(authorize(null, null), null, false)), null));
+	}
+
+	@Test
+	void theLastLoginIsRecorded() throws Exception {
+		Instant lastLogin = userStore.find("alice").orElseThrow().lastLoginAt();
+		assertTrue(lastLogin != null && lastLogin.isAfter(Instant.now().minusSeconds(60)), "lastLoginAt " + lastLogin);
+		assertSilent(authorize(session, null));
+		assertEquals(lastLogin, userStore.find("alice").orElseThrow().lastLoginAt(), "a silent login is not a login");
+	}
+
+	@Test
+	void anActiveLoginShowsWhenItEnds() throws Exception {
+		var ordinary = idpSessionService.activeLogins().get("alice");
+		long minutes = Duration.between(Instant.now(), ordinary.endsAt()).toMinutes();
+		assertTrue(minutes >= 29 && minutes <= 30 && !ordinary.rememberMe(), ordinary.toString());
+
+		submitLogin(authorize(null, null), null, true);
+		var remembered = idpSessionService.activeLogins().get("alice");
+		assertTrue(Duration.between(Instant.now(), remembered.endsAt()).toDays() >= 29 && remembered.rememberMe(), remembered.toString());
+
+		userStore.setDisabled("alice", true);
+		assertEquals(null, idpSessionService.activeLogins().get("alice"));
 	}
 
 	@Test

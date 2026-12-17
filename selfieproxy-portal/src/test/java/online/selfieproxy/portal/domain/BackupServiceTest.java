@@ -555,7 +555,7 @@ class BackupServiceTest {
 		String hash = "$2a$10$abcdefghijklmnopqrstuuJ8VJ2y6Yk0QeN3m4yVwTnq8p8Gqk9qS";
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
 				"example.com", List.of(), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"),
-				null, List.of(new BackupUser("bob", hash)), null);
+				null, List.of(new BackupUser("bob", hash, true)), null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -576,7 +576,7 @@ class BackupServiceTest {
 		assertEquals(List.of("second.org"), result.domainsAdded());
 		assertEquals(1, result.usersRestored());
 		assertEquals("second.org", domainStore.find("second.org").name());
-		verify(identityProviderClient).importUser(new UserExportDto("bob", hash));
+		verify(identityProviderClient).importUser(new UserExportDto("bob", hash, true));
 	}
 
 	@Test
@@ -598,8 +598,8 @@ class BackupServiceTest {
 		when(serverStore.values()).thenReturn(List.of(current));
 		when(localWebsiteStore.list()).thenReturn(List.of());
 		when(identityProviderClient.listUsers()).thenReturn(List.of(
-				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("admin", true),
-				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("carol", false)));
+				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("admin", true, false, null, null, false),
+				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("carol", false, false, null, null, false)));
 		when(boringProxyClient.createTunnelCertInBackground(any())).thenAnswer(invocation -> {
 			CreateTunnelRequestDto request = invocation.getArgument(0);
 			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",

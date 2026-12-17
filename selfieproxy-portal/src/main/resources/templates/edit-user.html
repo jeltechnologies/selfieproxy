@@ -43,6 +43,15 @@
 				</div>
 			</div>
 
+			<div class="field" th:if="${not isNew and not isAdminRow}">
+				<label class="switch">
+					<input type="checkbox" name="enabled" value="true" th:checked="${enabled}">
+					<span class="switch-track" aria-hidden="true"></span>
+					<span>Enabled</span>
+				</label>
+				<p class="muted">A disabled user is logged out of every server at once and cannot log in until enabled again.</p>
+			</div>
+
 			<div th:unless="${isNew}">
 				<h2>Change password</h2>
 				<p class="muted">Leave blank to keep the current password.</p>

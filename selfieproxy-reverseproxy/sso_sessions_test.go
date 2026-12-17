@@ -205,3 +205,22 @@ func TestRefreshKeepsNonAdminsOutOfThePortal(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestRemoveSubjectEndsOnlyThatUsersSessions(t *testing.T) {
+	a := ssoTestAuthenticator()
+	r := recordedSessionRequest(a, purposeSession, time.Minute, 0, ssoSessionRecord{Subject: "alice", CheckedAt: time.Now().Unix()})
+	a.sessions.add("bob-session", ssoSessionRecord{Domain: ssoTestDomain, Subject: "bob", Started: true}, func(ssoSessionRecord) bool { return false })
+
+	if !a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain) {
+		t.Fatal("the session should work before it is ended")
+	}
+	if removed := a.sessions.removeSubject("alice"); removed != 1 {
+		t.Fatalf("removed %d sessions, want 1", removed)
+	}
+	if a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain) {
+		t.Fatal("an ended session must not work any more")
+	}
+	if _, ok := a.sessions.get("bob-session"); !ok {
+		t.Fatal("another user's session must stay")
+	}
+}

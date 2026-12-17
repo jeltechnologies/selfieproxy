@@ -141,6 +141,23 @@ func (s *ssoSessionStore) remove(id string) {
 	}
 }
 
+// removeSubject ends every session of one user, on every domain, and reports how many there were.
+func (s *ssoSessionStore) removeSubject(subject string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	removed := 0
+	for id, entry := range s.entries {
+		if entry.Subject == subject {
+			delete(s.entries, id)
+			removed++
+		}
+	}
+	if removed > 0 {
+		s.save()
+	}
+	return removed
+}
+
 // save is called with mu held. The file holds refresh tokens, hence 0600.
 func (s *ssoSessionStore) save() {
 	if s.path == "" {
