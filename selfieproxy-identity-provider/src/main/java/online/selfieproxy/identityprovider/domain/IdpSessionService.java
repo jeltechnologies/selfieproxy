@@ -241,7 +241,7 @@ public class IdpSessionService {
 			return admin.username().equals(login.username()) && hash(admin.passwordHash()).equals(login.passwordFingerprint());
 		}
 		return userStore.find(login.username())
-				.filter(user -> !user.disabled() && hash(user.passwordHash()).equals(login.passwordFingerprint()))
+				.filter(user -> !user.disabled() && user.passwordHash() != null && hash(user.passwordHash()).equals(login.passwordFingerprint()))
 				.isPresent();
 	}
 

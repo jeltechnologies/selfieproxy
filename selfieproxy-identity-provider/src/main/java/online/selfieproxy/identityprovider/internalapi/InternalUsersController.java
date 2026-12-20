@@ -21,6 +21,7 @@ import online.selfieproxy.identityprovider.domain.AdminUser;
 import online.selfieproxy.identityprovider.domain.AdminUserStore;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
 import online.selfieproxy.identityprovider.domain.IdpSessionService.ActiveLogin;
+import online.selfieproxy.identityprovider.domain.LegacyPasswordVerifier;
 import online.selfieproxy.identityprovider.domain.PasswordPolicy;
 import online.selfieproxy.identityprovider.domain.User;
 import online.selfieproxy.identityprovider.domain.UserStore;
@@ -202,14 +203,16 @@ public class InternalUsersController {
 	public List<UserExportDto> export() {
 		return userStore.list().stream()
 				.sorted(Comparator.comparing(User::username))
-				.map(u -> new UserExportDto(u.username(), u.passwordHash(), u.disabled()))
+				.map(u -> new UserExportDto(u.username(), u.passwordHash(), u.disabled(), u.legacyPasswordHash()))
 				.toList();
 	}
 
 	/**
 	 * Creates a User from a configuration export, or replaces the password hash of an existing one
 	 * with the same username. Takes the hash as-is rather than a password, so PasswordPolicy doesn't
-	 * apply -- the password already passed it on the server the export came from.
+	 * apply -- the password already passed it on the server the export came from. A user imported from
+	 * Keycloak who hasn't logged in yet comes with only a legacyPasswordHash, kept as such: their first
+	 * login here replaces it with bcrypt, as it would have on the original server.
 	 */
 	@PostMapping("/internal/users-import")
 	public UserResultDto importUser(@RequestBody UserExportDto request) {
@@ -220,20 +223,25 @@ public class InternalUsersController {
 		if (username.equals(adminUserStore.load().username())) {
 			return UserResultDto.failure(List.of("This username is used by the admin on this server."));
 		}
-		if (!isBcryptHash(request.passwordHash())) {
+		boolean bcrypt = isBcryptHash(request.passwordHash());
+		boolean legacy = request.passwordHash() == null
+				&& LegacyPasswordVerifier.parse(request.legacyPasswordHash()).isPresent();
+		if (!bcrypt && !legacy) {
 			return UserResultDto.failure(List.of("The password in the configuration export is not in a supported format."));
 		}
+		String passwordHash = bcrypt ? request.passwordHash() : null;
+		String legacyPasswordHash = bcrypt ? null : request.legacyPasswordHash();
 		if (userStore.find(username).isPresent()) {
-			userStore.updatePassword(username, request.passwordHash());
+			userStore.replaceCredentials(username, passwordHash, legacyPasswordHash);
 		} else {
 			try {
-				userStore.add(new User(username, request.passwordHash(), request.disabled(), null));
+				userStore.add(new User(username, passwordHash, request.disabled(), null, legacyPasswordHash));
 			} catch (IllegalStateException e) {
-				userStore.updatePassword(username, request.passwordHash());
+				userStore.replaceCredentials(username, passwordHash, legacyPasswordHash);
 			}
 		}
 		userStore.setDisabled(username, request.disabled());
-		if (request.disabled()) {
+		if (request.disabled() || legacy) {
 			idpSessionService.endLoginsOf(username);
 		}
 		return UserResultDto.ok();

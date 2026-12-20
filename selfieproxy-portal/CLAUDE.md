@@ -72,7 +72,8 @@ every homelab-management redirect target it directly, not `/`).
   row, rather than through a standalone self-service page -- `selfieproxy-identity-provider`'s old
   `/account` page and `AccountController` were removed once the Users page's admin row covered the
   same ground. Non-admin Users *are* included in a configuration export/import (username + bcrypt
-  hash, `BackupManifest.users`, read/written through `IdentityProviderClient.exportUsers`/
+  hash, or `legacyPasswordHash` for a Keycloak-migrated user who hasn't logged in yet -- see root
+  `CLAUDE.md`'s "Migrating users from Keycloak"; `BackupManifest.users`, read/written through `IdentityProviderClient.exportUsers`/
   `importUser`) unless an external IdP is configured; the admin account and the IdP's RSA signing
   key never are (see "Backup and restore"). The user-facing
   labels and URLs say
@@ -762,7 +763,8 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   New/Existing against `IdentityProviderClient.listUsers()`. Skipped when the ZIP has none or
   `oidc.issuer-url` is set (`BackupService.usersSupported`); the Export page's Users list is hidden
   likewise. Importing an Existing user replaces their password hash (the Overview step warns).
-  `InternalUsersController`'s `users-import` refuses the admin's username and non-bcrypt hashes.
+  `InternalUsersController`'s `users-import` refuses the admin's username and any hash that is
+  neither bcrypt nor a readable Keycloak `legacyPasswordHash`.
 - **Domains are added automatically**: the Servers/Local Websites steps' per-item domain picker
   defaults to the item's *original* domain even when this server doesn't have it, listed as
   "`<domain>` (will be added)" (`BackupController.missingDomains`); the Overview step lists
@@ -798,7 +800,7 @@ as-is; when the manifest has `credentialsKeyId` (an agent copy -- a browser expo
 in "Step N of M"): one key-file input (no paste field) and Skip. Its page text stays minimal by the
 user's request -- no notes or explanations. `unlockCredentials` decrypts every `age:` value once
 and re-encrypts it with *this* server's cipher as `"local:" + ciphertext` (key never stored); a
-wrong key is refused. Skipping imports everything else, Users included (their bcrypt hashes need
+wrong key is refused. Skipping imports everything else, Users included (their bcrypt or Keycloak hashes need
 no key). `rebuildForDomain` unwraps `local:` values
 (`unstageCredential`) and drops anything else. The Overview step shows Restored / Needs to be
 entered again per protected protocol (`BackupController.credentialStatuses`).

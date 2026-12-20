@@ -89,12 +89,13 @@ public class UserStore {
 				throw new IllegalStateException("Username already exists: " + newUsername);
 			}
 			List<User> updated = all.stream()
-					.map(u -> u.username().equals(oldUsername) ? new User(newUsername, u.passwordHash(), u.disabled(), u.lastLoginAt()) : u)
+					.map(u -> u.username().equals(oldUsername) ? new User(newUsername, u.passwordHash(), u.disabled(), u.lastLoginAt(), u.legacyPasswordHash()) : u)
 					.toList();
 			writeAll(updated);
 		}
 	}
 
+	/** Also drops an imported Keycloak hash: the new password replaces it. */
 	public void updatePassword(String username, String newPasswordHash) {
 		synchronized (lock) {
 			List<User> all = readAll();
@@ -105,10 +106,42 @@ public class UserStore {
 		}
 	}
 
+	/** Sets exactly one of the two: a bcrypt hash, or a hash imported from Keycloak (from a configuration export). */
+	public void replaceCredentials(String username, String passwordHash, String legacyPasswordHash) {
+		synchronized (lock) {
+			writeAll(readAll().stream()
+					.map(u -> u.username().equals(username)
+							? new User(u.username(), passwordHash, u.disabled(), u.lastLoginAt(), legacyPasswordHash) : u)
+					.toList());
+		}
+	}
+
+	/**
+	 * Replaces an imported Keycloak hash with bcryptHash, after the password was checked against it.
+	 * Returns the bcrypt hash now stored: the existing one if a concurrent login already migrated
+	 * this user, so the caller's session matches the store either way.
+	 */
+	public Optional<String> migrateLegacyToBcrypt(String username, String bcryptHash) {
+		synchronized (lock) {
+			List<User> all = readAll();
+			Optional<User> user = all.stream().filter(u -> u.username().equals(username)).findFirst();
+			if (user.isEmpty()) {
+				return Optional.empty();
+			}
+			if (!user.get().hasLegacyPassword()) {
+				return Optional.ofNullable(user.get().passwordHash());
+			}
+			writeAll(all.stream()
+					.map(u -> u.username().equals(username) ? new User(u.username(), bcryptHash, u.disabled(), u.lastLoginAt()) : u)
+					.toList());
+			return Optional.of(bcryptHash);
+		}
+	}
+
 	public void setDisabled(String username, boolean disabled) {
 		synchronized (lock) {
 			writeAll(readAll().stream()
-					.map(u -> u.username().equals(username) ? new User(u.username(), u.passwordHash(), disabled, u.lastLoginAt()) : u)
+					.map(u -> u.username().equals(username) ? new User(u.username(), u.passwordHash(), disabled, u.lastLoginAt(), u.legacyPasswordHash()) : u)
 					.toList());
 		}
 	}
@@ -116,7 +149,7 @@ public class UserStore {
 	public void recordLogin(String username, Instant at) {
 		synchronized (lock) {
 			writeAll(readAll().stream()
-					.map(u -> u.username().equals(username) ? new User(u.username(), u.passwordHash(), u.disabled(), at) : u)
+					.map(u -> u.username().equals(username) ? new User(u.username(), u.passwordHash(), u.disabled(), at, u.legacyPasswordHash()) : u)
 					.toList());
 		}
 	}

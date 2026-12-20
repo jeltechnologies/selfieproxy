@@ -1,0 +1,161 @@
+package online.selfieproxy.identityprovider.domain;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+import online.selfieproxy.identityprovider.config.AdminAuthProperties;
+import online.selfieproxy.identityprovider.config.OidcProperties;
+
+@ExtendWith(OutputCaptureExtension.class)
+class LegacyMigrationImporterTest {
+
+	@TempDir
+	Path dir;
+
+	private Path storeFile;
+	private Path migrateFile;
+	private UserStore userStore;
+	private LegacyMigrationImporter importer;
+
+	@BeforeEach
+	void setUp() {
+		storeFile = dir.resolve("users.json");
+		migrateFile = dir.resolve("users-migrate.json");
+		userStore = new UserStore(storeFile.toString());
+		AdminAuthProperties auth = new AdminAuthProperties("admin", "bootstrap-password");
+		AdminUserStore adminUserStore = new AdminUserStore(dir.resolve("admin-user.json").toString(), auth,
+				new BCryptPasswordEncoder(), new OidcProperties(""));
+		adminUserStore.bootstrapIfAbsent();
+		importer = new LegacyMigrationImporter(storeFile.toString(), "", userStore, adminUserStore, auth);
+	}
+
+	@Test
+	void noFileChangesNothing() {
+		importer.importIfPresent();
+		assertFalse(Files.exists(storeFile));
+		assertFalse(Files.exists(dir.resolve("users-migrate.json.done")));
+	}
+
+	@Test
+	void aValidFileIsImportedAndRenamed(CapturedOutput output) throws Exception {
+		String legacy = LegacyHashes.argon2id("secret");
+		Files.writeString(migrateFile, "[ " + LegacyHashes.entry("arjen", legacy) + ", "
+				+ LegacyHashes.entry("boukje", legacy).replace("\"disabled\" : false", "\"disabled\" : true") + " ]");
+
+		importer.importIfPresent();
+
+		assertFalse(Files.exists(migrateFile));
+		assertTrue(Files.exists(dir.resolve("users-migrate.json.done")));
+		assertEquals(List.of("arjen", "boukje"), userStore.list().stream().map(User::username).toList());
+		assertEquals(legacy, userStore.find("arjen").orElseThrow().legacyPasswordHash());
+		assertTrue(userStore.find("boukje").orElseThrow().disabled());
+		assertTrue(output.getOut().contains("2 imported [arjen, boukje], 0 skipped"), output.getOut());
+		assertFalse(output.getOut().contains(legacy.split("\\$")[5]), "salt logged");
+	}
+
+	@Test
+	void badEntriesAreSkippedAndTheRestImported(CapturedOutput output) throws Exception {
+		String legacy = LegacyHashes.argon2id("secret");
+		userStore.add(new User("existing", "$2a$10$keep"));
+		Files.writeString(migrateFile, "[ "
+				+ LegacyHashes.entry("good", legacy) + ", "
+				+ LegacyHashes.entry("broken", "argon2id$v=1.3$m=7168$t=5$p=1$abc") + ", "
+				+ LegacyHashes.entry("withbcrypt", legacy).replace("\"passwordHash\" : null", "\"passwordHash\" : \"$2a$10$x\"") + ", "
+				+ LegacyHashes.entry("existing", legacy) + ", "
+				+ LegacyHashes.entry("admin", legacy) + ", "
+				+ LegacyHashes.entry("  ", legacy) + " ]");
+
+		importer.importIfPresent();
+
+		assertEquals(List.of("existing", "good"), userStore.list().stream().map(User::username).sorted().toList());
+		assertEquals("$2a$10$keep", userStore.find("existing").orElseThrow().passwordHash());
+		assertFalse(userStore.find("existing").orElseThrow().hasLegacyPassword());
+		assertTrue(Files.exists(dir.resolve("users-migrate.json.done")));
+		String log = output.getOut();
+		assertTrue(log.contains("1 imported [good], 5 skipped"), log);
+		assertTrue(log.contains("broken=legacyPasswordHash missing or not in a supported format"), log);
+		assertTrue(log.contains("withbcrypt=has a passwordHash"), log);
+		assertTrue(log.contains("existing=user already exists"), log);
+		assertTrue(log.contains("admin=username is used by the admin"), log);
+		assertTrue(log.contains("(no username)=no username"), log);
+		assertFalse(log.contains(legacy.split("\\$")[5]), "salt logged");
+	}
+
+	@Test
+	void anUnreadableFileIsRenamedToErrorAndNothingChanges() throws Exception {
+		userStore.add(new User("existing", "$2a$10$keep"));
+		String before = Files.readString(storeFile);
+		Files.writeString(migrateFile, "{ not json");
+
+		importer.importIfPresent();
+
+		assertTrue(Files.exists(dir.resolve("users-migrate.json.error")));
+		assertFalse(Files.exists(migrateFile));
+		assertEquals(before, Files.readString(storeFile));
+	}
+
+	@Test
+	void theFileCanBeNamedExplicitly() throws Exception {
+		Path elsewhere = dir.resolve("import.json");
+		Files.writeString(elsewhere, "[ " + LegacyHashes.entry("arjen", LegacyHashes.argon2id("secret")) + " ]");
+		AdminAuthProperties auth = new AdminAuthProperties("admin", "x");
+		new LegacyMigrationImporter(storeFile.toString(), elsewhere.toString(), userStore,
+				new AdminUserStore(dir.resolve("admin-user.json").toString(), auth, new BCryptPasswordEncoder(), new OidcProperties("")),
+				auth).importIfPresent();
+		assertTrue(userStore.find("arjen").isPresent());
+		assertTrue(Files.exists(dir.resolve("import.json.done")));
+	}
+
+	@Test
+	void aKeycloakRealmExportIsReadDirectly(CapturedOutput output) throws Exception {
+		String legacy = LegacyHashes.argon2id("secret");
+		String[] parts = legacy.split("\\$");
+		Files.writeString(migrateFile, "{ \"realm\" : \"main\", \"users\" : [ "
+				+ keycloakUser("arjen", true, argon2Credential(parts)) + ", "
+				+ keycloakUser("boukje", false, argon2Credential(parts)) + ", "
+				+ keycloakUser("service-account-photos", true, "") + ", "
+				+ keycloakUser("oldhash", true, "{ \"type\" : \"password\", \"secretData\" : \"{\\\"value\\\":\\\"x\\\",\\\"salt\\\":\\\"y\\\"}\", "
+						+ "\"credentialData\" : \"{\\\"hashIterations\\\":27500,\\\"algorithm\\\":\\\"pbkdf2-sha256\\\"}\" }")
+				+ " ] }");
+
+		importer.importIfPresent();
+
+		assertTrue(Files.exists(dir.resolve("users-migrate.json.done")));
+		assertEquals(List.of("arjen", "boukje"), userStore.list().stream().map(User::username).toList());
+		assertEquals(legacy, userStore.find("arjen").orElseThrow().legacyPasswordHash());
+		assertTrue(new LegacyPasswordVerifier().matches("secret", userStore.find("arjen").orElseThrow().legacyPasswordHash()));
+		assertFalse(userStore.find("arjen").orElseThrow().disabled());
+		assertTrue(userStore.find("boukje").orElseThrow().disabled());
+		String log = output.getOut();
+		assertTrue(log.contains("2 imported [arjen, boukje], 2 skipped"), log);
+		assertTrue(log.contains("service-account-photos=no password in the Keycloak export"), log);
+		assertTrue(log.contains("oldhash=Keycloak password is not an Argon2id 1.3 hash"), log);
+		assertFalse(log.contains(parts[5]), "salt logged");
+	}
+
+	private static String keycloakUser(String username, boolean enabled, String credential) {
+		return "{ \"id\" : \"x\", \"username\" : \"" + username + "\", \"email\" : \"" + username
+				+ "@example.com\", \"enabled\" : " + enabled + ", \"credentials\" : [ " + credential + " ] }";
+	}
+
+	private static String argon2Credential(String[] parts) {
+		return "{ \"type\" : \"password\", \"secretData\" : \"{\\\"value\\\":\\\"" + parts[6]
+				+ "\\\",\\\"salt\\\":\\\"" + parts[5] + "\\\",\\\"additionalParameters\\\":{}}\", "
+				+ "\"credentialData\" : \"{\\\"hashIterations\\\":5,\\\"algorithm\\\":\\\"argon2\\\","
+				+ "\\\"additionalParameters\\\":{\\\"hashLength\\\":[\\\"32\\\"],\\\"memory\\\":[\\\"7168\\\"],"
+				+ "\\\"type\\\":[\\\"id\\\"],\\\"version\\\":[\\\"1.3\\\"],\\\"parallelism\\\":[\\\"1\\\"]}}\" }";
+	}
+}

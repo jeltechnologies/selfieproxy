@@ -18,6 +18,7 @@ import online.selfieproxy.identityprovider.domain.AdminUser;
 import online.selfieproxy.identityprovider.domain.AdminUserStore;
 import online.selfieproxy.identityprovider.domain.AuthorizationService;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
+import online.selfieproxy.identityprovider.domain.LegacyPasswordVerifier;
 import online.selfieproxy.identityprovider.domain.LoginAttemptTracker;
 import online.selfieproxy.identityprovider.domain.User;
 import online.selfieproxy.identityprovider.domain.UserStore;
@@ -44,6 +45,10 @@ import online.selfieproxy.identityprovider.domain.UserStore;
  * Every failed attempt is recorded in LoginAttemptTracker, which backs off
  * (not locks out) further attempts for that username -- see its own doc
  * comment for why a hard lockout isn't used here.
+ *
+ * A User imported from Keycloak (User.legacyPasswordHash, see LegacyMigrationImporter) is checked
+ * with LegacyPasswordVerifier instead; the first successful login replaces that hash with bcrypt,
+ * and the session is started with the new bcrypt hash so it matches the store.
  */
 @Controller
 public class LoginController {
@@ -55,10 +60,12 @@ public class LoginController {
 	private final IdpSessionService idpSessionService;
 	private final LoginAttemptTracker loginAttemptTracker;
 	private final SsoProperties ssoProperties;
+	private final LegacyPasswordVerifier legacyPasswordVerifier;
 
 	public LoginController(AuthorizationService authorizationService, AdminUserStore adminUserStore,
 			UserStore userStore, PasswordEncoder passwordEncoder, IdpSessionService idpSessionService,
-			LoginAttemptTracker loginAttemptTracker, SsoProperties ssoProperties) {
+			LoginAttemptTracker loginAttemptTracker, SsoProperties ssoProperties,
+			LegacyPasswordVerifier legacyPasswordVerifier) {
 		this.authorizationService = authorizationService;
 		this.adminUserStore = adminUserStore;
 		this.userStore = userStore;
@@ -66,6 +73,7 @@ public class LoginController {
 		this.idpSessionService = idpSessionService;
 		this.loginAttemptTracker = loginAttemptTracker;
 		this.ssoProperties = ssoProperties;
+		this.legacyPasswordVerifier = legacyPasswordVerifier;
 	}
 
 	@GetMapping("/login")
@@ -111,17 +119,32 @@ public class LoginController {
 		}
 
 		Optional<User> user = userStore.find(username);
-		if (user.isPresent() && passwordEncoder.matches(password, user.get().passwordHash())) {
+		if (user.isPresent() && passwordMatches(password, user.get())) {
 			loginAttemptTracker.recordSuccess(username);
 			if (user.get().disabled()) {
 				return loginForm(authzId, rememberMe, "This account is disabled.", model);
 			}
+			String passwordHash = user.get().passwordHash();
+			if (user.get().hasLegacyPassword()) {
+				Optional<String> migrated = userStore.migrateLegacyToBcrypt(username, passwordEncoder.encode(password));
+				if (migrated.isEmpty()) {
+					return loginForm(authzId, rememberMe, "Invalid username or password.", model);
+				}
+				passwordHash = migrated.get();
+			}
 			authorizationService.markAuthenticated(authzId,
-					idpSessionService.startSession(request, response, username, false, user.get().passwordHash(), rememberMe));
+					idpSessionService.startSession(request, response, username, false, passwordHash, rememberMe));
 			return "redirect:/authorize?authz_id=" + authzId;
 		}
 
 		loginAttemptTracker.recordFailure(username);
 		return loginForm(authzId, rememberMe, "Invalid username or password.", model);
+	}
+
+	private boolean passwordMatches(String password, User user) {
+		if (user.hasLegacyPassword()) {
+			return legacyPasswordVerifier.matches(password, user.legacyPasswordHash());
+		}
+		return user.passwordHash() != null && passwordEncoder.matches(password, user.passwordHash());
 	}
 }

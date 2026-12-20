@@ -580,6 +580,33 @@ class BackupServiceTest {
 	}
 
 	@Test
+	void keycloakUsersWhoHaveNotLoggedInYetKeepTheirKeycloakHashThroughBackupAndRestore() throws IOException {
+		String bcrypt = "$2a$10$abcdefghijklmnopqrstuuJ8VJ2y6Yk0QeN3m4yVwTnq8p8Gqk9qS";
+		String legacy = "argon2id$v=1.3$m=7168$t=5$p=1$c2FsdA==$aGFzaA==";
+		when(boringProxyClient.listAgents()).thenReturn(Map.of());
+		when(serverStore.values()).thenReturn(List.of());
+		when(localWebsiteStore.list()).thenReturn(List.of());
+		when(identityProviderClient.exportUsers()).thenReturn(List.of(
+				new UserExportDto("arjen", null, false, legacy),
+				new UserExportDto("bob", bcrypt, true)));
+		when(identityProviderClient.importUser(any())).thenReturn(new UserResultDto(true, List.of()));
+
+		BackupService service = newService();
+		RestoreSelection selection = new RestoreSelection(List.of(), List.of(), List.of(), Map.of(), List.of("arjen", "bob"));
+		ByteArrayOutputStream backupBytes = new ByteArrayOutputStream();
+		service.writeBackup(backupBytes, ZoneOffset.UTC, selection);
+		String stagingId = service.stageRestore(new ByteArrayInputStream(backupBytes.toByteArray()));
+		assertEquals(List.of(new BackupUser("arjen", null, false, legacy), new BackupUser("bob", bcrypt, true)),
+				service.readStagedManifest(stagingId).users());
+
+		RestoreResult result = service.applyRestore(stagingId, selection);
+
+		assertEquals(2, result.usersRestored(), "failures: " + result.failures());
+		verify(identityProviderClient).importUser(new UserExportDto("arjen", null, false, legacy));
+		verify(identityProviderClient).importUser(new UserExportDto("bob", bcrypt, true, null));
+	}
+
+	@Test
 	void replaceAllRemovesCurrentConfigurationAndKeepsHomelabsInTheZip() throws IOException {
 		Server incoming = new Server("blog", "example.com", "lab1", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);

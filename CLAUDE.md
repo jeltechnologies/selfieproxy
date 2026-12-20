@@ -260,7 +260,7 @@ also carries `disabled` (absent = enabled) and `lastLoginAt` (the last time the 
 `admin-user.json` has `lastLoginAt` too) -- see `selfieproxy-portal/CLAUDE.md`'s "Users page" for
 what disabling does. Like the admin
 record's absence from exports, though, `data/selfieproxy/users.json`'s non-admin Users *are* included in a
-configuration export/import (username + bcrypt hash + `disabled`, never `lastLoginAt`, through the IdP's `/internal/users-export`/
+configuration export/import (username + bcrypt hash + `disabled`, never `lastLoginAt`; a Keycloak-migrated user who hasn't logged in yet carries `legacyPasswordHash` instead of the bcrypt hash, through the IdP's `/internal/users-export`/
 `/internal/users-import`, see `selfieproxy-portal/CLAUDE.md`'s "Backup and restore"), and the file is
 irrelevant whenever `OIDC_ISSUER_URL` is set — an external IdP means Selfie Proxy no longer
 controls who can authenticate at all, so the Users list itself is hidden from the Settings menu in
@@ -374,6 +374,37 @@ everything Selfie Proxy needs, eg. homelab protocol), the completely separate Lo
 records (LocalWebsiteStore — Local Websites don't share ServerStore/the Servers
 page at all, by design), the selfieproxy-localsites-agent secret file, and the `sites`/`sites-conf`
 directories `selfieproxy-local-websites` also mounts.
+
+## Migrating users from Keycloak
+
+Users can be moved over from a Keycloak realm and keep their passwords. The input is either Keycloak's
+own realm export (`{"realm": ..., "users": [...]}`, from `kc.sh export` or the admin console's partial
+export with users) or a prepared `users.json`: an array in `User` shape with `passwordHash: null` and a
+`legacyPasswordHash` of the form
+`argon2id$v=1.3$m=<KiB>$t=<iterations>$p=<parallelism>$<base64 salt>$<base64 32-byte hash>` (Keycloak's
+raw values). From a realm export, `LegacyMigrationImporter` takes each user's `password` credential
+(the Argon2 parameters in `credentialData`, the salt and hash in `secretData`) and builds that same string;
+`enabled: false` becomes `disabled`. Users without a password (eg. `service-account-*`) or with a non-Argon2id
+hash (older Keycloak's pbkdf2) are skipped. To import:
+
+1. Copy it to `data/selfieproxy/users-migrate.json`, next to `users.json`
+   (or point `USERS_MIGRATE_FILE_PATH` elsewhere).
+2. Restart `selfieproxy-identity-provider`. `LegacyMigrationImporter` runs once at startup and logs
+   `User migration from ...: N imported [...], M skipped {...}`, with usernames and reasons only. Then it
+   renames the file to `users-migrate.json.done`, or to `.error` if it is neither a JSON array nor a realm export. Startup never
+   fails because of this file. Entries are skipped if they have a blank username, use the admin's
+   username, already exist (they are never overwritten), have a `passwordHash`, or have a
+   `legacyPasswordHash` that can't be read. To run it again, copy the file in again.
+3. Users log in with their Keycloak password. `LegacyPasswordVerifier` checks it with Bouncy Castle's
+   Argon2, as Keycloak does. The first successful login stores a bcrypt hash and removes
+   `legacyPasswordHash`. If an admin sets a new password, that removes it too.
+4. Delete `users.json`, `users-migrate.json.done` and any `.error` file afterwards: they contain password hashes.
+
+Configuration exports include migrated users who haven't logged in yet. `/internal/users-export` gives
+them `legacyPasswordHash` with a null `passwordHash`, the portal keeps it in `BackupManifest.users`, and
+`/internal/users-import` stores it again as a legacy credential. On the restored server they log in with
+their Keycloak password and are upgraded to bcrypt there. Importing over an existing user replaces their
+credential either way (`UserStore.replaceCredentials`).
 
 ## Automatic configuration copies (disaster recovery)
 
