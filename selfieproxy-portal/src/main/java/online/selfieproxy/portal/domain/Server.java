@@ -58,6 +58,23 @@ public record Server(
 		return portForwarding != null && !portForwarding.isEmpty();
 	}
 
+	/**
+	 * Why this Server is open to the internet without protection, or null if it is secure -- the
+	 * shield icon on the Servers list. Terminal and Remote Desktop never count against it: they are
+	 * only reachable through the remote console, which is always behind single sign on. Not named
+	 * like a getter, so Jackson doesn't write it to servers.json.
+	 */
+	public String securityWarning() {
+		boolean openWeb = hasWeb() && web.authMethodOrDefault() == WebAuthMethod.NONE;
+		if (openWeb && hasPortForwarding()) {
+			return "Security warning: the web is open to the internet without protection, and port forwarding is used";
+		}
+		if (openWeb) {
+			return "Security warning: the web is open to the internet without protection";
+		}
+		return hasPortForwarding() ? "Security warning: port forwarding is used" : null;
+	}
+
 	/** The host plus every enabled protocol's Homelab server port, eg. "192.168.1.22:443,22" -- for the Servers list. */
 	public String homelabAddress() {
 		Set<Integer> ports = new LinkedHashSet<>();

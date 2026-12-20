@@ -252,6 +252,11 @@ host/IP.
   `tabindex="-1"`, `.button-small[aria-disabled="true"]` in style.css -- an `<a>` has no native
   disabled state, and removing `href` instead would also drop its title/styling context) rather
   than hidden, so the row still reads the same at a glance either way.
+  Right after the Status dot, a shield icon shows whether the Server is secure
+  (`Server.securityWarning()`, the reason is the tooltip): a green check when Web, if enabled, has any
+  protection (single sign on, basic authentication or token; exceptions don't matter) and Port
+  Forwarding isn't used, otherwise an orange exclamation mark. Terminal/Remote Desktop never count
+  against it, since the remote console is always behind single sign on.
 
 ### Editing, adding, and removing a Server
 
