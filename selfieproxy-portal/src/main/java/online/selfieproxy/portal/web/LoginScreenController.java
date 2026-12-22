@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 
-import online.selfieproxy.portal.config.OidcProperties;
 import online.selfieproxy.portal.domain.LoginScreenImageStore;
 import online.selfieproxy.portal.domain.LoginScreenSettings;
 import online.selfieproxy.portal.domain.LoginScreenSettingsStore;
@@ -27,10 +26,7 @@ import jakarta.servlet.http.HttpServletResponse;
 /**
  * The "Login screen" Settings-menu page: lets the admin brand
  * selfieproxy-identity-provider's login/change-password/logged-out pages (title, slogan,
- * username/password labels, logo/footer on-off, per-theme background image). Only meaningful
- * while the bundled IdP is doing the authenticating -- hidden from the Settings menu (see
- * fragments/layout.html's showUsersLink) and rejected here too, defense in depth, whenever an
- * external OIDC issuer is configured (OidcProperties.isExternal()).
+ * username/password labels, logo/footer on-off, per-theme background image).
  */
 @Controller
 public class LoginScreenController {
@@ -39,22 +35,17 @@ public class LoginScreenController {
 
 	private final LoginScreenSettingsStore settingsStore;
 	private final LoginScreenImageStore imageStore;
-	private final OidcProperties oidcProperties;
 	private final Path imagesDir;
 
 	public LoginScreenController(LoginScreenSettingsStore settingsStore, LoginScreenImageStore imageStore,
-			OidcProperties oidcProperties, @Value("${selfieproxy.login-screen-images-path}") String imagesPath) {
+			@Value("${selfieproxy.login-screen-images-path}") String imagesPath) {
 		this.settingsStore = settingsStore;
 		this.imageStore = imageStore;
-		this.oidcProperties = oidcProperties;
 		this.imagesDir = Path.of(imagesPath);
 	}
 
 	@GetMapping("/login-screen")
-	public String page(Model model, HttpServletResponse response) throws IOException {
-		if (blockExternalOidc(response)) {
-			return null;
-		}
+	public String page(Model model) {
 		model.addAttribute("settings", settingsStore.load());
 		return "login-screen";
 	}
@@ -65,11 +56,7 @@ public class LoginScreenController {
 			@RequestParam(defaultValue = "") String usernameLabel, @RequestParam(defaultValue = "") String passwordLabel,
 			@RequestParam(defaultValue = "") String loginButtonLabel,
 			@RequestParam(defaultValue = "") String rememberMeLabel,
-			@RequestParam(defaultValue = "false") boolean footerEnabled,
-			HttpServletResponse response) throws IOException {
-		if (blockExternalOidc(response)) {
-			return null;
-		}
+			@RequestParam(defaultValue = "false") boolean footerEnabled) {
 		LoginScreenSettings current = settingsStore.load();
 		settingsStore.save(new LoginScreenSettings(
 				logoEnabled,
@@ -87,10 +74,7 @@ public class LoginScreenController {
 
 	/** Resets every text/toggle setting to its default, leaving any uploaded background images untouched -- those are removed independently via their own Remove buttons. */
 	@PostMapping("/login-screen/defaults")
-	public String resetToDefaults(HttpServletResponse response) throws IOException {
-		if (blockExternalOidc(response)) {
-			return null;
-		}
+	public String resetToDefaults() {
 		LoginScreenSettings current = settingsStore.load();
 		LoginScreenSettings defaults = LoginScreenSettings.defaults();
 		settingsStore.save(new LoginScreenSettings(
@@ -110,7 +94,7 @@ public class LoginScreenController {
 	@PostMapping("/login-screen/background/{mode}")
 	public String uploadBackground(@PathVariable String mode, @RequestParam("image") MultipartFile image,
 			Model model, HttpServletResponse response) throws IOException {
-		if (blockExternalOidc(response) || blockUnknownMode(mode, response)) {
+		if (blockUnknownMode(mode, response)) {
 			return null;
 		}
 		LoginScreenSettings current = settingsStore.load();
@@ -130,7 +114,7 @@ public class LoginScreenController {
 
 	@PostMapping("/login-screen/background/{mode}/remove")
 	public String removeBackground(@PathVariable String mode, HttpServletResponse response) throws IOException {
-		if (blockExternalOidc(response) || blockUnknownMode(mode, response)) {
+		if (blockUnknownMode(mode, response)) {
 			return null;
 		}
 		LoginScreenSettings current = settingsStore.load();
@@ -179,14 +163,6 @@ public class LoginScreenController {
 
 	private String blankToDefault(String value, String defaultValue) {
 		return value == null || value.isBlank() ? defaultValue : value;
-	}
-
-	private boolean blockExternalOidc(HttpServletResponse response) throws IOException {
-		if (oidcProperties.isExternal()) {
-			response.sendError(HttpServletResponse.SC_NOT_FOUND);
-			return true;
-		}
-		return false;
 	}
 
 	private boolean blockUnknownMode(String mode, HttpServletResponse response) throws IOException {

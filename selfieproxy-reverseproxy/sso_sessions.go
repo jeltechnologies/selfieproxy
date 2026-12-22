@@ -27,8 +27,7 @@ const (
 type ssoSessionRecord struct {
 	Domain  string `json:"domain"`
 	Subject string `json:"subject"`
-	// RefreshToken is empty if the IdP issued none: the session then can't be checked and
-	// simply runs until its limits.
+	// RefreshToken is what the regular check uses.
 	RefreshToken string `json:"refresh_token,omitempty"`
 	LoginAt      int64  `json:"login_at"`
 	// Started is set once the relay token has been exchanged for the session cookie, which
@@ -43,8 +42,7 @@ type ssoSessionRecord struct {
 type ssoSessionEntry struct {
 	ssoSessionRecord
 	nextAttempt int64
-	// checking makes parallel requests share one check. Some IdPs replace the refresh
-	// token on every use, and treat a second use of the old one as theft.
+	// checking makes parallel requests share one check.
 	checking *sync.Mutex
 }
 

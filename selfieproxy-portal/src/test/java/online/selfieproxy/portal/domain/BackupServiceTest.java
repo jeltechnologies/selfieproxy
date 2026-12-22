@@ -42,7 +42,6 @@ import online.selfieproxy.portal.boringproxy.dto.TunnelDto;
 import online.selfieproxy.portal.security.NetworkServiceCredentialCipher;
 import online.selfieproxy.portal.config.BackupProperties;
 import online.selfieproxy.portal.config.BoringProxyProperties;
-import online.selfieproxy.portal.config.OidcProperties;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
 import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
 import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
@@ -94,7 +93,7 @@ class BackupServiceTest {
 				fqdnAssigner, localWebsiteStore, staticSiteProvisioner, sitesWebserverProperties,
 				thisServerAgentProperties, terminalSettingsStore, loginScreenSettingsStore,
 				backupProperties, tempDir.resolve("login-screen").toString(), identityProviderClient,
-				new OidcProperties(""), cipher, new DomainService(domainStore, boringProxyProperties), domainStore);
+				cipher, new DomainService(domainStore, boringProxyProperties), domainStore);
 	}
 
 	@Test

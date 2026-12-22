@@ -11,7 +11,7 @@ import (
 )
 
 func identityOf(admin bool, groups ...string) *ssoIdentityClaims {
-	return &ssoIdentityClaims{IsAdmin: &admin, GroupIds: groups}
+	return &ssoIdentityClaims{IsAdmin: admin, GroupIds: groups}
 }
 
 func TestUserGroupsDecideWhoGetsIn(t *testing.T) {
@@ -30,7 +30,7 @@ func TestUserGroupsDecideWhoGetsIn(t *testing.T) {
 		{"user without groups", identityOf(false), "a", false},
 		{"nobody in no group", identityOf(false), "", false},
 		{"empty id never matches", identityOf(false, ""), "\n", false},
-		{"external identity provider", &ssoIdentityClaims{}, "", true},
+		{"no is_admin claim", &ssoIdentityClaims{}, "", false},
 	}
 	for _, tc := range tests {
 		for _, websocket := range []bool{false, true} {
@@ -81,7 +81,7 @@ func TestRegularCheckUpdatesTheGroups(t *testing.T) {
 	}
 }
 
-// They would otherwise look like sessions of an external identity provider, which may go anywhere.
+// Nothing is known about what their users may open.
 func TestSessionsFromBeforeUserGroupsAreDropped(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sessions.json")
 	os.WriteFile(path, []byte(`{"old":{"domain":"d","subject":"alice","login_at":1,"started":true,"checked_at":1}}`), 0600)

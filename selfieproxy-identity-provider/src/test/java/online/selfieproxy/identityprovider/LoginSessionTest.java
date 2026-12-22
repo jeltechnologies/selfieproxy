@@ -68,6 +68,7 @@ class LoginSessionTest {
 
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
+		registry.add("admin-portal.bootstrap-password", () -> "bootstrap-password");
 		registry.add("admin-portal.user-store-path", () -> tempDir.resolve("admin-user.json").toString());
 		registry.add("users.store-path", () -> tempDir.resolve("users.json").toString());
 		registry.add("users.groups-store-path", () -> tempDir.resolve("user-groups.json").toString());

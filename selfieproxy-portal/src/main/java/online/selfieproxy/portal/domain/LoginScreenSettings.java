@@ -1,8 +1,7 @@
 package online.selfieproxy.portal.domain;
 
 /**
- * Branding for selfieproxy-identity-provider's login/change-password/logged-out pages -- only
- * meaningful when the bundled IdP is actually authenticating users (see OidcProperties.isExternal()).
+ * Branding for selfieproxy-identity-provider's login/change-password/logged-out pages.
  * Written here, read by that module's own mirrored, read-only LoginScreenSettingsStore over the
  * shared /data volume -- same idiom as TerminalSettingsStore.
  *

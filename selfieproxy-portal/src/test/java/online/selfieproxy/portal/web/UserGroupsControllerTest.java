@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -25,7 +24,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.view.RedirectView;
 
 import online.selfieproxy.portal.boringproxy.BoringProxyClient;
-import online.selfieproxy.portal.config.OidcProperties;
 import online.selfieproxy.portal.domain.Protocol;
 import online.selfieproxy.portal.domain.Server;
 import online.selfieproxy.portal.domain.ServerStore;
@@ -45,9 +43,9 @@ class UserGroupsControllerTest {
 	private Path dir;
 	private ServerStore servers;
 
-	private MockMvc mockMvc(String issuer) {
+	private MockMvc mockMvc() {
 		return MockMvcBuilders.standaloneSetup(
-				new UserGroupsController(identityProvider, boringProxy, servers, new OidcProperties(issuer)))
+				new UserGroupsController(identityProvider, boringProxy, servers))
 				.setViewResolvers((view, locale) -> view.startsWith("redirect:")
 						? new RedirectView(view.substring("redirect:".length()))
 						: (m, request, response) -> {
@@ -74,13 +72,13 @@ class UserGroupsControllerTest {
 
 	@Test
 	void theListCountsOnlyServersThatUseTheLogin() throws Exception {
-		mockMvc("").perform(get("/user-groups"))
+		mockMvc().perform(get("/user-groups"))
 				.andExpect(model().attribute("groups", List.of(new UserGroupsController.GroupRow("g1", "Family", 1, 1))));
 	}
 
 	@Test
 	void removingAGroupTakesItOffServersAndEndsOnlyItsUsersSessions() throws Exception {
-		mockMvc("").perform(post("/user-groups/g1/delete")).andExpect(redirectedUrl("/user-groups"));
+		mockMvc().perform(post("/user-groups/g1/delete")).andExpect(redirectedUrl("/user-groups"));
 		verify(identityProvider).deleteUserGroup("g1");
 		verify(boringProxy).endSsoSessions("alice");
 		verify(boringProxy, never()).endSsoSessions("bob");
@@ -97,40 +95,28 @@ class UserGroupsControllerTest {
 
 	@Test
 	void usersAreChosenOnTheGroupsOwnPage() throws Exception {
-		mockMvc("").perform(get("/user-groups/new")).andExpect(model().attribute("users", options(false, false)));
-		mockMvc("").perform(get("/user-groups/g1/edit")).andExpect(model().attribute("users", options(true, false)));
+		mockMvc().perform(get("/user-groups/new")).andExpect(model().attribute("users", options(false, false)));
+		mockMvc().perform(get("/user-groups/g1/edit")).andExpect(model().attribute("users", options(true, false)));
 
 		when(identityProvider.addUserGroup("Work")).thenReturn(new UserGroupResultDto("g3", null));
 		when(identityProvider.setUserGroupMembers("g3", List.of("alice", "bob"))).thenReturn(List.of("alice", "bob"));
-		mockMvc("").perform(post("/user-groups/new").param("name", "Work").param("users", "alice", "bob"))
+		mockMvc().perform(post("/user-groups/new").param("name", "Work").param("users", "alice", "bob"))
 				.andExpect(redirectedUrl("/user-groups"));
 		verify(boringProxy).endSsoSessions("bob");
 
 		when(identityProvider.renameUserGroup("g1", "Family")).thenReturn(new UserGroupResultDto("g1", null));
-		mockMvc("").perform(post("/user-groups/g1/edit").param("name", "Family")).andExpect(redirectedUrl("/user-groups"));
+		mockMvc().perform(post("/user-groups/g1/edit").param("name", "Family")).andExpect(redirectedUrl("/user-groups"));
 		verify(identityProvider).setUserGroupMembers("g1", List.of());
 	}
 
 	@Test
 	void aRefusedNameIsShown() throws Exception {
 		when(identityProvider.renameUserGroup(any(), any())).thenReturn(new UserGroupResultDto(null, "That name is already in use."));
-		mockMvc("").perform(post("/user-groups/g1/edit").param("name", "Administrators").param("users", "bob"))
+		mockMvc().perform(post("/user-groups/g1/edit").param("name", "Administrators").param("users", "bob"))
 				.andExpect(model().attribute("users", options(false, true)))
 				.andExpect(model().attribute("originalName", "Family"))
 				.andExpect(model().attribute("name", "Administrators"))
 				.andExpect(model().attribute("error", "That name is already in use."));
-		mockMvc("").perform(get("/user-groups/Administrators/edit")).andExpect(status().isNotFound());
-	}
-
-	@Test
-	void nothingWorksWithAnExternalIdentityProvider() throws Exception {
-		MockMvc external = mockMvc("https://idp.example.com");
-		for (String path : List.of("/user-groups", "/user-groups/new", "/user-groups/g1/edit")) {
-			external.perform(get(path)).andExpect(status().isNotFound());
-		}
-		for (String path : List.of("/user-groups/new", "/user-groups/g1/edit", "/user-groups/g1/delete")) {
-			external.perform(post(path).param("name", "x")).andExpect(status().isNotFound());
-		}
-		verifyNoInteractions(identityProvider);
+		mockMvc().perform(get("/user-groups/Administrators/edit")).andExpect(status().isNotFound());
 	}
 }

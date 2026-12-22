@@ -31,7 +31,10 @@ func recordedSessionRequest(a *OidcAuthenticator, purpose tokenPurpose, loginAgo
 	record.Domain = ssoTestDomain
 	record.Started = true
 	if record.Identity == nil {
-		record.Identity = &ssoIdentityClaims{}
+		record.Identity = &ssoIdentityClaims{IsAdmin: true}
+	}
+	if record.CheckedAt == 0 {
+		record.CheckedAt = time.Now().Unix()
 	}
 	record.LoginAt = time.Now().Add(-loginAgo).Unix()
 	a.sessions.add("session-1", record, func(ssoSessionRecord) bool { return false })

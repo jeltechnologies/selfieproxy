@@ -19,11 +19,8 @@ runtime config/volumes they use:
   the full product spec (login flow, homelabs, exposed servers, tunnel mapping). No login of its
   own anymore — see `selfieproxy-identity-provider/` below.
 - `selfieproxy-identity-provider/` — Selfie Proxy's own bundled, OIDC Identity Provider with simplified admin/User management
-  (Java/Spring, same Maven/Dockerfile template as `selfieproxy-portal/`). Used by default to
-  authenticate the admin portal and any exposed server with single sign on protection enabled; a BYO
-  external IdP (Keycloak, Authentik, etc.) can be swapped in instead via
-  `OIDC_ISSUER_URL`/`OIDC_CLIENT_ID`/`OIDC_CLIENT_SECRET`, since `boringproxy`'s embedded OIDC
-  client only ever speaks generic OIDC. Self-provisions its RSA signing keypair into
+  (Java/Spring, same Maven/Dockerfile template as `selfieproxy-portal/`). Authenticates
+  the admin portal and any exposed server with single sign on protection enabled. Self-provisions its RSA signing keypair into
   `data/selfieproxy/sso-signing-key.pem` on first boot, mirroring `ThisServerBootstrap`'s
   pattern. Reached via the same before-any-agent-exists domain carve-out as the portal (see
   `-sso-domain`/`-sso-port` in `selfieproxy-reverseproxy/CLAUDE.md`).
@@ -250,7 +247,7 @@ representation at all, since they're admin-managed runtime state (`data/selfiepr
 `ADMIN_PORTAL_BOOTSTRAP_PASSWORD` is a one-time seed, not a live credential: `AdminUserStore`
 bcrypt-hashes it into a persisted admin record (`data/selfieproxy/admin-user.json`) only on first
 boot, when no record exists yet, and the first login is forced through a change-password screen
-before the admin's OIDC session is issued — after that, the `.env` value is permanently ignored
+before the admin's OIDC session is issued (left blank on first boot, the identity provider refuses to start rather than create an admin without a password) — after that, the `.env` value is permanently ignored
 and the real password only lives in that hashed record. Sibling to that record is
 `data/selfieproxy/users.json` (`UserStore`), the list of non-admin Users — login-only identities
 that can authenticate against any exposed server protected with single sign on but never the portal (see the "Users"
@@ -268,13 +265,10 @@ A User can also be in any number of **user groups** (`User.groups`, ids from `da
 `UserGroupStore`), which decide what servers protected with single sign on they can open: one shared group is
 enough, and a server without groups is for the admin only. Administrators is built in, holds only the admin and
 can't be changed or imitated. The token has `groups` (names, `["Administrators"]` for the admin) and `group_ids`
-(for boringproxy). See `selfieproxy-portal/CLAUDE.md`'s "User groups". Not used with an external IdP. Like the admin
-record's absence from exports, though, `data/selfieproxy/users.json`'s non-admin Users *are* included in a
+(for boringproxy). See `selfieproxy-portal/CLAUDE.md`'s "User groups". Unlike the admin
+record, which is never exported, `data/selfieproxy/users.json`'s non-admin Users *are* included in a
 configuration export/import (username + bcrypt hash + `disabled` + names, email, attributes and user groups, never `lastLoginAt`; a Keycloak-migrated user who hasn't logged in yet carries `legacyPasswordHash` instead of the bcrypt hash, through the IdP's `/internal/users-export`/
-`/internal/users-import`, see `selfieproxy-portal/CLAUDE.md`'s "Backup and restore"), and the file is
-irrelevant whenever `OIDC_ISSUER_URL` is set — an external IdP means Selfie Proxy no longer
-controls who can authenticate at all, so the Users list itself is hidden from the Settings menu in
-that case. Five more
+`/internal/users-import`, see `selfieproxy-portal/CLAUDE.md`'s "Backup and restore"). Five more
 vars are optional, poweruser-only overrides with sensible defaults baked into
 application.properties/docker-compose.yaml (both must agree, since they're not read from a
 single source of truth): `REVERSE_PROXY_LISTENER_SUBDOMAIN` (default
@@ -283,23 +277,9 @@ single source of truth): `REVERSE_PROXY_LISTENER_SUBDOMAIN` (default
 `SELFPROXY_AUTH_DOMAIN` (default `auth`, `selfieproxy-identity-provider`'s own subdomain),
 `SELFPROXY_CONSOLE_DOMAIN` (default `console`, `selfieproxy-remote-console`'s own subdomain), and
 `DEFAULT_HOMELAB` (default `my-homelab`, the name selfieproxy-portal bootstraps a default
-agent under on first boot, see the Agents page). Separately, `OIDC_ISSUER_URL`/
-`OIDC_CLIENT_ID`/`OIDC_CLIENT_SECRET` (all blank by default) override the admin portal's OIDC
-issuer to an external IdP instead of the bundled server — see `selfieproxy-identity-provider/` above
-and `selfieproxy-reverseproxy/CLAUDE.md`'s OIDC section. `selfieproxy-portal` also reads
-`OIDC_ISSUER_URL` directly (`OidcProperties`, `application.properties`'s `oidc.issuer-url`) to
-decide whether to show the topbar user menu's "Users" link at all — the bundled
-`selfieproxy-identity-provider`'s `/users` page (which is also where the admin's own username/
-password are changed now, from its pinned admin row — there's no separate self-service page for
-that anymore) is meaningless once an external IdP is doing the real authentication, so the link is
-hidden (`GlobalModelAttributes`) whenever `OIDC_ISSUER_URL` is set; Logout is unaffected since it
-always goes through boringproxy's generic `/oidc/logout` carve-out regardless of issuer.
-`selfieproxy-identity-provider` also reads `OIDC_ISSUER_URL` itself (its own
-`OidcProperties`/`oidc.issuer-url`, not to be confused with `sso.issuer-url`, this server's own
-issuer identity) so `AdminUserStore` can skip bootstrapping the admin password record entirely
-when it's set — that record would otherwise seed a live admin account (from
-`ADMIN_PORTAL_BOOTSTRAP_PASSWORD`, blank by default) that no external-IdP deployment would ever
-legitimately need or check. `DEBUG_MODE` (default `false`) turns on
+agent under on first boot, see the Agents page). The admin's own
+username/password are changed from the pinned admin row on the portal's Users page; there's no separate
+self-service page for that. `DEBUG_MODE` (default `false`) turns on
 boringproxy's `-debug` per-request access log (timestamp, remote IP, method, host, path) to
 stdout — off by default since every agent poll and every Homelabs-page auto-refresh tick would
 otherwise log a line. The same flag also gates `selfieproxy-local-websites`' NGINX access log

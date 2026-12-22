@@ -22,7 +22,7 @@ repo, and `selfieproxy-reverseproxy/CLAUDE.md` for the underlying tunnel engine 
 ## Login
 
 The portal has no login of its own (see root `CLAUDE.md`'s "Running" section for the full
-OIDC/env-var picture) — boringproxy gates the portal domain before any request reaches this
+single sign on/env-var picture) — boringproxy gates the portal domain before any request reaches this
 container. After a successful login the user lands on `/`, which redirects to the Servers page
 if at least one Server is already configured, or the Homelabs page otherwise (`AgentController.landing`)
 -- a fresh install has nothing to show on Servers yet, so it makes more sense to land where the
@@ -52,8 +52,7 @@ every homelab-management redirect target it directly, not `/`).
 - The topbar's user menu ("▾ Settings", `fragments/layout.html`) lists, in a fixed order (not alphabetical) --
   "Domains" (`/domains`, `web/DomainsController.java` -- see "Domains" below, always shown, no hide
   condition), "Users" (`/users`, `web/UsersController.java` -- add/edit/remove non-admin Users and
-  change any user's password, hidden whenever an external IdP is configured, since Selfie Proxy no
-  longer controls who can authenticate in that case), "Export configuration"
+  change any user's password), "Export configuration"
   (`/export-configuration`), "Import configuration" (`/import-configuration`) -- with "Log out"
   always pinned last regardless of alphabetical order, since it's a destructive/session-ending
   action, not a settings page, and shouldn't be interleaved with the rest. The Users page shares
@@ -72,7 +71,7 @@ every homelab-management redirect target it directly, not `/`).
   same ground. Non-admin Users *are* included in a configuration export/import (username + bcrypt
   hash, or `legacyPasswordHash` for a Keycloak-migrated user who hasn't logged in yet -- see root
   `CLAUDE.md`'s "Migrating users from Keycloak"; `BackupManifest.users`, read/written through `IdentityProviderClient.exportUsers`/
-  `importUser`) unless an external IdP is configured; the admin account and the IdP's RSA signing
+  `importUser`); the admin account and the IdP's RSA signing
   key never are (see "Backup and restore"). The user-facing
   labels and URLs say
   "export"/"import configuration"; the Java domain types underneath (`BackupService`,
@@ -122,8 +121,7 @@ Changing only these fields logs nobody out; the token has the new values at the 
 
 ### User groups
 
-`/user-groups` (`UserGroupsController`), below Users in the Settings menu and, like it, absent with an external
-IdP. The groups and their members live in `selfieproxy-identity-provider` (`UserGroupStore`, `User.groups`), the
+`/user-groups` (`UserGroupsController`), below Users in the Settings menu. The groups and their members live in `selfieproxy-identity-provider` (`UserGroupStore`, `User.groups`), the
 groups of a server in `WebConfig.groups`. Everything refers to a group by its random id, never its name, so a
 rename changes one record and a new group with an old name doesn't inherit its access.
 
@@ -136,8 +134,8 @@ rename changes one record and a new group with an old name doesn't inherit its a
   everyone. That is also how servers and users from before user groups existed behave.
 - Only for `WebAuthMethod.SSO`. The groups are kept when another method is selected, but only sent to
   boringproxy (`sso-groups`, `TunnelMapper`) under SSO.
-- `ServerForm.webGroupsShown` tells "nothing ticked" apart from a page without the checkboxes (external IdP, or
-  the identity provider unreachable), which keeps the stored groups.
+- `ServerForm.webGroupsShown` tells "nothing ticked" apart from a page without the checkboxes (the
+  identity provider was unreachable), which keeps the stored groups.
 - Changing a user's groups ends their boringproxy sessions (`UsersController.endSessions`). They are still logged
   in at the identity provider, so the next request silently gets a session with the new groups.
 - Removing a group takes it off all users and servers and ends its members' sessions. The live tunnels keep the
@@ -812,9 +810,8 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   server's.
 
 - **Users step** (`restore-users.html`, after Homelabs): non-admin Users from `manifest.users`,
-  New/Existing against `IdentityProviderClient.listUsers()`. Skipped when the ZIP has none or
-  `oidc.issuer-url` is set (`BackupService.usersSupported`); the Export page's Users list is hidden
-  likewise. Importing an Existing user replaces their password hash (the Overview step warns).
+  New/Existing against `IdentityProviderClient.listUsers()`. Skipped when the ZIP has none.
+  Importing an Existing user replaces their password hash (the Overview step warns).
   `InternalUsersController`'s `users-import` refuses the admin's username and any hash that is
   neither bcrypt nor a readable Keycloak `legacyPasswordHash`.
 - **Domains are added automatically**: the Servers/Local Websites steps' per-item domain picker

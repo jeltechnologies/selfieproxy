@@ -30,7 +30,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  *                       under login-screen/, not in this manifest -- see BackupService.writeBackup.
  * @param users          non-admin Users (selfieproxy-identity-provider) with their bcrypt password hashes, so they
  *                       keep their passwords after an import. Never the admin account. Null in an export taken
- *                       before this field existed, and always empty when an external IdP is configured.
+ *                       before this field existed.
  * @param credentialsKeyId id of the homelab agent key (AgentKeyCrypto.keyId) every credential in this manifest is
  *                       encrypted to -- only set in the automatic copies agents download (see
  *                       BackupService.writeAgentBackup); null in a browser export, which carries no credentials.

@@ -76,7 +76,7 @@
 				</label>
 			</fieldset>
 
-			<fieldset th:if="${usersSupported and not #lists.isEmpty(manifest.usersOrEmpty())}">
+			<fieldset th:if="${not #lists.isEmpty(manifest.usersOrEmpty())}">
 				<legend>Users</legend>
 				<p class="muted">Users keep their current password after an import.</p>
 				<label class="restore-item" th:each="user : ${manifest.usersOrEmpty()}">

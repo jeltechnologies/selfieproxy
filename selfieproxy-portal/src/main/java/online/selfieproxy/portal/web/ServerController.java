@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 
-import online.selfieproxy.portal.config.OidcProperties;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
 import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
 import online.selfieproxy.portal.boringproxy.AgentStatusService;
@@ -79,14 +78,13 @@ public class ServerController {
 	private final GatewayPortsChecker gatewayPortsChecker;
 	private final TunnelRepairService tunnelRepairService;
 	private final IdentityProviderClient identityProviderClient;
-	private final OidcProperties oidcProperties;
 
 	public ServerController(BoringProxyClient boringProxyClient, TunnelMapper tunnelMapper,
 			BoringProxyProperties properties, ServerStore serverStore, NetworkServiceCredentialCipher cipher,
 			ThisServerAgentProperties thisServerAgentProperties, DomainService domainService,
 			AgentStatusService agentStatusService, LastUsedServerDefaultsStore lastUsedServerDefaultsStore,
 			HiddenTunnelFqdnAssigner fqdnAssigner, GatewayPortsChecker gatewayPortsChecker,
-			TunnelRepairService tunnelRepairService, IdentityProviderClient identityProviderClient, OidcProperties oidcProperties) {
+			TunnelRepairService tunnelRepairService, IdentityProviderClient identityProviderClient) {
 		this.boringProxyClient = boringProxyClient;
 		this.tunnelMapper = tunnelMapper;
 		this.properties = properties;
@@ -100,7 +98,6 @@ public class ServerController {
 		this.gatewayPortsChecker = gatewayPortsChecker;
 		this.tunnelRepairService = tunnelRepairService;
 		this.identityProviderClient = identityProviderClient;
-		this.oidcProperties = oidcProperties;
 	}
 
 	@GetMapping("/servers/new")
@@ -169,11 +166,8 @@ public class ServerController {
 		return "redirect:/servers";
 	}
 
-	/** Null, which hides them, with an external IdP or when identity-provider can't be reached: a server can still be edited then. */
+	/** Null, which hides them, when identity-provider can't be reached: a server can still be edited then. */
 	private List<UserGroupDto> userGroups() {
-		if (oidcProperties.isExternal()) {
-			return null;
-		}
 		try {
 			return identityProviderClient.listUserGroups();
 		} catch (RuntimeException e) {

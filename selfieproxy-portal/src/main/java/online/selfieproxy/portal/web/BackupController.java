@@ -74,7 +74,6 @@ public class BackupController {
 	@GetMapping("/export-configuration")
 	public String page(Model model) {
 		model.addAttribute("manifest", backupService.buildManifest(ZoneOffset.UTC));
-		model.addAttribute("usersSupported", backupService.usersSupported());
 		model.addAttribute("homelabCopies", homelabCopiesService.overview());
 		return "backup";
 	}
@@ -209,7 +208,7 @@ public class BackupController {
 		return "restore-homelabs";
 	}
 
-	/** Wizard step (users): non-admin Users from the export, New/Existing against the identity provider. Skipped when the export has none, or an external IdP manages users here. */
+	/** Wizard step (users): non-admin Users from the export, New/Existing against the identity provider. Skipped when the export has none. */
 	@GetMapping("/import-configuration/{stagingId}/users")
 	public String usersStep(@PathVariable String stagingId,
 			@RequestParam(required = false) List<String> homelabs, Model model) {
@@ -414,7 +413,7 @@ public class BackupController {
 	private boolean stepHasItems(String step, BackupManifest manifest) {
 		return switch (step) {
 			case "homelabs" -> !manifest.homelabs().isEmpty();
-			case "users" -> !manifest.usersOrEmpty().isEmpty() && backupService.usersSupported();
+			case "users" -> !manifest.usersOrEmpty().isEmpty();
 			case "servers" -> !manifest.servers().isEmpty();
 			case "local-websites" -> !manifest.localWebsites().isEmpty();
 			default -> throw new IllegalArgumentException(step);

@@ -18,7 +18,6 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import online.selfieproxy.identityprovider.config.AdminAuthProperties;
-import online.selfieproxy.identityprovider.config.OidcProperties;
 
 @ExtendWith(OutputCaptureExtension.class)
 class LegacyMigrationImporterTest {
@@ -38,7 +37,7 @@ class LegacyMigrationImporterTest {
 		userStore = new UserStore(storeFile.toString());
 		AdminAuthProperties auth = new AdminAuthProperties("admin", "bootstrap-password");
 		AdminUserStore adminUserStore = new AdminUserStore(dir.resolve("admin-user.json").toString(), auth,
-				new BCryptPasswordEncoder(), new OidcProperties(""));
+				new BCryptPasswordEncoder());
 		adminUserStore.bootstrapIfAbsent();
 		importer = new LegacyMigrationImporter(storeFile.toString(), "", userStore, adminUserStore, auth);
 	}
@@ -114,7 +113,7 @@ class LegacyMigrationImporterTest {
 		Files.writeString(elsewhere, "[ " + LegacyHashes.entry("arjen", LegacyHashes.argon2id("secret")) + " ]");
 		AdminAuthProperties auth = new AdminAuthProperties("admin", "x");
 		new LegacyMigrationImporter(storeFile.toString(), elsewhere.toString(), userStore,
-				new AdminUserStore(dir.resolve("admin-user.json").toString(), auth, new BCryptPasswordEncoder(), new OidcProperties("")),
+				new AdminUserStore(dir.resolve("admin-user.json").toString(), auth, new BCryptPasswordEncoder()),
 				auth).importIfPresent();
 		assertTrue(userStore.find("arjen").isPresent());
 		assertTrue(Files.exists(dir.resolve("import.json.done")));

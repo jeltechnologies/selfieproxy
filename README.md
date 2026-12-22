@@ -50,7 +50,7 @@ Selfie Proxy includes:
 - WebSocket support.
 - Per-server authentication for exposed servers.
 - Centralized agent ("client") management from the admin portal.
-- Built-in single sign on login for the portal, with support for swapping in an external OIDC provider.
+- Built-in single sign on login for the portal.
 - Users management, so you can share login access to your servers without sharing the admin account.
 - Static website hosting.
 - Browser-based Remote Desktop and SSH terminal access to homelab machines.

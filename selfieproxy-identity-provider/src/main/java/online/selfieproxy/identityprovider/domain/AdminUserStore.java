@@ -18,7 +18,6 @@ import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import online.selfieproxy.identityprovider.config.AdminAuthProperties;
-import online.selfieproxy.identityprovider.config.OidcProperties;
 
 /**
  * Self-provisions Selfie Proxy's persisted admin-password record, mirroring
@@ -30,12 +29,8 @@ import online.selfieproxy.identityprovider.config.OidcProperties;
  * once. A read/parse failure of an *existing* record file is treated as real
  * corruption and is fatal, same posture as SigningKeyProvider.
  *
- * Skipped entirely when OidcProperties.isExternal() -- an operator running
- * with an external IdP never authenticates against this bundled server, so
- * there's no reason to hash and persist a bootstrap password (least of all
- * one left blank, which would otherwise seed a live admin account with an
- * empty password) for a record LoginController/InternalUsersController will never
- * legitimately be asked to check.
+ * A blank bootstrap password is fatal too: it would seed a live admin account
+ * that anyone can log in to.
  *
  * load() also migrates records persisted before the username field existed:
  * such a file deserializes with username()==null (Jackson leaves missing
@@ -53,16 +48,14 @@ public class AdminUserStore {
 	private final Path path;
 	private final AdminAuthProperties authProperties;
 	private final PasswordEncoder passwordEncoder;
-	private final OidcProperties oidcProperties;
 	private final ObjectMapper objectMapper = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
 	private final Object lock = new Object();
 
 	public AdminUserStore(@Value("${admin-portal.user-store-path}") String path, AdminAuthProperties authProperties,
-			PasswordEncoder passwordEncoder, OidcProperties oidcProperties) {
+			PasswordEncoder passwordEncoder) {
 		this.path = Path.of(path);
 		this.authProperties = authProperties;
 		this.passwordEncoder = passwordEncoder;
-		this.oidcProperties = oidcProperties;
 	}
 
 	@EventListener(ApplicationReadyEvent.class)
@@ -70,9 +63,8 @@ public class AdminUserStore {
 		if (Files.exists(path)) {
 			return;
 		}
-		if (oidcProperties.isExternal()) {
-			log.info("Skipping admin password bootstrap -- OIDC_ISSUER_URL is set, an external IdP is in use.");
-			return;
+		if (authProperties.bootstrapPassword() == null || authProperties.bootstrapPassword().isBlank()) {
+			throw new IllegalStateException("ADMIN_PORTAL_BOOTSTRAP_PASSWORD is not set, it is needed to create the admin account");
 		}
 		try {
 			Files.createDirectories(path.getParent());

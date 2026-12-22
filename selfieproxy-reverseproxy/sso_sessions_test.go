@@ -84,7 +84,7 @@ func TestRegularCheck(t *testing.T) {
 		{"identity provider down", 6 * time.Minute, &fakeIdp{status: 503}, true, 1, true},
 		{"identity provider down too long", 2 * time.Hour, &fakeIdp{status: 503}, false, 1, true},
 		{"not a refusal of this user", 6 * time.Minute, &fakeIdp{status: 400, body: map[string]any{"error": "invalid_client"}}, true, 1, true},
-		{"same user", 6 * time.Minute, &fakeIdp{status: 200, body: tokens("new"), claims: map[string]any{"sub": "alice"}}, true, 1, true},
+		{"same user", 6 * time.Minute, &fakeIdp{status: 200, body: tokens("new"), claims: map[string]any{"sub": "alice", "is_admin": true}}, true, 1, true},
 		{"another user", 6 * time.Minute, &fakeIdp{status: 200, body: tokens("new"), claims: map[string]any{"sub": "bob"}}, false, 1, false},
 	}
 	for _, tc := range tests {
@@ -156,7 +156,7 @@ func TestSessionsSurviveARestart(t *testing.T) {
 
 func TestCallback(t *testing.T) {
 	login := func(age time.Duration) map[string]any {
-		return map[string]any{"sub": "alice", "auth_time": time.Now().Add(-age).Unix()}
+		return map[string]any{"sub": "alice", "is_admin": true, "auth_time": time.Now().Add(-age).Unix()}
 	}
 	tests := []struct {
 		name      string
@@ -198,11 +198,13 @@ func TestCallback(t *testing.T) {
 }
 
 func TestRefreshKeepsNonAdminsOutOfThePortal(t *testing.T) {
-	a := ssoTestAuthenticator()
-	a.portalDomain = "portal.example.com"
-	(&fakeIdp{status: 200, body: tokens("r"), claims: map[string]any{"sub": "alice", "is_admin": false}}).attach(t, a)
-	if _, _, err := a.refresh(context.Background(), ssoSessionRecord{Domain: a.portalDomain, Subject: "alice", RefreshToken: "r"}); err != errLoginChanged {
-		t.Fatalf("err = %v", err)
+	for _, claims := range []map[string]any{{"sub": "alice", "is_admin": false}, {"sub": "alice"}} {
+		a := ssoTestAuthenticator()
+		a.portalDomain = "portal.example.com"
+		(&fakeIdp{status: 200, body: tokens("r"), claims: claims}).attach(t, a)
+		if _, _, err := a.refresh(context.Background(), ssoSessionRecord{Domain: a.portalDomain, Subject: "alice", RefreshToken: "r"}); err != errLoginChanged {
+			t.Fatalf("%v: err = %v", claims, err)
+		}
 	}
 }
 

@@ -48,6 +48,7 @@ class LegacyLoginTest {
 
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
+		registry.add("admin-portal.bootstrap-password", () -> "bootstrap-password");
 		registry.add("admin-portal.user-store-path", () -> tempDir.resolve("admin-user.json").toString());
 		registry.add("users.store-path", () -> tempDir.resolve("users.json").toString());
 		registry.add("sso.client-redirect-uri", () -> REDIRECT_URI);

@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import jakarta.servlet.http.HttpServletResponse;
 
 import online.selfieproxy.portal.boringproxy.BoringProxyClient;
-import online.selfieproxy.portal.config.OidcProperties;
 import online.selfieproxy.portal.domain.Server;
 import online.selfieproxy.portal.domain.ServerStore;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
@@ -26,8 +25,7 @@ import online.selfieproxy.portal.identityprovider.dto.UserSummaryDto;
 
 /**
  * The "User groups" Settings-menu page. The groups and who is in them live in
- * selfieproxy-identity-provider, which servers they give access to in ServerStore. Like the
- * Users page, it has no meaning with an external IdP, see LoginScreenController.
+ * selfieproxy-identity-provider, which servers they give access to in ServerStore.
  */
 @Controller
 public class UserGroupsController {
@@ -37,14 +35,12 @@ public class UserGroupsController {
 	private final IdentityProviderClient identityProviderClient;
 	private final BoringProxyClient boringProxyClient;
 	private final ServerStore serverStore;
-	private final OidcProperties oidcProperties;
 
 	public UserGroupsController(IdentityProviderClient identityProviderClient, BoringProxyClient boringProxyClient,
-			ServerStore serverStore, OidcProperties oidcProperties) {
+			ServerStore serverStore) {
 		this.identityProviderClient = identityProviderClient;
 		this.boringProxyClient = boringProxyClient;
 		this.serverStore = serverStore;
-		this.oidcProperties = oidcProperties;
 	}
 
 	public record GroupRow(String id, String name, int users, long servers) {
@@ -55,10 +51,7 @@ public class UserGroupsController {
 	}
 
 	@GetMapping("/user-groups")
-	public String list(Model model, HttpServletResponse response) throws IOException {
-		if (blockExternalOidc(response)) {
-			return null;
-		}
+	public String list(Model model) {
 		List<Server> protectedServers = serverStore.values().stream()
 				.filter(server -> server.hasWeb() && server.web().isSsoProtected())
 				.toList();
@@ -70,16 +63,13 @@ public class UserGroupsController {
 	}
 
 	@GetMapping("/user-groups/new")
-	public String newGroup(Model model, HttpServletResponse response) throws IOException {
-		return blockExternalOidc(response) ? null : form(model, null, "", "", List.of(), null);
+	public String newGroup(Model model) {
+		return form(model, null, "", "", List.of(), null);
 	}
 
 	@PostMapping("/user-groups/new")
 	public String add(@RequestParam(defaultValue = "") String name, @RequestParam(required = false) List<String> users,
-			Model model, HttpServletResponse response) throws IOException {
-		if (blockExternalOidc(response)) {
-			return null;
-		}
+			Model model) {
 		UserGroupResultDto result = identityProviderClient.addUserGroup(name);
 		return result.error() == null ? saveUsers(result.id(), users) : form(model, null, "", name, orEmpty(users), result.error());
 	}
@@ -114,10 +104,7 @@ public class UserGroupsController {
 	 * the next regular check.
 	 */
 	@PostMapping("/user-groups/{id}/delete")
-	public String remove(@PathVariable String id, HttpServletResponse response) throws IOException {
-		if (blockExternalOidc(response)) {
-			return null;
-		}
+	public String remove(@PathVariable String id) {
 		List<String> members = identityProviderClient.listUsers().stream()
 				.filter(user -> user.groups() != null && user.groups().contains(id))
 				.map(UserSummaryDto::username)
@@ -167,21 +154,10 @@ public class UserGroupsController {
 	}
 
 	private Optional<UserGroupDto> existing(String id, HttpServletResponse response) throws IOException {
-		if (blockExternalOidc(response)) {
-			return Optional.empty();
-		}
 		Optional<UserGroupDto> group = identityProviderClient.listUserGroups().stream().filter(g -> g.id().equals(id)).findFirst();
 		if (group.isEmpty()) {
 			response.sendError(HttpServletResponse.SC_NOT_FOUND, "Unknown user group.");
 		}
 		return group;
-	}
-
-	private boolean blockExternalOidc(HttpServletResponse response) throws IOException {
-		if (oidcProperties.isExternal()) {
-			response.sendError(HttpServletResponse.SC_NOT_FOUND);
-			return true;
-		}
-		return false;
 	}
 }

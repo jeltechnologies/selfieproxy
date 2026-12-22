@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -29,6 +28,7 @@ const (
 	ssoRelayTokenTTL     = 60 * time.Second
 	ssoStateTTL          = 10 * time.Minute
 	ssoSigningKeyFile    = "selfieproxy_sso_signing_key"
+	ssoClientId          = "selfieproxy"
 	ssoDiscoveryTimeout  = 5 * time.Second
 	ssoDiscoveryMinWait  = 250 * time.Millisecond
 	ssoDiscoveryMaxWait  = 3 * time.Second
@@ -50,11 +50,11 @@ const (
 // doc comment for why OIDC discovery can't happen synchronously during
 // Listen()'s startup. Every call site treats a nil Load() as "single sign
 // on isn't ready yet" rather than "single sign on is disabled" (that's
-// -oidc-issuer == "").
+// -sso-domain == "").
 var oidcAuthHolder atomic.Pointer[OidcAuthenticator]
 
 // OidcAuthenticator is boringproxy's embedded OIDC Relying Party: one
-// instance, built once discovery against the configured issuer succeeds,
+// instance, built once discovery against selfieproxy-identity-provider succeeds,
 // shared across every "server"-termination tunnel request and the portal
 // domain. RequireAuth is the single check called from the dispatch path.
 // idleTTL/maxTTL come from -sso-idle-minutes/-sso-max-minutes (defaults 30
@@ -70,8 +70,6 @@ type OidcAuthenticator struct {
 	idleTTL       time.Duration
 	maxTTL        time.Duration
 	sessions      *ssoSessionStore
-
-	noRefreshToken sync.Once
 }
 
 // ssoSessionClaims is the session cookie. It records when things happened rather than when
@@ -104,7 +102,7 @@ type ssoStateClaims struct {
 	Exp      int64  `json:"exp"`
 }
 
-// StartOidcAuth kicks off asynchronous OIDC discovery against issuer and
+// StartOidcAuth kicks off asynchronous OIDC discovery against ssoDomain and
 // returns immediately; it never blocks Listen()'s startup. This matters
 // because of a bootstrap ordering problem: discovery is an HTTP call to
 // the single sign on server, which boringproxy itself proxies to via -sso-domain --
@@ -118,15 +116,15 @@ type ssoStateClaims struct {
 // (RequireAuth's callers in boringproxy.go, HandleAuthorize,
 // HandleCallback) treats a not-yet-ready OidcAuthenticator as a transient
 // 503, not a hard failure.
-// A blank issuer disables single sign on entirely -- not expected to happen in the
-// Selfie Proxy deployment, where docker-compose.yaml always
-// computes a default pointing at the bundled server, but kept as an
-// escape hatch for anyone running the bare boringproxy binary directly.
-func StartOidcAuth(issuer, clientId, clientSecret, adminDomain, portalDomain, consoleDomain string, idleTTL, maxTTL time.Duration) {
-	if issuer == "" {
-		log.Println("Single sign on disabled (-oidc-issuer not set)")
+// A blank ssoDomain disables single sign on entirely -- never the case in the
+// Selfie Proxy deployment, but kept as an escape hatch for anyone running the
+// bare boringproxy binary directly.
+func StartOidcAuth(ssoDomain, adminDomain, portalDomain, consoleDomain string, idleTTL, maxTTL time.Duration) {
+	if ssoDomain == "" {
+		log.Println("Single sign on disabled (-sso-domain not set)")
 		return
 	}
+	issuer := "https://" + ssoDomain
 
 	signingKey, err := loadOrCreateSsoSigningKey()
 	if err != nil {
@@ -144,13 +142,12 @@ func StartOidcAuth(issuer, clientId, clientSecret, adminDomain, portalDomain, co
 
 			if err == nil {
 				oidcAuthHolder.Store(&OidcAuthenticator{
-					verifier: provider.Verifier(&oidc.Config{ClientID: clientId}),
+					verifier: provider.Verifier(&oidc.Config{ClientID: ssoClientId}),
 					oauth2Config: oauth2.Config{
-						ClientID:     clientId,
-						ClientSecret: clientSecret,
-						Endpoint:     provider.Endpoint(),
-						RedirectURL:  fmt.Sprintf("https://%s/oidc/callback", adminDomain),
-						Scopes:       []string{oidc.ScopeOpenID, "profile", "email"},
+						ClientID:    ssoClientId,
+						Endpoint:    provider.Endpoint(),
+						RedirectURL: fmt.Sprintf("https://%s/oidc/callback", adminDomain),
+						Scopes:      []string{oidc.ScopeOpenID, "profile", "email"},
 					},
 					adminDomain:   adminDomain,
 					portalDomain:  portalDomain,
@@ -270,7 +267,7 @@ func (a *OidcAuthenticator) RequireAuth(w http.ResponseWriter, r *http.Request, 
 }
 
 // HandleAuthorize serves /oidc/authorize on the admin domain: starts a
-// fresh PKCE authorization-code flow against the configured issuer,
+// fresh PKCE authorization-code flow against the identity provider,
 // encoding everything needed to resume (domain, return_to, the PKCE
 // verifier) into the signed state param rather than server-side session
 // storage.
@@ -356,23 +353,18 @@ func (a *OidcAuthenticator) HandleCallback(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// The is_admin claim only gates the portal and console domains -- an absent
-	// claim (any IdP other than the bundled selfieproxy-identity-provider) is
-	// treated as permissive, which is what scopes this whole restriction to the
-	// bundled IdP without oidc_auth.go needing to know which IdP is actually in
-	// use. The console domain (selfieproxy-remote-console) gets the same
-	// treatment as the portal domain since the browser SSH/RDP/VNC console it
-	// serves is Homelab-management tooling, not something a login-only User
-	// should ever reach.
+	// The is_admin claim gates the portal and console domains. The console domain
+	// (selfieproxy-remote-console) gets the same treatment as the portal domain since
+	// the browser SSH/RDP/VNC console it serves is Homelab-management tooling, not
+	// something a login-only User should ever reach.
 	if !a.mayEnter(claims.Domain, identity) {
 		http.Error(w, "This account can only access exposed applications, not the Selfie Proxy portal or its browser console feature.", http.StatusForbidden)
 		return
 	}
 
 	if token.RefreshToken == "" {
-		a.noRefreshToken.Do(func() {
-			log.Println("The identity provider issued no refresh token, so sessions can't be checked with it and run until their own limits")
-		})
+		http.Error(w, "IdP token response missing refresh_token", http.StatusBadGateway)
+		return
 	}
 
 	now := time.Now().Unix()
@@ -404,21 +396,20 @@ func (a *OidcAuthenticator) HandleCallback(w http.ResponseWriter, r *http.Reques
 	http.Redirect(w, r, returnUrl.String(), http.StatusFound)
 }
 
-// ssoIdentityClaims are the ID token claims used here, both the bundled IdP's own. GroupIds are the
+// ssoIdentityClaims are the ID token claims used here. GroupIds are the
 // ids of the user's groups: the names, in the groups claim, are for other programs.
 type ssoIdentityClaims struct {
-	IsAdmin  *bool    `json:"is_admin"`
+	IsAdmin  bool     `json:"is_admin"`
 	GroupIds []string `json:"group_ids"`
 }
 
 // mayUse tells whether the user may use a tunnel limited to groups (Tunnel.SsoGroups). The admin
-// always may. Without an is_admin claim the users come from an external IdP, which Selfie Proxy has
-// no groups for, so everyone may, as in mayEnter.
+// always may.
 func (identity *ssoIdentityClaims) mayUse(groups string) bool {
 	if identity == nil {
 		return false
 	}
-	if identity.IsAdmin == nil || *identity.IsAdmin {
+	if identity.IsAdmin {
 		return true
 	}
 	for allowed := range strings.SplitSeq(groups, "\n") {
@@ -439,7 +430,7 @@ func (a *OidcAuthenticator) mayEnter(domain string, identity ssoIdentityClaims) 
 	if domain != a.portalDomain && domain != a.consoleDomain {
 		return true
 	}
-	return identity.IsAdmin == nil || *identity.IsAdmin
+	return identity.IsAdmin
 }
 
 // sessionOver tells whether a stored session can be forgotten. The last activity is only in
@@ -452,8 +443,7 @@ func (a *OidcAuthenticator) sessionOver(session ssoSessionRecord) bool {
 	if now.After(time.Unix(session.LoginAt, 0).Add(a.maxTTL)) {
 		return true
 	}
-	return session.RefreshToken != "" &&
-		now.After(time.Unix(session.CheckedAt, 0).Add(a.idleTTL+ssoRecheckInterval+ssoRecheckGrace))
+	return now.After(time.Unix(session.CheckedAt, 0).Add(a.idleTTL + ssoRecheckInterval + ssoRecheckGrace))
 }
 
 // stillLoggedIn asks the IdP, at most once per ssoRecheckInterval, whether the login behind a
@@ -502,7 +492,7 @@ func (a *OidcAuthenticator) stillLoggedIn(sessionId string) bool {
 }
 
 func (s ssoSessionRecord) checkDue(now time.Time) bool {
-	return s.RefreshToken != "" && !now.Before(time.Unix(s.CheckedAt, 0).Add(ssoRecheckInterval))
+	return !now.Before(time.Unix(s.CheckedAt, 0).Add(ssoRecheckInterval))
 }
 
 var errLoginChanged = errors.New("the identity provider no longer vouches for this user here")
@@ -540,9 +530,7 @@ func (a *OidcAuthenticator) refresh(ctx context.Context, session ssoSessionRecor
 // logout, at the next check), so logout must keep working even before OIDC
 // discovery completes (unlike HandleAuthorize/HandleCallback, which are
 // only reachable once oidcAuthHolder is populated).
-// Redirects to the bundled IdP's /logged-out landing page (always
-// reachable at ssoDomain regardless of whether -oidc-issuer has been
-// pointed at an external IdP instead) so the user gets a clear
+// Redirects to the IdP's /logged-out landing page so the user gets a clear
 // confirmation rather than being silently bounced into a fresh login.
 func HandleLogout(w http.ResponseWriter, r *http.Request, ssoDomain string) {
 	if a := oidcAuthHolder.Load(); a != nil {

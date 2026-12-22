@@ -78,9 +78,9 @@ func Listen() {
 	ssoPort := flagSet.Int("sso-port", 0, "Local port -sso-domain is proxied to")
 	consoleDomain := flagSet.String("console-domain", "", "Domain reverse-proxied directly to -console-port on localhost, without a Tunnel/Agent (Selfie Proxy's browser SSH/RDP/VNC console, selfieproxy-remote-console) -- always gated behind single sign on, like -portal-domain")
 	consolePort := flagSet.Int("console-port", 0, "Local port -console-domain is proxied to")
-	oidcIssuer := flagSet.String("oidc-issuer", "", "OIDC issuer URL boringproxy authenticates the portal domain and any tunnel protected with single sign on against; blank disables single sign on entirely")
-	oidcClientId := flagSet.String("oidc-client-id", "", "OIDC client ID boringproxy registers as with -oidc-issuer")
-	oidcClientSecret := flagSet.String("oidc-client-secret", "", "OIDC client secret, if the issuer requires one (blank for the bundled selfieproxy-sso-server, which trusts PKCE alone)")
+	oidcIssuer := flagSet.String("oidc-issuer", "", "Ignored, kept so existing command lines still parse")
+	flagSet.String("oidc-client-id", "", "Ignored, kept so existing command lines still parse")
+	flagSet.String("oidc-client-secret", "", "Ignored, kept so existing command lines still parse")
 	ssoIdleMinutes := flagSet.Int("sso-idle-minutes", 30, "Minutes of inactivity before a single sign on session (portal domain or a tunnel protected with single sign on) expires; refreshed on every request")
 	ssoMaxMinutes := flagSet.Int("sso-max-minutes", 600, "Absolute maximum minutes a single sign on session stays valid, regardless of activity")
 	sshServerPort := flagSet.Int("ssh-server-port", 22, "SSH Server Port")
@@ -242,7 +242,10 @@ func Listen() {
 		go retryFixedDomainCerts(certConfig, pendingFixedDomains)
 	}
 
-	StartOidcAuth(*oidcIssuer, *oidcClientId, *oidcClientSecret, adminDomain, *portalDomain, *consoleDomain,
+	if *oidcIssuer != "" && *oidcIssuer != "https://"+*ssoDomain {
+		log.Printf("Ignoring -oidc-issuer (%s): only the identity provider on -sso-domain is supported\n", *oidcIssuer)
+	}
+	StartOidcAuth(*ssoDomain, adminDomain, *portalDomain, *consoleDomain,
 		time.Duration(*ssoIdleMinutes)*time.Minute, time.Duration(*ssoMaxMinutes)*time.Minute)
 
 	// Add admin user if it doesn't already exist

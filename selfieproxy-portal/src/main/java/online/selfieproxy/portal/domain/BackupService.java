@@ -41,7 +41,6 @@ import online.selfieproxy.portal.boringproxy.dto.TunnelDto;
 import online.selfieproxy.portal.config.BackupProperties;
 import online.selfieproxy.portal.config.BoringProxyProperties;
 import online.selfieproxy.portal.config.SitesWebserverProperties;
-import online.selfieproxy.portal.config.OidcProperties;
 import online.selfieproxy.portal.config.ThisServerAgentProperties;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
 import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
@@ -119,7 +118,6 @@ public class BackupService {
 	private final Path loginScreenImagesDir;
 	private final Path stagingRoot;
 	private final IdentityProviderClient identityProviderClient;
-	private final OidcProperties oidcProperties;
 	private final NetworkServiceCredentialCipher credentialCipher;
 	private final DomainService domainService;
 	private final DomainStore domainStore;
@@ -132,7 +130,7 @@ public class BackupService {
 			TerminalSettingsStore terminalSettingsStore, LoginScreenSettingsStore loginScreenSettingsStore,
 			BackupProperties backupProperties,
 			@Value("${selfieproxy.login-screen-images-path}") String loginScreenImagesPath,
-			IdentityProviderClient identityProviderClient, OidcProperties oidcProperties,
+			IdentityProviderClient identityProviderClient,
 			NetworkServiceCredentialCipher credentialCipher, DomainService domainService, DomainStore domainStore) {
 		this.boringProxyClient = boringProxyClient;
 		this.tunnelMapper = tunnelMapper;
@@ -148,7 +146,6 @@ public class BackupService {
 		this.loginScreenImagesDir = Path.of(loginScreenImagesPath);
 		this.stagingRoot = Path.of(backupProperties.restoreStagingPath());
 		this.identityProviderClient = identityProviderClient;
-		this.oidcProperties = oidcProperties;
 		this.credentialCipher = credentialCipher;
 		this.domainService = domainService;
 		this.domainStore = domainStore;
@@ -273,15 +270,7 @@ public class BackupService {
 				terminalSettingsStore.load(), loginScreenSettingsStore.load(), exportUsers(), null, exportUserGroups());
 	}
 
-	/** Whether Users take part in export/import at all -- not when an external IdP decides who can log in (see OidcProperties). */
-	public boolean usersSupported() {
-		return !oidcProperties.isExternal();
-	}
-
 	private List<BackupUser> exportUsers() {
-		if (!usersSupported()) {
-			return List.of();
-		}
 		return identityProviderClient.exportUsers().stream()
 				.map(user -> new BackupUser(user.username(), user.passwordHash(), user.disabled(), user.legacyPasswordHash(),
 						user.firstName(), user.lastName(), user.email(), user.attributes(), user.groups()))
@@ -289,7 +278,7 @@ public class BackupService {
 	}
 
 	private List<BackupUserGroup> exportUserGroups() {
-		return !usersSupported() ? List.of() : identityProviderClient.listUserGroups().stream()
+		return identityProviderClient.listUserGroups().stream()
 				.map(group -> new BackupUserGroup(group.id(), group.name()))
 				.toList();
 	}
@@ -465,7 +454,7 @@ public class BackupService {
 				.map(LocalWebsite::fqdn)
 				.filter(fqdn -> localWebsiteStore.find(fqdn) != null)
 				.collect(Collectors.toSet());
-		Set<String> existingUsers = manifest.usersOrEmpty().isEmpty() || !usersSupported() ? Set.of()
+		Set<String> existingUsers = manifest.usersOrEmpty().isEmpty() ? Set.of()
 				: identityProviderClient.listUsers().stream().map(UserSummaryDto::username).collect(Collectors.toSet());
 		return new RestoreDiff(existingHomelabs, existingServers, existingLocalWebsites, existingUsers);
 	}
@@ -515,7 +504,7 @@ public class BackupService {
 					manifest.servers().stream().map(Server::fqdn).toList(),
 					manifest.localWebsites().stream().map(LocalWebsite::fqdn).toList(),
 					Map.of(),
-					usersSupported() ? manifest.usersOrEmpty().stream().map(BackupUser::username).toList() : List.of());
+					manifest.usersOrEmpty().stream().map(BackupUser::username).toList());
 			RestoreResult result = doApplyRestore(manifest, everything, stagingDir, true);
 			failures.addAll(result.failures());
 			return new RestoreResult(result.homelabsRestored(), result.serversRestored(), result.localWebsitesRestored(),
@@ -552,15 +541,13 @@ public class BackupService {
 				failures.add("Removing domain " + domain.name() + ": " + e.getMessage());
 			}
 		}
-		if (usersSupported()) {
-			try {
-				identityProviderClient.listUsers().stream()
-						.filter(user -> !user.isAdmin())
-						.forEach(user -> identityProviderClient.deleteUser(user.username()));
-				identityProviderClient.listUserGroups().forEach(group -> identityProviderClient.deleteUserGroup(group.id()));
-			} catch (Exception e) {
-				failures.add("Removing users: " + e.getMessage());
-			}
+		try {
+			identityProviderClient.listUsers().stream()
+					.filter(user -> !user.isAdmin())
+					.forEach(user -> identityProviderClient.deleteUser(user.username()));
+			identityProviderClient.listUserGroups().forEach(group -> identityProviderClient.deleteUserGroup(group.id()));
+		} catch (Exception e) {
+			failures.add("Removing users: " + e.getMessage());
 		}
 		Set<String> keep = new HashSet<>(manifest.homelabs());
 		keep.add(thisServerAgentProperties.agentName());
@@ -587,9 +574,6 @@ public class BackupService {
 	 */
 	private Map<String, String> importUserGroups(BackupManifest manifest, RestoreSelection selection, boolean all, List<String> failures) {
 		Map<String, String> ids = new HashMap<>();
-		if (!usersSupported()) {
-			return ids;
-		}
 		Set<String> needed = new HashSet<>();
 		manifest.usersOrEmpty().stream()
 				.filter(user -> user.groups() != null && selection.users().contains(user.username()))
@@ -664,10 +648,6 @@ public class BackupService {
 			BackupUser user = usersByName.get(username);
 			if (user == null) {
 				failures.add("User " + username + ": not found in configuration export");
-				continue;
-			}
-			if (!usersSupported()) {
-				failures.add("User " + username + ": users are managed by the external identity provider on this server");
 				continue;
 			}
 			try {
