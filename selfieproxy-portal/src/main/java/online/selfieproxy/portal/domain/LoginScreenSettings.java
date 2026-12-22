@@ -4,7 +4,7 @@ package online.selfieproxy.portal.domain;
  * Branding for selfieproxy-identity-provider's login/change-password/logged-out pages -- only
  * meaningful when the bundled IdP is actually authenticating users (see OidcProperties.isExternal()).
  * Written here, read by that module's own mirrored, read-only LoginScreenSettingsStore over the
- * shared /data volume -- same idiom as ThemeStore/TerminalSettingsStore.
+ * shared /data volume -- same idiom as TerminalSettingsStore.
  *
  * backgroundLightFilename/backgroundDarkFilename name a file under
  * data/selfieproxy/login-screen/ (e.g. "background-light.png"), or are null when no image has

@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Remembers the domain and homelab most recently used to add an Exposed Application, so the Add
  * Application page's Domain/Homelab dropdowns default to them instead of always the primary
- * domain/first homelab -- same self-contained single-value JSON store shape as ThemeStore. A
+ * domain/first homelab -- same self-contained single-value JSON store shape as TerminalSettingsStore. A
  * missing or corrupt file is never fatal (load() returns null and ServerController falls back
  * to those defaults), since this is a convenience default, not load-bearing state.
  */

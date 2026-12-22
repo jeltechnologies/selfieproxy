@@ -2,6 +2,8 @@ package online.selfieproxy.portal.domain;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 /**
  * The full contents of a Selfie Proxy backup, serialized as manifest.json at
  * the root of the backup ZIP (see BackupService). Uses the same bespoke,
@@ -17,13 +19,11 @@ import java.util.List;
  * @param homelabs       every Homelab (Agent) name except the hidden "This Server" one -- see ThisServerAgentProperties
  * @param servers    every Server, the same merged view ServerController itself shows/edits
  * @param localWebsites  every Local Website's config; its content files live in the ZIP under local-websites/&lt;fqdn&gt;/
- * @param theme          the shared Light/Dark UI theme setting (see ThemeStore) -- always included and always applied
- *                       on restore, unconditionally, the same treatment as sourcePrimaryDomain/createdAt: there's no
- *                       "pick some, not others" selection concept for a single global setting
  * @param terminalSettings the SSH console's font size/font family/color theme (see TerminalSettingsStore) --
- *                       same unconditional treatment as theme above
+ *                       always included and always applied on restore, unconditionally: there's no
+ *                       "pick some, not others" selection concept for a single global setting
  * @param loginScreenSettings the identity-provider login/change-password/logged-out pages' branding (see
- *                       LoginScreenSettingsStore) -- same unconditional treatment as theme above. Nullable
+ *                       LoginScreenSettingsStore) -- same unconditional treatment as terminalSettings above. Nullable
  *                       (rather than version-bumped) purely so an export taken before this field existed
  *                       still deserializes cleanly; BackupService only applies it on restore when non-null.
  *                       Its two background-image files (if any) travel alongside it in the backup ZIP
@@ -34,7 +34,11 @@ import java.util.List;
  * @param credentialsKeyId id of the homelab agent key (AgentKeyCrypto.keyId) every credential in this manifest is
  *                       encrypted to -- only set in the automatic copies agents download (see
  *                       BackupService.writeAgentBackup); null in a browser export, which carries no credentials.
+ *
+ * An export taken before the UI followed the browser's light/dark preference also carries a "theme" field;
+ * it is ignored, so those exports still import.
  */
+@JsonIgnoreProperties({"theme"})
 public record BackupManifest(
 		int version,
 		String createdAt,
@@ -42,7 +46,6 @@ public record BackupManifest(
 		List<String> homelabs,
 		List<Server> servers,
 		List<LocalWebsite> localWebsites,
-		String theme,
 		TerminalSettings terminalSettings,
 		LoginScreenSettings loginScreenSettings,
 		List<BackupUser> users,

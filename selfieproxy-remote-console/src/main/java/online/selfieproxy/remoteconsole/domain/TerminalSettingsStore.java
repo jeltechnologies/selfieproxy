@@ -18,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Persists the SSH console's font size/font family/color theme (see settings.js's Settings panel
  * -- this is the server-side counterpart, replacing the old browser-only localStorage). Also read
  * and written by selfieproxy-portal's own mirrored TerminalSettingsStore for configuration
- * export/import, over the shared /data volume -- same idiom as selfieproxy-portal's ThemeStore.
+ * export/import, over the shared /data volume -- same idiom as selfieproxy-portal's LoginScreenSettingsStore.
  *
  * A missing or corrupt file is never fatal -- load() falls back to the same defaults settings.js
  * used to hardcode (fontSize 15, theme "dark", font family "default") and logs a warning instead

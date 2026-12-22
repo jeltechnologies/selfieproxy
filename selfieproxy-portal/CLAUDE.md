@@ -40,18 +40,16 @@ every homelab-management redirect target it directly, not `/`).
   HTTPS connectivity modes (a `TlsMode.BYO_CERT`/`HOP_BY_HOP` enum, which boringproxy never
   HTTP-parses and so can't gate at all); both that picker and the `TlsMode` enum itself are gone
   from the Java code entirely -- every Web protocol submitted through the portal is `"server"`.
-- The topbar's user menu ("▾ Settings", `fragments/layout.html`) holds a theme toggle button (its
-  label flips between "Change to dark mode"/"Change to light mode" depending on the current
-  setting, `POST /appearance/toggle`, `web/AppearanceController.java` -- a one-click toggle rather
-  than a picker page, since there are only two modes: `domain/Theme`/`domain/ThemeStore`, persisted
-  to `data/selfieproxy/theme.json`; the same setting is also read by
-  `selfieproxy-identity-provider`'s own read-only `ThemeStore` mirror, applying it to the login/
-  change-password/logged-out pages too -- one shared appearance across both services, default Light.
-  Toggling redirects back to whichever page the admin was on, using only the path+query of the
-  request's `Referer` header, never its host, so this can't be turned into an open redirect. This
+- Light/Dark follows the browser's own `prefers-color-scheme` (the OS setting), with no setting of
+  its own: `style.css` in both this module and `selfieproxy-identity-provider` puts the dark colors
+  under `@media (prefers-color-scheme: dark)`, so the login/change-password/logged-out pages follow
+  it too. The login screen's light/dark background images are both handed to the page as
+  `--login-bg-light`/`--login-bg-dark` on `<body>` and the CSS picks one. (Until 2026-12 this was a
+  manual toggle in the Settings menu persisted to `theme.json` -- removed; an old configuration
+  export's `theme` field is ignored on import, `@JsonIgnoreProperties` on `BackupManifest`.) This
   is unrelated to `selfieproxy-remote-console`'s own Dracula/Light/Dark/Solarized Dark xterm.js
-  terminal color themes for the SSH console -- that's a separate, independent per-session setting,
-  not this shared UI-chrome mode), then every other entry in a fixed order (not alphabetical) --
+  terminal color themes for the SSH console -- that's a separate, independent per-session setting.
+- The topbar's user menu ("▾ Settings", `fragments/layout.html`) lists, in a fixed order (not alphabetical) --
   "Domains" (`/domains`, `web/DomainsController.java` -- see "Domains" below, always shown, no hide
   condition), "Users" (`/users`, `web/UsersController.java` -- add/edit/remove non-admin Users and
   change any user's password, hidden whenever an external IdP is configured, since Selfie Proxy no
@@ -626,13 +624,12 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   (`LocalWebsiteStore`) plus its content directory, zipped under `local-websites/<fqdn>/` alongside
   a root-level `manifest.json` describing everything else. `manifest.json` is pretty-printed
   (Jackson `INDENT_OUTPUT`) since it's meant to be readable/hand-editable before an import, not
-  just machine-consumed. Two more things are **always** included and applied, unconditionally --
+  just machine-consumed. A few single global settings are **always** included and applied, unconditionally --
   no checkbox, no wizard step, the same treatment `sourcePrimaryDomain`/`createdAt` already get,
-  since a single global setting has no "pick some, not others" selection concept: the shared
-  Light/Dark UI theme (`ThemeStore`, `manifest.theme`) and the SSH console's font
-  size/font family/color theme (`selfieproxy-remote-console`'s `TerminalSettingsStore`, mirrored
+  since a single global setting has no "pick some, not others" selection concept: the
+  SSH console's font size/font family/color theme (`selfieproxy-remote-console`'s `TerminalSettingsStore`, mirrored
   read/write here as `domain/TerminalSettings.java`/`TerminalSettingsStore.java`,
-  `manifest.terminalSettings`) -- restoring either overwrites the target server's current setting.
+  `manifest.terminalSettings`) -- restoring it overwrites the target server's current setting.
 - **What's deliberately excluded, always**: a Homelab's secret (its boringproxy access token) is
   never exported. Importing a Homelab that doesn't already exist on the target server always mints
   it a **brand-new** secret -- the import wizard's Homelabs step warns about this per item (only

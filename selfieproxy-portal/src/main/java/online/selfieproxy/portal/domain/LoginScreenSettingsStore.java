@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Persists LoginScreenSettings to data/selfieproxy/login-screen-settings.json. Also read by
  * selfieproxy-identity-provider's own mirrored, read-only LoginScreenSettingsStore over the same
- * shared /data volume -- same idiom as ThemeStore/TerminalSettingsStore.
+ * shared /data volume -- same idiom as TerminalSettingsStore.
  *
  * A missing or corrupt file is never fatal -- load() falls back to LoginScreenSettings.defaults()
  * and logs a warning instead of throwing, since a broken settings file must never block the

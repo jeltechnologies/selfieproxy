@@ -14,22 +14,21 @@
 	--notice-border: #a9c6f7;
 }
 
-/* Selfie Proxy's explicit, persisted Light/Dark setting (ThemeStore/AppearanceController) -- set
-   as <html data-theme="..."> by GlobalModelAttributes. There is deliberately no
-   prefers-color-scheme fallback: the setting always has an explicit value (default light), so
-   following the OS instead would make the actually-rendered theme ambiguous. */
-[data-theme="dark"] {
-	color-scheme: dark;
-	--bg: #212529;
-	--card-bg: #1f2023;
-	--text: #eaeaec;
-	--muted: #9a9aa2;
-	--border: #6c757d;
-	--success: #3fbf63;
-	--warning-bg: #3a341a;
-	--warning-border: #7a6a2a;
-	--notice-bg: #1c2a3e;
-	--notice-border: #3a5a8a;
+/* Dark mode follows the browser/OS preference -- there is no setting of its own. */
+@media (prefers-color-scheme: dark) {
+	:root {
+		color-scheme: dark;
+		--bg: #212529;
+		--card-bg: #1f2023;
+		--text: #eaeaec;
+		--muted: #9a9aa2;
+		--border: #6c757d;
+		--success: #3fbf63;
+		--warning-bg: #3a341a;
+		--warning-border: #7a6a2a;
+		--notice-bg: #1c2a3e;
+		--notice-border: #3a5a8a;
+	}
 }
 
 * { box-sizing: border-box; }
@@ -351,9 +350,11 @@ legend { padding: 0 0.4rem; color: var(--muted); }
    background through), but that page background is dark in Dark mode, making the button read as
    invisible/blended in. Blue (.button/--accent) and red (.button-danger/--danger) buttons keep
    their own colors, untouched. */
-[data-theme="dark"] .button-small {
-	background: #6c757d;
-	color: #fff;
+@media (prefers-color-scheme: dark) {
+	.button-small {
+		background: #6c757d;
+		color: #fff;
+	}
 }
 
 /* An <a> has no native disabled state -- the Applications list's Connect button uses this

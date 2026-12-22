@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  * BackupService: load() to include the SSH console settings in a configuration export, save() to
  * apply them on restore -- this module is otherwise never a writer of this file (remote-console's
  * own Settings panel owns it day-to-day), the same narrow extension of the shared-JSON-file
- * convention ThemeStore already established for the UI theme.
+ * convention the other single-setting stores use.
  *
  * A missing or corrupt file is never fatal -- load() falls back to the same defaults
  * selfieproxy-remote-console uses (fontSize 15, theme "dark", font family "default").

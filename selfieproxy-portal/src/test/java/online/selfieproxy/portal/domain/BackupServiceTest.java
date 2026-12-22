@@ -84,14 +84,13 @@ class BackupServiceTest {
 		domainStore = new DomainStore(tempDir.resolve("domains.json").toString());
 		TunnelMapper tunnelMapper = new TunnelMapper(cipher);
 		HiddenTunnelFqdnAssigner fqdnAssigner = new HiddenTunnelFqdnAssigner(boringProxyClient);
-		ThemeStore themeStore = new ThemeStore(tempDir.resolve("theme.json").toString());
 		TerminalSettingsStore terminalSettingsStore =
 				new TerminalSettingsStore(tempDir.resolve("remote-console-settings.json").toString());
 		LoginScreenSettingsStore loginScreenSettingsStore =
 				new LoginScreenSettingsStore(tempDir.resolve("login-screen-settings.json").toString());
 		return new BackupService(boringProxyClient, tunnelMapper, boringProxyProperties, serverStore,
 				fqdnAssigner, localWebsiteStore, staticSiteProvisioner, sitesWebserverProperties,
-				thisServerAgentProperties, themeStore, terminalSettingsStore, loginScreenSettingsStore,
+				thisServerAgentProperties, terminalSettingsStore, loginScreenSettingsStore,
 				backupProperties, tempDir.resolve("login-screen").toString(), identityProviderClient,
 				new OidcProperties(""), cipher, new DomainService(domainStore, boringProxyProperties), domainStore);
 	}
@@ -191,7 +190,7 @@ class BackupServiceTest {
 	@Test
 	void stageRestoreRejectsZipSlipEntries() throws IOException {
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of(), List.of(), List.of(), "light", new TerminalSettings(15, "dark", "default"), null, null, null);
+				"example.com", List.of(), List.of(), List.of(), new TerminalSettings(15, "dark", "default"), null, null, null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -217,7 +216,7 @@ class BackupServiceTest {
 		Server server = new Server("blog", "example.com", "lab1", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of("lab1"), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"), null, null, null);
+				"example.com", List.of("lab1"), List.of(server), List.of(), new TerminalSettings(15, "dark", "default"), null, null, null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -251,7 +250,7 @@ class BackupServiceTest {
 		Server server = new Server(null, "example.com", "lab1", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of("lab1"), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"), null, null, null);
+				"example.com", List.of("lab1"), List.of(server), List.of(), new TerminalSettings(15, "dark", "default"), null, null, null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -288,7 +287,7 @@ class BackupServiceTest {
 				null,
 				List.of(new PortForwardingConfig("proxmox-example-com-1234.example.com", PortForwardingProtocol.TCP, 1234, 8080, null)));
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of(), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"), null, null, null);
+				"example.com", List.of(), List.of(server), List.of(), new TerminalSettings(15, "dark", "default"), null, null, null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -326,7 +325,7 @@ class BackupServiceTest {
 	void applyRestoreSkipsContentRestoreForRedirectModeLocalWebsite() throws IOException {
 		LocalWebsite site = new LocalWebsite("old", "example.com", "https://www.example.com", false);
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of(), List.of(), List.of(site), "light", new TerminalSettings(15, "dark", "default"), null, null, null);
+				"example.com", List.of(), List.of(), List.of(site), new TerminalSettings(15, "dark", "default"), null, null, null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -359,7 +358,7 @@ class BackupServiceTest {
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
 				"example.com", List.of("lab1", "lab2"), List.of(existingServer, newServer),
 				List.of(new LocalWebsite("blogsite", "example.com", null, false), new LocalWebsite("newsite", "example.com", null, false)),
-				"light", new TerminalSettings(15, "dark", "default"), null, null, null);
+				new TerminalSettings(15, "dark", "default"), null, null, null);
 
 		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
 		when(serverStore.find("blog.example.com")).thenReturn(existingServer);
@@ -554,7 +553,7 @@ class BackupServiceTest {
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
 		String hash = "$2a$10$abcdefghijklmnopqrstuuJ8VJ2y6Yk0QeN3m4yVwTnq8p8Gqk9qS";
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of(), List.of(server), List.of(), "light", new TerminalSettings(15, "dark", "default"),
+				"example.com", List.of(), List.of(server), List.of(), new TerminalSettings(15, "dark", "default"),
 				null, List.of(new BackupUser("bob", hash, true)), null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
@@ -613,7 +612,7 @@ class BackupServiceTest {
 		Server current = new Server("old", "example.com", "lab2", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
-				"example.com", List.of("lab1"), List.of(incoming), List.of(), "light", new TerminalSettings(15, "dark", "default"),
+				"example.com", List.of("lab1"), List.of(incoming), List.of(), new TerminalSettings(15, "dark", "default"),
 				null, List.of(), null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {

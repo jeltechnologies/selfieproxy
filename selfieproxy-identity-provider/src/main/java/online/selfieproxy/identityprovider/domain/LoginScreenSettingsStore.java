@@ -17,7 +17,6 @@ import tools.jackson.databind.json.JsonMapper;
  * Read-only mirror of login-screen-settings.json (selfieproxy-portal owns writing it -- see that
  * module's own LoginScreenSettings/LoginScreenSettingsStore/LoginScreenController), read over the
  * shared /data volume via the same selfieproxy.login-screen-settings-path property/default path.
- * Same read-only-mirror shape as this module's own ThemeStore.
  *
  * A missing or corrupt file is never fatal -- this setting backs the pre-auth login page, so it
  * must never be capable of blocking a login. load() falls back to LoginScreenSettings.defaults()

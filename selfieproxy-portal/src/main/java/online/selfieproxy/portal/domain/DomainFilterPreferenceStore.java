@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Remembers the "Filter by domain" dropdown's selected value on the Servers and Local
  * Websites list pages, and the Servers page's own "Filter by homelab" dropdown, so each
  * survives page navigation and a server reboot -- same self-contained single-value JSON store
- * shape as ThemeStore/LastUsedServerDefaultsStore. A missing or corrupt file is never fatal
+ * shape as LastUsedServerDefaultsStore. A missing or corrupt file is never fatal
  * (load() falls back to "no filter selected" on every field), since this is a cosmetic UI
  * preference, not load-bearing state.
  */

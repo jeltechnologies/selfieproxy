@@ -111,7 +111,6 @@ public class BackupService {
 	private final StaticSiteProvisioner staticSiteProvisioner;
 	private final SitesWebserverProperties sitesWebserverProperties;
 	private final ThisServerAgentProperties thisServerAgentProperties;
-	private final ThemeStore themeStore;
 	private final TerminalSettingsStore terminalSettingsStore;
 	private final LoginScreenSettingsStore loginScreenSettingsStore;
 	private final Path loginScreenImagesDir;
@@ -126,7 +125,7 @@ public class BackupService {
 			BoringProxyProperties boringProxyProperties, ServerStore serverStore,
 			HiddenTunnelFqdnAssigner fqdnAssigner, LocalWebsiteStore localWebsiteStore,
 			StaticSiteProvisioner staticSiteProvisioner, SitesWebserverProperties sitesWebserverProperties,
-			ThisServerAgentProperties thisServerAgentProperties, ThemeStore themeStore,
+			ThisServerAgentProperties thisServerAgentProperties,
 			TerminalSettingsStore terminalSettingsStore, LoginScreenSettingsStore loginScreenSettingsStore,
 			BackupProperties backupProperties,
 			@Value("${selfieproxy.login-screen-images-path}") String loginScreenImagesPath,
@@ -141,7 +140,6 @@ public class BackupService {
 		this.staticSiteProvisioner = staticSiteProvisioner;
 		this.sitesWebserverProperties = sitesWebserverProperties;
 		this.thisServerAgentProperties = thisServerAgentProperties;
-		this.themeStore = themeStore;
 		this.terminalSettingsStore = terminalSettingsStore;
 		this.loginScreenSettingsStore = loginScreenSettingsStore;
 		this.loginScreenImagesDir = Path.of(loginScreenImagesPath);
@@ -182,7 +180,7 @@ public class BackupService {
 				.sorted(Comparator.comparing(server -> server.subdomain() == null ? "" : server.subdomain()))
 				.toList();
 		writeZip(out, new BackupManifest(stripped.version(), stripped.createdAt(), stripped.sourcePrimaryDomain(),
-				stripped.homelabs(), servers, stripped.localWebsites(), stripped.theme(), stripped.terminalSettings(),
+				stripped.homelabs(), servers, stripped.localWebsites(), stripped.terminalSettings(),
 				stripped.loginScreenSettings(), stripped.users(), AgentKeyCrypto.keyId(recipient)), includeLocalWebsiteFiles,
 				encryptedCertificates(recipient));
 	}
@@ -269,7 +267,7 @@ public class BackupService {
 		String createdAt = ZonedDateTime.now(zone).truncatedTo(ChronoUnit.MILLIS).toString();
 		return new BackupManifest(BackupManifest.CURRENT_VERSION, createdAt,
 				boringProxyProperties.primaryDomain(), homelabNames(), servers, localWebsiteStore.list(),
-				themeStore.load().id(), terminalSettingsStore.load(), loginScreenSettingsStore.load(), exportUsers(), null);
+				terminalSettingsStore.load(), loginScreenSettingsStore.load(), exportUsers(), null);
 	}
 
 	/** Whether Users take part in export/import at all -- not when an external IdP decides who can log in (see OidcProperties). */
@@ -389,7 +387,7 @@ public class BackupService {
 
 	private static BackupManifest withServers(BackupManifest manifest, List<Server> servers) {
 		return new BackupManifest(manifest.version(), manifest.createdAt(), manifest.sourcePrimaryDomain(),
-				manifest.homelabs(), servers, manifest.localWebsites(), manifest.theme(), manifest.terminalSettings(),
+				manifest.homelabs(), servers, manifest.localWebsites(), manifest.terminalSettings(),
 				manifest.loginScreenSettings(), manifest.users(), manifest.credentialsKeyId());
 	}
 
@@ -472,7 +470,7 @@ public class BackupService {
 				manifest.homelabs().stream().filter(homelabs::contains).toList(),
 				manifest.servers().stream().filter(server -> serverFqdns.contains(server.fqdn())).toList(),
 				manifest.localWebsites().stream().filter(site -> localWebsiteFqdns.contains(site.fqdn())).toList(),
-				manifest.theme(), manifest.terminalSettings(), manifest.loginScreenSettings(),
+				manifest.terminalSettings(), manifest.loginScreenSettings(),
 				manifest.usersOrEmpty().stream().filter(user -> users.contains(user.username())).toList(),
 				manifest.credentialsKeyId());
 	}
@@ -581,14 +579,7 @@ public class BackupService {
 		List<String> failures = new ArrayList<>();
 
 		// Always applied, unconditionally -- these are single global settings, not itemized/selectable
-		// like Homelabs/Apps/Local Websites below, so there's no RestoreSelection entry for either.
-		if (manifest.theme() != null) {
-			try {
-				themeStore.save(Theme.fromId(manifest.theme()));
-			} catch (Exception e) {
-				failures.add("Appearance setting: " + e.getMessage());
-			}
-		}
+		// like Homelabs/Apps/Local Websites below, so there's no RestoreSelection entry for them.
 		if (manifest.terminalSettings() != null) {
 			try {
 				terminalSettingsStore.save(manifest.terminalSettings());

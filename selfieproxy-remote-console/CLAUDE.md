@@ -87,7 +87,7 @@ tidiness) to keep the live session in its own service.
   and can be included in a configuration export/import (`selfieproxy-portal`'s `BackupService`
   reads and, on restore, writes this same file through its own mirrored
   `domain/TerminalSettings.java`/`TerminalSettingsStore.java` -- same shared-`/data`-volume
-  precedent as `ThemeStore`, not a Java dependency between the two modules). RDP/VNC's own
+  precedent as `LoginScreenSettingsStore`, not a Java dependency between the two modules). RDP/VNC's own
   `connect.html`/`connect.js` have no such panel and are untouched -- their on-screen colors come
   from whatever the remote server renders, not a client-side theme choice.
 - No dependency on `BoringProxyClient`/boringproxy's REST API at all — this service never

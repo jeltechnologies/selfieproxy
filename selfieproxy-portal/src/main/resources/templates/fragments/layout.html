@@ -12,7 +12,8 @@
 	<link rel="icon" type="image/png" sizes="32x32" th:href="@{/img/favicon/favicon-32x32.png}">
 	<link rel="apple-touch-icon" sizes="180x180" th:href="@{/img/favicon/apple-touch-icon.png}">
 	<link rel="manifest" th:href="@{/site.webmanifest}">
-	<meta name="theme-color" content="#ffffff">
+	<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+	<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1f2023">
 </head>
 <body>
 	<header class="topbar" th:fragment="topbar(active)">
@@ -49,9 +50,6 @@
 		<details class="user-menu">
 			<summary>Settings</summary>
 			<div class="user-menu-panel">
-				<form method="post" th:action="@{/appearance/toggle}">
-					<button type="submit" class="link-button" th:text="${theme == 'dark'} ? 'Change to light mode' : 'Change to dark mode'">Change to dark mode</button>
-				</form>
 				<a th:href="@{/domains}" th:classappend="${active == 'domains'} ? 'active'">Domains</a>
 				<a th:if="${showUsersLink}" th:href="@{/users}" th:classappend="${active == 'users'} ? 'active'">Users</a>
 				<a th:if="${showUsersLink}" th:href="@{/login-screen}" th:classappend="${active == 'login-screen'} ? 'active'">Login screen</a>

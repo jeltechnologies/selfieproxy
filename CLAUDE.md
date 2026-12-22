@@ -82,8 +82,6 @@ runtime config/volumes they use:
 │       │                            # deleting one of the two default Local Websites doesn't recreate it),
 │       │                            # sso-signing-key.pem (selfieproxy-identity-provider's self-provisioned RSA key),
 │       │                            # login-sessions.json (IdpSessionService -- current logins, token hashes only),
-│       │                            # theme.json (ThemeStore -- shared Light/Dark UI theme, written by
-│       │                            # selfieproxy-portal, read by both it and selfieproxy-identity-provider),
 │       │                            # remote-console-settings.json (TerminalSettingsStore -- SSH console
 │       │                            # font/theme settings, written by selfieproxy-remote-console's own
 │       │                            # settings panel, also read/written by selfieproxy-portal for
