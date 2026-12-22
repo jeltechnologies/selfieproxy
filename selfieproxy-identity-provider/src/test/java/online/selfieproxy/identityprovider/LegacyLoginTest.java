@@ -127,7 +127,7 @@ class LegacyLoginTest {
 	void aWrongPasswordFailsAndChangesNothing() throws Exception {
 		String before = Files.readString(tempDir.resolve("users.json"));
 		MockHttpServletResponse response = login("not the password");
-		assertTrue(response.getContentAsString().contains("Invalid username or password."));
+		assertTrue(response.getContentAsString().contains("Invalid user name or password."));
 		assertNull(response.getHeader("Set-Cookie"));
 		assertEquals(before, Files.readString(tempDir.resolve("users.json")));
 	}

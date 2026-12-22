@@ -17,7 +17,9 @@
 		<table class="list-table">
 			<thead>
 				<tr>
-					<th>Username</th>
+					<th>User name</th>
+					<th>Name</th>
+					<th>Email</th>
 					<th>Last login</th>
 					<th>Session</th>
 					<th></th>
@@ -29,6 +31,8 @@
 						<span th:text="${u.isAdmin()} ? ${u.username()} + ' (admin)' : ${u.username()}"></span>
 						<span class="status-badge status-badge-error" th:if="${u.disabled()}">Disabled</span>
 					</td>
+					<td th:text="${u.name()}"></td>
+					<td th:text="${u.email()}"></td>
 					<td>
 						<time class="local-time" th:if="${u.lastLogin() != null}" th:attr="datetime=${u.lastLogin()}" th:text="${u.lastLoginText()}"></time>
 						<span class="muted" th:if="${u.lastLogin() == null}">Never</span>

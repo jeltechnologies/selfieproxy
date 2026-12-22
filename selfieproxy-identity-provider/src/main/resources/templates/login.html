@@ -31,7 +31,7 @@
 
 		<form method="post" th:action="@{/login}">
 			<input type="hidden" name="authz_id" th:value="${authzId}">
-			<label for="username" th:text="${loginScreenSettings.usernameLabel()}">Username</label>
+			<label for="username" th:text="${loginScreenSettings.usernameLabel()}">User name or email</label>
 			<input type="text" id="username" name="username" required autofocus>
 			<label for="password" th:text="${loginScreenSettings.passwordLabel()}">Password</label>
 			<input type="password" id="password" name="password" required>

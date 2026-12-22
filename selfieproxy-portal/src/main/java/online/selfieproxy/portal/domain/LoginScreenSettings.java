@@ -25,7 +25,7 @@ public record LoginScreenSettings(
 
 	public static final String DEFAULT_TITLE = "Selfie Proxy";
 	public static final String DEFAULT_SLOGAN = "Self host the homelab to the internet - simple and sweet";
-	public static final String DEFAULT_USERNAME_LABEL = "Username";
+	public static final String DEFAULT_USERNAME_LABEL = "User name or email";
 	public static final String DEFAULT_PASSWORD_LABEL = "Password";
 	public static final String DEFAULT_LOGIN_BUTTON_LABEL = "Log in";
 	public static final String DEFAULT_REMEMBER_ME_LABEL = "Remember me";

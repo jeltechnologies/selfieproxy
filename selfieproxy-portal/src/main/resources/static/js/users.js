@@ -17,6 +17,44 @@
 		});
 	});
 
+	// While adding a user, the user name follows the email until something else is typed there. When editing,
+	// it only does if it was emptied first: changing it logs the user out.
+	var email = document.getElementById("email");
+	var username = document.getElementById("username");
+	if (email && username) {
+		var isNew = document.getElementById("password") !== null;
+		var follows = username.value === "" || (isNew && username.value === email.value);
+		email.addEventListener("input", function () {
+			if (follows) username.value = email.value;
+		});
+		username.addEventListener("input", function () {
+			follows = username.value === "";
+		});
+	}
+
+	var attributeRows = document.getElementById("attribute-rows");
+	if (attributeRows) {
+		var showAttributes = document.getElementById("show-attributes");
+		var attributesSection = document.getElementById("attributes-section");
+
+		var addAttributeRow = function () {
+			attributeRows.appendChild(document.getElementById("attribute-row-template").content.cloneNode(true));
+			attributeRows.lastElementChild.querySelector("input").focus();
+		};
+		showAttributes.addEventListener("click", function () {
+			attributesSection.hidden = !attributesSection.hidden;
+			showAttributes.setAttribute("aria-expanded", String(!attributesSection.hidden));
+			if (!attributesSection.hidden && attributeRows.children.length === 0) {
+				addAttributeRow();
+			}
+		});
+		document.getElementById("add-attribute").addEventListener("click", addAttributeRow);
+		attributeRows.addEventListener("click", function (event) {
+			if (!event.target.classList.contains("remove-attribute")) return;
+			event.target.closest("tr").remove();
+		});
+	}
+
 	function pad(n) {
 		return (n < 10 ? "0" : "") + n;
 	}

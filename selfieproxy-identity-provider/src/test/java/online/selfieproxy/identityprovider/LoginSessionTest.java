@@ -13,6 +13,9 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +28,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 
 import jakarta.servlet.http.Cookie;
@@ -34,7 +38,14 @@ import online.selfieproxy.identityprovider.domain.AdminUser;
 import online.selfieproxy.identityprovider.domain.AdminUserStore;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
 import online.selfieproxy.identityprovider.domain.User;
+import online.selfieproxy.identityprovider.domain.UserProfiles;
 import online.selfieproxy.identityprovider.domain.UserStore;
+import online.selfieproxy.identityprovider.internalapi.InternalUsersController;
+import online.selfieproxy.identityprovider.internalapi.dto.CreateUserRequestDto;
+import online.selfieproxy.identityprovider.internalapi.dto.UpdateUserRequestDto;
+import online.selfieproxy.identityprovider.internalapi.dto.UserExportDto;
+import online.selfieproxy.identityprovider.internalapi.dto.UserResultDto;
+import online.selfieproxy.identityprovider.internalapi.dto.UserSummaryDto;
 
 /**
  * When an existing login may be reused silently for another domain, and when the login form has to
@@ -80,6 +91,9 @@ class LoginSessionTest {
 
 	@Autowired
 	private IdpSessionService idpSessionService;
+
+	@Autowired
+	private InternalUsersController internalUsersController;
 
 	private Cookie session;
 
@@ -206,6 +220,149 @@ class LoginSessionTest {
 		assertEquals("alice", claims.getSubject());
 		long authTime = claims.getLongClaim("auth_time");
 		assertTrue(authTime <= before + 1 && authTime > before - 60, "auth_time " + authTime);
+	}
+
+	private JWTClaimsSet idToken() throws Exception {
+		return SignedJWT.parse(field(exchange(session), "id_token")).getJWTClaimsSet();
+	}
+
+	@Test
+	void theIdTokenCarriesTheProfileAndAttributes() throws Exception {
+		Map<String, Object> attributes = new LinkedHashMap<>();
+		attributes.put("familie_archief_person_nr", "123");
+		attributes.put("locale", "nl");
+		attributes.put("code", "007");
+		attributes.put("is_admin", "true");
+		attributes.put("IS_ADMIN", "true");
+		attributes.put("Sub", "admin");
+		attributes.put("nonce", "5");
+		userStore.update("alice", u -> u.withProfile("Alice", "Jansen", "alice@example.com", UserProfiles.attributes(attributes)));
+
+		JWTClaimsSet claims = idToken();
+		assertEquals(123L, claims.getClaim("familie_archief_person_nr"));
+		assertEquals("nl", claims.getClaim("locale"));
+		assertEquals("007", claims.getClaim("code"));
+		assertEquals("alice@example.com", claims.getClaim("email"));
+		assertEquals("Alice Jansen", claims.getClaim("name"));
+		assertEquals("Alice", claims.getClaim("given_name"));
+		assertEquals("Jansen", claims.getClaim("family_name"));
+		assertEquals("alice", claims.getClaim("preferred_username"));
+		assertEquals("alice", claims.getSubject());
+		assertEquals(false, claims.getClaim("is_admin"));
+		for (String reserved : List.of("IS_ADMIN", "Sub", "nonce")) {
+			assertFalse(claims.getClaims().containsKey(reserved), reserved);
+		}
+
+		userStore.update("alice", u -> u.withProfile(null, null, null, null));
+		claims = idToken();
+		assertEquals("alice", claims.getClaim("name"));
+		for (String absent : List.of("email", "given_name", "family_name", "locale", "familie_archief_person_nr")) {
+			assertFalse(claims.getClaims().containsKey(absent), absent);
+		}
+	}
+
+	private String tryLogin(String username, String password) throws Exception {
+		String loginForm = authorize(null, null);
+		var response = mockMvc.perform(post("/login").param("username", username).param("password", password)
+				.param("authz_id", loginForm.substring(loginForm.indexOf('=') + 1))).andReturn().getResponse();
+		return response.getRedirectedUrl() != null ? "ok" : response.getContentAsString();
+	}
+
+	@Test
+	void usernameAndEmailBothWorkAndShareOneLimitOnFailedAttempts() throws Exception {
+		userStore.add(new User("eva", passwordEncoder.encode(PASSWORD)).withProfile(null, null, "eva@example.com", null));
+		try {
+			assertEquals("ok", tryLogin("eva", PASSWORD));
+			assertEquals("ok", tryLogin("EVA@example.com", PASSWORD));
+			for (int i = 0; i < 8; i++) {
+				tryLogin(i % 2 == 0 ? "eva" : i % 4 == 1 ? "eva@example.com" : "Eva@example.com", "wrong");
+			}
+			assertTrue(tryLogin("eva", PASSWORD).contains("Too many failed attempts."));
+			assertTrue(tryLogin("eva@example.com", PASSWORD).contains("Too many failed attempts."));
+		} finally {
+			userStore.remove("eva");
+		}
+	}
+
+	private UserResultDto create(String username, String email, Map<String, Object> attributes) {
+		return internalUsersController.create(new CreateUserRequestDto(username, "Correcthorse12", "Correcthorse12", " Fred ", "", email, attributes));
+	}
+
+	private UserResultDto update(String username, String newUsername, String email, Map<String, Object> attributes) {
+		return (UserResultDto) internalUsersController.update(username, new UpdateUserRequestDto(newUsername, "", "", "", null,
+				"Fred", "", email, attributes)).getBody();
+	}
+
+	@Test
+	void aUserNeedsAUsernameOrAnEmail() {
+		assertEquals(List.of("Enter an email address or a user name."), create(" ", "", null).errors());
+		assertEquals(List.of("That is not a valid email address."), create("fred", "fred", null).errors());
+
+		assertTrue(create("", "fred@example.com", Map.of("nr", "5", "x", "y")).success());
+		User fred = userStore.find("fred@example.com").orElseThrow();
+		assertEquals("fred@example.com", fred.email());
+		assertEquals("Fred", fred.firstName());
+		assertEquals(null, fred.lastName());
+		assertEquals(Map.of("nr", 5, "x", "y"), fred.attributes());
+
+		assertTrue(update("fred@example.com", "fred", "fred@example.com", null).success());
+		assertEquals(Map.of("nr", 5, "x", "y"), userStore.find("fred").orElseThrow().attributes(), "not sent, so unchanged");
+		assertTrue(update("fred", "fred", "fred@example.com", Map.of("x", "z")).success());
+		assertEquals(Map.of("x", "z"), userStore.find("fred").orElseThrow().attributes(), "one changed, one deleted");
+		assertTrue(update("fred", "", "fred@example.com", Map.of()).success());
+		assertTrue(userStore.find("fred").isEmpty());
+		assertEquals(Map.of(), userStore.find("fred@example.com").orElseThrow().attributes());
+		userStore.remove("fred@example.com");
+	}
+
+	@Test
+	void aProfileChangeLeavesTheUserLoggedIn() throws Exception {
+		String token = field(exchange(session), "refresh_token");
+		assertTrue(update("alice", "alice", "alice@example.com", Map.of("nr", "5")).success());
+		assertSilent(authorize(session, null));
+		var claims = SignedJWT.parse(field(refresh(token), "id_token")).getJWTClaimsSet();
+		assertEquals(5L, claims.getClaim("nr"), "and the next token has the new values");
+	}
+
+	@Test
+	void theAdminHasNoProfile() throws Exception {
+		AdminUser original = adminUserStore.load();
+		adminUserStore.save(new AdminUser("admin", passwordEncoder.encode(PASSWORD), false));
+		try {
+			assertTrue(update("admin", "admin", "admin@example.com", Map.of("nr", "5")).success());
+			assertEquals(List.of("User name must not be blank."), update("admin", "", "admin@example.com", null).errors());
+			UserSummaryDto row = (UserSummaryDto) internalUsersController.get("admin").getBody();
+			assertEquals(null, row.email());
+			assertEquals(null, row.attributes());
+
+			String loginForm = authorize(null, null);
+			session = cookieValue(mockMvc.perform(post("/login").param("username", "admin").param("password", PASSWORD)
+					.param("authz_id", loginForm.substring(loginForm.indexOf('=') + 1))).andReturn().getResponse().getHeader("Set-Cookie"));
+			JWTClaimsSet claims = idToken();
+			assertEquals(true, claims.getClaim("is_admin"));
+			assertEquals("admin", claims.getClaim("name"));
+			for (String absent : List.of("email", "given_name", "family_name", "nr")) {
+				assertFalse(claims.getClaims().containsKey(absent), absent);
+			}
+		} finally {
+			adminUserStore.save(original);
+		}
+	}
+
+	@Test
+	void anImportRestoresTheProfileButAnOlderExportLeavesItAlone() {
+		String hash = passwordEncoder.encode(PASSWORD);
+		assertTrue(internalUsersController.importUser(new UserExportDto("alice", hash, false, null, "Alice", null,
+				"alice@example.com", Map.of("nr", 5, "code", "007"))).success());
+		User restored = userStore.find("alice").orElseThrow();
+		assertEquals("Alice", restored.firstName());
+		assertEquals(Map.of("nr", 5, "code", "007"), restored.attributes());
+
+		assertTrue(internalUsersController.importUser(new UserExportDto("alice", hash, false)).success());
+		assertEquals("alice@example.com", userStore.find("alice").orElseThrow().email());
+
+		assertTrue(internalUsersController.importUser(new UserExportDto("alice", hash, false, null, null, null, null, Map.of())).success());
+		assertEquals(null, userStore.find("alice").orElseThrow().email());
 	}
 
 	@Test

@@ -5,9 +5,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import online.selfieproxy.portal.boringproxy.BoringProxyClient;
@@ -53,7 +60,7 @@ public class UsersController {
 	}
 
 	/** One row of the Users list. lastLogin is ISO-8601 for the browser, lastLoginText its UTC fallback; both null if never. */
-	public record UserRow(String username, boolean isAdmin, boolean disabled, String lastLogin, String lastLoginText,
+	public record UserRow(String username, String name, String email, boolean isAdmin, boolean disabled, String lastLogin, String lastLoginText,
 			String session) {
 	}
 
@@ -72,9 +79,13 @@ public class UsersController {
 
 	private static UserRow row(UserSummaryDto user, Instant now) {
 		Instant lastLogin = user.lastLoginAt();
-		return new UserRow(user.username(), user.isAdmin(), user.disabled(),
+		return new UserRow(user.username(), fullName(user), user.email(), user.isAdmin(), user.disabled(),
 				lastLogin == null ? null : lastLogin.toString(), lastLogin == null ? null : DISPLAY.format(lastLogin),
 				sessionText(user, now));
+	}
+
+	private static String fullName(UserSummaryDto user) {
+		return Stream.of(user.firstName(), user.lastName()).filter(Objects::nonNull).collect(Collectors.joining(" "));
 	}
 
 	static String sessionText(UserSummaryDto user, Instant now) {
@@ -114,23 +125,64 @@ public class UsersController {
 		}
 	}
 
+	/** One line of the Attributes list on the edit page. */
+	public record AttributeRow(String name, String value) {
+	}
+
+	/** Read from the request itself: a List parameter would split a single value that contains a comma. */
+	private static List<AttributeRow> submittedAttributes(HttpServletRequest request) {
+		String[] names = request.getParameterValues("attributeName");
+		String[] values = request.getParameterValues("attributeValue");
+		List<AttributeRow> rows = new ArrayList<>();
+		for (int i = 0; names != null && values != null && i < Math.min(names.length, values.length); i++) {
+			if (!names[i].isBlank() || !values[i].isBlank()) {
+				rows.add(new AttributeRow(names[i], values[i]));
+			}
+		}
+		return rows;
+	}
+
+	private static Map<String, Object> toMap(List<AttributeRow> rows) {
+		Map<String, Object> attributes = new LinkedHashMap<>();
+		rows.forEach(row -> attributes.put(row.name().trim(), row.value()));
+		return attributes;
+	}
+
+	private static List<AttributeRow> toRows(Map<String, Object> attributes) {
+		return attributes == null ? List.of() : attributes.entrySet().stream()
+				.map(entry -> new AttributeRow(entry.getKey(), entry.getValue() == null ? "" : entry.getValue().toString()))
+				.toList();
+	}
+
+	private static void addProfile(Model model, String firstName, String lastName, String email, List<AttributeRow> attributes) {
+		model.addAttribute("firstName", firstName);
+		model.addAttribute("lastName", lastName);
+		model.addAttribute("email", email);
+		model.addAttribute("attributes", attributes);
+	}
+
 	@GetMapping("/users/new")
 	public String newUserPage(Model model) {
 		model.addAttribute("isNew", true);
 		model.addAttribute("isAdminRow", false);
 		model.addAttribute("username", "");
+		addProfile(model, "", "", "", List.of());
 		return "edit-user";
 	}
 
 	@PostMapping("/users/new")
-	public String createUser(@RequestParam String username, @RequestParam String password,
-			@RequestParam String confirmPassword, Model model) {
+	public String createUser(@RequestParam(defaultValue = "") String username, @RequestParam String password,
+			@RequestParam String confirmPassword, @RequestParam(defaultValue = "") String firstName,
+			@RequestParam(defaultValue = "") String lastName, @RequestParam(defaultValue = "") String email,
+			Model model, HttpServletRequest request) {
+		List<AttributeRow> attributes = submittedAttributes(request);
+		addProfile(model, firstName, lastName, email, attributes);
 		model.addAttribute("isNew", true);
 		model.addAttribute("isAdminRow", false);
 		model.addAttribute("username", username);
 
 		UserResultDto result = identityProviderClient
-				.createUser(new CreateUserRequestDto(username, password, confirmPassword));
+				.createUser(new CreateUserRequestDto(username, password, confirmPassword, firstName, lastName, email, toMap(attributes)));
 		if (!result.success()) {
 			model.addAttribute("errors", result.errors());
 			return "edit-user";
@@ -148,18 +200,21 @@ public class UsersController {
 		}
 		model.addAttribute("isNew", false);
 		model.addAttribute("isAdminRow", user.get().isAdmin());
+		model.addAttribute("originalUsername", username);
 		model.addAttribute("username", username);
 		model.addAttribute("enabled", !user.get().disabled());
+		addProfile(model, user.get().firstName(), user.get().lastName(), user.get().email(), toRows(user.get().attributes()));
 		return "edit-user";
 	}
 
 	@PostMapping("/users/{username}/edit")
-	public String updateUser(@PathVariable String username, @RequestParam("username") String newUsername,
+	public String updateUser(@PathVariable String username, @RequestParam(name = "username", defaultValue = "") String newUsername,
 			@RequestParam(required = false, defaultValue = "") String currentPassword,
 			@RequestParam(required = false, defaultValue = "") String newPassword,
 			@RequestParam(required = false, defaultValue = "") String confirmNewPassword,
-			@RequestParam(required = false, defaultValue = "false") boolean enabled, Model model,
-			HttpServletResponse response) throws IOException {
+			@RequestParam(required = false, defaultValue = "false") boolean enabled,
+			@RequestParam(defaultValue = "") String firstName, @RequestParam(defaultValue = "") String lastName,
+			@RequestParam(defaultValue = "") String email, Model model, HttpServletRequest request, HttpServletResponse response) throws IOException {
 		Optional<UserSummaryDto> user = identityProviderClient.findUser(username);
 		if (user.isEmpty()) {
 			response.sendError(HttpServletResponse.SC_NOT_FOUND, "Unknown user.");
@@ -169,18 +224,26 @@ public class UsersController {
 		boolean isAdminRow = user.get().isAdmin();
 		model.addAttribute("isNew", false);
 		model.addAttribute("isAdminRow", isAdminRow);
+		// The form's address: the username typed may be a new one that was refused.
+		model.addAttribute("originalUsername", username);
 		model.addAttribute("username", newUsername.trim());
 		model.addAttribute("enabled", enabled);
+		List<AttributeRow> attributes = submittedAttributes(request);
+		addProfile(model, firstName, lastName, email, attributes);
 
 		Boolean disabled = isAdminRow ? null : !enabled;
 		UserResultDto result = identityProviderClient.updateUser(username,
-				new UpdateUserRequestDto(newUsername, currentPassword, newPassword, confirmNewPassword, disabled));
+				isAdminRow
+						? new UpdateUserRequestDto(newUsername, currentPassword, newPassword, confirmNewPassword, null, null, null, null, null)
+						: new UpdateUserRequestDto(newUsername, currentPassword, newPassword, confirmNewPassword, disabled,
+								firstName, lastName, email, toMap(attributes)));
 		if (!result.success()) {
 			model.addAttribute("errors", result.errors());
 			return "edit-user";
 		}
 		boolean changingPassword = !newPassword.isEmpty() || !confirmNewPassword.isEmpty();
-		boolean renamed = !newUsername.trim().equals(username);
+		// Left empty, the email became the username.
+		boolean renamed = !(newUsername.isBlank() ? email : newUsername).trim().equals(username);
 		if (!isAdminRow && (!enabled || changingPassword || renamed)) {
 			endSessions(username);
 		}

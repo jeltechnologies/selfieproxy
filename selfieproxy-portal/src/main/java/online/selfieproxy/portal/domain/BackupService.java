@@ -280,7 +280,8 @@ public class BackupService {
 			return List.of();
 		}
 		return identityProviderClient.exportUsers().stream()
-				.map(user -> new BackupUser(user.username(), user.passwordHash(), user.disabled(), user.legacyPasswordHash()))
+				.map(user -> new BackupUser(user.username(), user.passwordHash(), user.disabled(), user.legacyPasswordHash(),
+						user.firstName(), user.lastName(), user.email(), user.attributes()))
 				.toList();
 	}
 
@@ -612,7 +613,7 @@ public class BackupService {
 			}
 			try {
 				UserResultDto result = identityProviderClient.importUser(new UserExportDto(user.username(), user.passwordHash(), user.disabled(),
-						user.legacyPasswordHash()));
+						user.legacyPasswordHash(), user.firstName(), user.lastName(), user.email(), user.attributes()));
 				if (result.success()) {
 					usersRestored++;
 				} else {

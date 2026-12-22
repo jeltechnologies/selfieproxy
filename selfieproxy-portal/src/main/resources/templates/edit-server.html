@@ -89,7 +89,7 @@
 							<div class="auth-method-fields" id="web-auth-basic-fields">
 								<div class="field-row">
 									<div class="field">
-										<label for="webBasicUsername">Username</label>
+										<label for="webBasicUsername">User name</label>
 										<input type="text" id="webBasicUsername" name="webBasicUsername"
 											   th:value="${server.hasWeb() ? server.web().basicUsername() : null}">
 									</div>
@@ -213,7 +213,7 @@
 					</div>
 					<div class="field-row">
 						<div class="field">
-							<label for="terminalUsername">Username</label>
+							<label for="terminalUsername">User name</label>
 							<input type="text" id="terminalUsername" name="terminalUsername"
 								   th:value="${server.hasTerminal() ? server.terminal().username() : null}">
 						</div>
@@ -255,7 +255,7 @@
 					</div>
 					<div class="field-row">
 						<div class="field">
-							<label for="remoteDesktopUsername">Username</label>
+							<label for="remoteDesktopUsername">User name</label>
 							<input type="text" id="remoteDesktopUsername" name="remoteDesktopUsername"
 								   th:value="${server.hasRemoteDesktop() ? server.remoteDesktop().username() : null}">
 						</div>

@@ -256,9 +256,14 @@ entry under the admin portal's Settings menu, `selfieproxy-portal/CLAUDE.md`'s L
 bootstrap: the file simply doesn't exist until the admin adds the first user. Each User record
 also carries `disabled` (absent = enabled) and `lastLoginAt` (the last time the password was typed;
 `admin-user.json` has `lastLoginAt` too) -- see `selfieproxy-portal/CLAUDE.md`'s "Users page" for
-what disabling does. Like the admin
+what disabling does. A User can also have `firstName`, `lastName`, `email` and `attributes` (free
+names and values); there is no separate id, `username` is the only key and the token's `sub`. Users log
+in with either username or email. All of these end up in the ID token (`TokenController.mintIdToken`),
+every attribute as a top-level claim -- eg. the numeric `familie_archief_person_nr` the user's family
+archive needs. The admin has none of them. So far only boringproxy receives that token; it isn't passed
+on to the server behind it. Like the admin
 record's absence from exports, though, `data/selfieproxy/users.json`'s non-admin Users *are* included in a
-configuration export/import (username + bcrypt hash + `disabled`, never `lastLoginAt`; a Keycloak-migrated user who hasn't logged in yet carries `legacyPasswordHash` instead of the bcrypt hash, through the IdP's `/internal/users-export`/
+configuration export/import (username + bcrypt hash + `disabled` + names, email and attributes, never `lastLoginAt`; a Keycloak-migrated user who hasn't logged in yet carries `legacyPasswordHash` instead of the bcrypt hash, through the IdP's `/internal/users-export`/
 `/internal/users-import`, see `selfieproxy-portal/CLAUDE.md`'s "Backup and restore"), and the file is
 irrelevant whenever `OIDC_ISSUER_URL` is set — an external IdP means Selfie Proxy no longer
 controls who can authenticate at all, so the Users list itself is hidden from the Settings menu in
@@ -299,7 +304,8 @@ send `Cache-Control: no-cache` for their own static JS/CSS
 (`spring.web.resources.cache.cachecontrol.no-cache`, each module's own `application.properties`) —
 normal browser caching (faster, the default) unless `DEBUG_MODE=true`, in which case every load
 force-revalidates so a rebuilt+redeployed container never keeps serving stale JS/CSS to an
-already-open tab; `selfieproxy-remote-console` has no `env_file: .env` of its own the other two
+already-open tab; the portal's pages also link to their CSS/JS by a content hash
+(`spring.web.resources.chain.strategy.content`), so there an update reaches every browser regardless; `selfieproxy-remote-console` has no `env_file: .env` of its own the other two
 get for free, so it needs `DEBUG_MODE` passed through explicitly via `docker-compose.yaml`'s
 `environment:` block instead.
 `SSO_SESSION_IDLE_MINUTES`/`SSO_SESSION_MAX_MINUTES` (default `30`/
@@ -382,17 +388,21 @@ export with users) or a prepared `users.json`: an array in `User` shape with `pa
 `argon2id$v=1.3$m=<KiB>$t=<iterations>$p=<parallelism>$<base64 salt>$<base64 32-byte hash>` (Keycloak's
 raw values). From a realm export, `LegacyMigrationImporter` takes each user's `password` credential
 (the Argon2 parameters in `credentialData`, the salt and hash in `secretData`) and builds that same string;
-`enabled: false` becomes `disabled`. Users without a password (eg. `service-account-*`) or with a non-Argon2id
+`enabled: false` becomes `disabled`. `firstName`, `lastName` and `email` are taken over, and two attributes:
+`locale`, and `familiearchief_person_nr`/`familiearchief-personnr` (two spellings of the same thing in the
+user's realm) as `familie_archief_person_nr`. An email that is invalid or already in use is left out. Users without a password (eg. `service-account-*`) or with a non-Argon2id
 hash (older Keycloak's pbkdf2) are skipped. To import:
 
 1. Copy it to `data/selfieproxy/users-migrate.json`, next to `users.json`
    (or point `USERS_MIGRATE_FILE_PATH` elsewhere).
 2. Restart `selfieproxy-identity-provider`. `LegacyMigrationImporter` runs once at startup and logs
-   `User migration from ...: N imported [...], M skipped {...}`, with usernames and reasons only. Then it
+   `User migration from ...: N imported [...], M skipped {...}, K existing completed [...]`, with usernames and reasons only. Then it
    renames the file to `users-migrate.json.done`, or to `.error` if it is neither a JSON array nor a realm export. Startup never
    fails because of this file. Entries are skipped if they have a blank username, use the admin's
-   username, already exist (they are never overwritten), have a `passwordHash`, or have a
-   `legacyPasswordHash` that can't be read. To run it again, copy the file in again.
+   username, have a `passwordHash`, or have a
+   `legacyPasswordHash` that can't be read. A user that already exists only
+   gets the names, email and attributes it doesn't have yet (`completed`), or is skipped if there are none; its
+   password and `disabled` never change. To run it again, copy the file in again.
 3. Users log in with their Keycloak password. `LegacyPasswordVerifier` checks it with Bouncy Castle's
    Argon2, as Keycloak does. The first successful login stores a bcrypt hash and removes
    `legacyPasswordHash`. If an admin sets a new password, that removes it too.

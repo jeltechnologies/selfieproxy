@@ -587,7 +587,7 @@ class BackupServiceTest {
 		when(localWebsiteStore.list()).thenReturn(List.of());
 		when(identityProviderClient.exportUsers()).thenReturn(List.of(
 				new UserExportDto("arjen", null, false, legacy),
-				new UserExportDto("bob", bcrypt, true)));
+				new UserExportDto("bob", bcrypt, true, null, "Bob", "Smit", "bob@example.com", Map.of("nr", 5, "code", "007"))));
 		when(identityProviderClient.importUser(any())).thenReturn(new UserResultDto(true, List.of()));
 
 		BackupService service = newService();
@@ -595,14 +595,16 @@ class BackupServiceTest {
 		ByteArrayOutputStream backupBytes = new ByteArrayOutputStream();
 		service.writeBackup(backupBytes, ZoneOffset.UTC, selection);
 		String stagingId = service.stageRestore(new ByteArrayInputStream(backupBytes.toByteArray()));
-		assertEquals(List.of(new BackupUser("arjen", null, false, legacy), new BackupUser("bob", bcrypt, true)),
+		assertEquals(List.of(new BackupUser("arjen", null, false, legacy), new BackupUser("bob", bcrypt, true, null, "Bob", "Smit", "bob@example.com",
+				Map.of("nr", 5, "code", "007"))),
 				service.readStagedManifest(stagingId).users());
 
 		RestoreResult result = service.applyRestore(stagingId, selection);
 
 		assertEquals(2, result.usersRestored(), "failures: " + result.failures());
 		verify(identityProviderClient).importUser(new UserExportDto("arjen", null, false, legacy));
-		verify(identityProviderClient).importUser(new UserExportDto("bob", bcrypt, true, null));
+		verify(identityProviderClient).importUser(new UserExportDto("bob", bcrypt, true, null, "Bob", "Smit",
+				"bob@example.com", Map.of("nr", 5, "code", "007")));
 	}
 
 	@Test
@@ -624,8 +626,8 @@ class BackupServiceTest {
 		when(serverStore.values()).thenReturn(List.of(current));
 		when(localWebsiteStore.list()).thenReturn(List.of());
 		when(identityProviderClient.listUsers()).thenReturn(List.of(
-				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("admin", true, false, null, null, false),
-				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("carol", false, false, null, null, false)));
+				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("admin", true, false, null, null, false, null, null, null, null),
+				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("carol", false, false, null, null, false, null, null, null, null)));
 		when(boringProxyClient.createTunnelCertInBackground(any())).thenAnswer(invocation -> {
 			CreateTunnelRequestDto request = invocation.getArgument(0);
 			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",

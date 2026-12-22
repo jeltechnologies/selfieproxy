@@ -77,7 +77,7 @@ public class ChangePasswordController {
 		String trimmedUsername = username.trim();
 		if (trimmedUsername.isEmpty()) {
 			model.addAttribute("username", adminUser.username());
-			model.addAttribute("errors", List.of("Username must not be blank."));
+			model.addAttribute("errors", List.of("User name must not be blank."));
 			return "change-password";
 		}
 		model.addAttribute("username", trimmedUsername);

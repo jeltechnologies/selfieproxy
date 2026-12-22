@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,7 +25,9 @@ import online.selfieproxy.identityprovider.domain.IdpSessionService.ActiveLogin;
 import online.selfieproxy.identityprovider.domain.LegacyPasswordVerifier;
 import online.selfieproxy.identityprovider.domain.PasswordPolicy;
 import online.selfieproxy.identityprovider.domain.User;
+import online.selfieproxy.identityprovider.domain.UserProfiles;
 import online.selfieproxy.identityprovider.domain.UserStore;
+import online.selfieproxy.identityprovider.domain.UserStore.TakenException;
 import online.selfieproxy.identityprovider.internalapi.dto.ApiErrorDto;
 import online.selfieproxy.identityprovider.internalapi.dto.CreateUserRequestDto;
 import online.selfieproxy.identityprovider.internalapi.dto.UpdateUserRequestDto;
@@ -91,26 +94,23 @@ public class InternalUsersController {
 	private static UserSummaryDto adminSummary(AdminUser admin, Map<String, ActiveLogin> active) {
 		ActiveLogin login = active.get(admin.username());
 		return new UserSummaryDto(admin.username(), true, false, admin.lastLoginAt(),
-				login == null ? null : login.endsAt(), login != null && login.rememberMe());
+				login == null ? null : login.endsAt(), login != null && login.rememberMe(), null, null, null, null);
 	}
 
 	private static UserSummaryDto userSummary(User user, Map<String, ActiveLogin> active) {
 		ActiveLogin login = user.disabled() ? null : active.get(user.username());
 		return new UserSummaryDto(user.username(), false, user.disabled(), user.lastLoginAt(),
-				login == null ? null : login.endsAt(), login != null && login.rememberMe());
+				login == null ? null : login.endsAt(), login != null && login.rememberMe(),
+				user.firstName(), user.lastName(), user.email(), user.attributes());
 	}
 
 	@PostMapping("/internal/users")
 	public UserResultDto create(@RequestBody CreateUserRequestDto request) {
-		String trimmedUsername = request.username() == null ? "" : request.username().trim();
-		if (trimmedUsername.isEmpty()) {
-			return UserResultDto.failure(List.of("Username must not be blank."));
-		}
-		if (containsWhitespace(trimmedUsername)) {
-			return UserResultDto.failure(List.of("Username must not contain spaces."));
-		}
-		if (usernameTaken(trimmedUsername, null)) {
-			return UserResultDto.failure(List.of("That username is already in use."));
+		String email = UserProfiles.blankToNull(request.email());
+		String username = usernameOrEmail(request.username(), email);
+		String identityError = identityError(username, email);
+		if (identityError != null) {
+			return UserResultDto.failure(List.of(identityError));
 		}
 
 		List<String> errors = passwordPolicy.validate(request.password(), request.confirmPassword(), (String) null);
@@ -119,11 +119,11 @@ public class InternalUsersController {
 		}
 
 		try {
-			userStore.add(new User(trimmedUsername, passwordEncoder.encode(request.password())));
-		} catch (IllegalStateException e) {
-			// Lost a race with a concurrent add of the same username -- the
-			// usernameTaken() pre-check above already caught the common case.
-			return UserResultDto.failure(List.of("That username is already in use."));
+			userStore.add(new User(username, passwordEncoder.encode(request.password()))
+					.withProfile(UserProfiles.blankToNull(request.firstName()), UserProfiles.blankToNull(request.lastName()),
+							email, request.attributes() == null ? null : UserProfiles.attributes(request.attributes())));
+		} catch (TakenException e) {
+			return UserResultDto.failure(List.of(e.getMessage()));
 		}
 		return UserResultDto.ok();
 	}
@@ -135,15 +135,11 @@ public class InternalUsersController {
 			return notFound();
 		}
 
-		String trimmedUsername = request.newUsername() == null ? "" : request.newUsername().trim();
-		if (trimmedUsername.isEmpty()) {
-			return ResponseEntity.ok(UserResultDto.failure(List.of("Username must not be blank.")));
-		}
-		if (containsWhitespace(trimmedUsername)) {
-			return ResponseEntity.ok(UserResultDto.failure(List.of("Username must not contain spaces.")));
-		}
-		if (!trimmedUsername.equals(username) && usernameTaken(trimmedUsername, isAdminRow ? null : username)) {
-			return ResponseEntity.ok(UserResultDto.failure(List.of("That username is already in use.")));
+		String email = isAdminRow ? null : UserProfiles.blankToNull(request.email());
+		String newUsername = usernameOrEmail(request.newUsername(), email);
+		String identityError = isAdminRow ? adminUsernameError(newUsername) : identityError(newUsername, email);
+		if (identityError != null) {
+			return ResponseEntity.ok(UserResultDto.failure(List.of(identityError)));
 		}
 
 		String newPassword = request.newPassword() == null ? "" : request.newPassword();
@@ -175,23 +171,24 @@ public class InternalUsersController {
 
 		if (isAdminRow) {
 			String passwordHash = changingPassword ? passwordEncoder.encode(newPassword) : adminUser.passwordHash();
-			adminUserStore.save(new AdminUser(trimmedUsername, passwordHash, adminUser.mustChangePassword(), adminUser.lastLoginAt()));
+			adminUserStore.save(new AdminUser(newUsername, passwordHash, adminUser.mustChangePassword(), adminUser.lastLoginAt()));
 		} else {
+			String passwordHash = changingPassword ? passwordEncoder.encode(newPassword) : null;
 			try {
-				userStore.rename(username, trimmedUsername);
-			} catch (IllegalStateException e) {
-				// Lost a race with a concurrent add/rename onto the same username --
-				// the usernameTaken() pre-check above already caught the common case.
-				return ResponseEntity.ok(UserResultDto.failure(List.of("That username is already in use.")));
-			}
-			if (changingPassword) {
-				userStore.updatePassword(trimmedUsername, passwordEncoder.encode(newPassword));
-			}
-			if (request.disabled() != null) {
-				userStore.setDisabled(trimmedUsername, request.disabled());
+				userStore.update(username, user -> {
+					User changed = user.withUsername(newUsername)
+							.withProfile(UserProfiles.blankToNull(request.firstName()), UserProfiles.blankToNull(request.lastName()),
+									email, request.attributes() == null ? user.attributes() : UserProfiles.attributes(request.attributes()));
+					if (passwordHash != null) {
+						changed = changed.withCredentials(passwordHash, null);
+					}
+					return request.disabled() == null ? changed : changed.withDisabled(request.disabled());
+				});
+			} catch (TakenException e) {
+				return ResponseEntity.ok(UserResultDto.failure(List.of(e.getMessage())));
 			}
 			boolean disabling = Boolean.TRUE.equals(request.disabled());
-			if (changingPassword || disabling || !trimmedUsername.equals(username)) {
+			if (changingPassword || disabling || !newUsername.equals(username)) {
 				idpSessionService.endLoginsOf(username);
 			}
 		}
@@ -203,7 +200,8 @@ public class InternalUsersController {
 	public List<UserExportDto> export() {
 		return userStore.list().stream()
 				.sorted(Comparator.comparing(User::username))
-				.map(u -> new UserExportDto(u.username(), u.passwordHash(), u.disabled(), u.legacyPasswordHash()))
+				.map(u -> new UserExportDto(u.username(), u.passwordHash(), u.disabled(), u.legacyPasswordHash(),
+						u.firstName(), u.lastName(), u.email(), u.attributes()))
 				.toList();
 	}
 
@@ -218,10 +216,15 @@ public class InternalUsersController {
 	public UserResultDto importUser(@RequestBody UserExportDto request) {
 		String username = request.username() == null ? "" : request.username().trim();
 		if (username.isEmpty() || containsWhitespace(username)) {
-			return UserResultDto.failure(List.of("Invalid username."));
+			return UserResultDto.failure(List.of("Invalid user name."));
 		}
 		if (username.equals(adminUserStore.load().username())) {
-			return UserResultDto.failure(List.of("This username is used by the admin on this server."));
+			return UserResultDto.failure(List.of("This user name is used by the admin on this server."));
+		}
+		String email = UserProfiles.blankToNull(request.email());
+		String identityError = identityError(username, email);
+		if (identityError != null) {
+			return UserResultDto.failure(List.of(identityError));
 		}
 		boolean bcrypt = isBcryptHash(request.passwordHash());
 		boolean legacy = request.passwordHash() == null
@@ -231,16 +234,20 @@ public class InternalUsersController {
 		}
 		String passwordHash = bcrypt ? request.passwordHash() : null;
 		String legacyPasswordHash = bcrypt ? null : request.legacyPasswordHash();
-		if (userStore.find(username).isPresent()) {
-			userStore.replaceCredentials(username, passwordHash, legacyPasswordHash);
-		} else {
-			try {
-				userStore.add(new User(username, passwordHash, request.disabled(), null, legacyPasswordHash));
-			} catch (IllegalStateException e) {
-				userStore.replaceCredentials(username, passwordHash, legacyPasswordHash);
+		UnaryOperator<User> restore = user -> {
+			User restored = user.withCredentials(passwordHash, legacyPasswordHash).withDisabled(request.disabled());
+			return request.attributes() == null ? restored
+					: restored.withProfile(request.firstName(), request.lastName(), email, request.attributes());
+		};
+		try {
+			if (userStore.find(username).isPresent()) {
+				userStore.update(username, restore);
+			} else {
+				userStore.add(restore.apply(new User(username, null)));
 			}
+		} catch (TakenException e) {
+			return UserResultDto.failure(List.of(e.getMessage()));
 		}
-		userStore.setDisabled(username, request.disabled());
 		if (request.disabled() || legacy) {
 			idpSessionService.endLoginsOf(username);
 		}
@@ -265,13 +272,40 @@ public class InternalUsersController {
 		return username.chars().anyMatch(Character::isWhitespace);
 	}
 
-	/** True if username is already the admin's, or already taken in UserStore by someone other than excludingUsername. */
-	private boolean usernameTaken(String username, String excludingUsername) {
-		if (username.equals(adminUserStore.load().username())) {
-			return true;
+	private static String usernameOrEmail(String username, String email) {
+		String typed = UserProfiles.blankToNull(username);
+		return typed != null ? typed : email;
+	}
+
+	/** Why a User can't have this username and email, or null. Whether another User has them is up to UserStore. */
+	private String identityError(String username, String email) {
+		if (username == null) {
+			return "Enter an email address or a user name.";
 		}
-		Optional<User> existing = userStore.find(username);
-		return existing.isPresent() && !username.equals(excludingUsername);
+		if (email != null && !UserProfiles.isEmail(email)) {
+			return "That is not a valid email address.";
+		}
+		if (containsWhitespace(username)) {
+			return "User name must not contain spaces.";
+		}
+		String adminUsername = adminUserStore.load().username();
+		if (username.equals(adminUsername)) {
+			return "That user name is already in use.";
+		}
+		if (adminUsername.equalsIgnoreCase(email)) {
+			return "That email address is already in use.";
+		}
+		return null;
+	}
+
+	private String adminUsernameError(String username) {
+		if (username == null) {
+			return "User name must not be blank.";
+		}
+		if (containsWhitespace(username)) {
+			return "User name must not contain spaces.";
+		}
+		return userStore.findByLogin(username).isPresent() ? "That user name is already in use." : null;
 	}
 
 	private static ResponseEntity<ApiErrorDto> notFound() {

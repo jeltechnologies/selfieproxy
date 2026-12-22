@@ -7,8 +7,13 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -32,6 +37,8 @@ import online.selfieproxy.identityprovider.domain.AuthorizationService.IssuedCod
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
 import online.selfieproxy.identityprovider.domain.Login;
 import online.selfieproxy.identityprovider.domain.SigningKeyProvider;
+import online.selfieproxy.identityprovider.domain.User;
+import online.selfieproxy.identityprovider.domain.UserStore;
 
 /**
  * Standard authorization-code + PKCE exchange (S256 only -- this bundled IdP doesn't support the
@@ -44,18 +51,27 @@ public class TokenController {
 	private static final String CLIENT_ID = "selfieproxy";
 	private static final long ID_TOKEN_TTL_SECONDS = 3600;
 	private static final SecureRandom RANDOM = new SecureRandom();
+	/**
+	 * Claims a user attribute never sets, in any casing: boringproxy (Go) reads claim names ignoring case,
+	 * so an attribute called Is_Admin could otherwise replace is_admin. The last five aren't used here,
+	 * but would make the token invalid or unreadable for a client.
+	 */
+	private static final Set<String> RESERVED_CLAIMS = Set.of("iss", "sub", "aud", "iat", "exp", "is_admin", "auth_time",
+			"name", "preferred_username", "nbf", "nonce", "at_hash", "_claim_names", "_claim_sources");
 
 	private final AuthorizationService authorizationService;
 	private final SigningKeyProvider signingKeyProvider;
 	private final SsoProperties ssoProperties;
 	private final IdpSessionService idpSessionService;
+	private final UserStore userStore;
 
 	public TokenController(AuthorizationService authorizationService, SigningKeyProvider signingKeyProvider,
-			SsoProperties ssoProperties, IdpSessionService idpSessionService) {
+			SsoProperties ssoProperties, IdpSessionService idpSessionService, UserStore userStore) {
 		this.authorizationService = authorizationService;
 		this.signingKeyProvider = signingKeyProvider;
 		this.ssoProperties = ssoProperties;
 		this.idpSessionService = idpSessionService;
+		this.userStore = userStore;
 	}
 
 	@PostMapping(value = "/token", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
@@ -134,22 +150,44 @@ public class TokenController {
 		RSAKey rsaKey = signingKeyProvider.getRsaKey();
 		Instant now = Instant.now();
 
-		JWTClaimsSet claims = new JWTClaimsSet.Builder()
+		JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder();
+		String name = login.username();
+		// The admin has no names, email or attributes.
+		Optional<User> user = login.admin() ? Optional.empty() : userStore.find(login.username());
+		if (user.isPresent()) {
+			user.get().attributes().forEach((attribute, value) -> {
+				if (!RESERVED_CLAIMS.contains(attribute.toLowerCase(Locale.ROOT))) {
+					claims.claim(attribute, value);
+				}
+			});
+			putIfPresent(claims, "email", user.get().email());
+			putIfPresent(claims, "given_name", user.get().firstName());
+			putIfPresent(claims, "family_name", user.get().lastName());
+			String fullName = Stream.of(user.get().firstName(), user.get().lastName())
+					.filter(Objects::nonNull).collect(Collectors.joining(" "));
+			name = fullName.isEmpty() ? name : fullName;
+		}
+		claims
 				.issuer(ssoProperties.issuerUrl())
 				.subject(login.username())
 				.audience(CLIENT_ID)
 				.issueTime(Date.from(now))
 				.expirationTime(Date.from(now.plusSeconds(ID_TOKEN_TTL_SECONDS)))
-				.claim("email", login.username())
-				.claim("name", login.username())
+				.claim("name", name)
+				.claim("preferred_username", login.username())
 				.claim("is_admin", login.admin())
-				.claim("auth_time", login.authenticatedAt().getEpochSecond())
-				.build();
+				.claim("auth_time", login.authenticatedAt().getEpochSecond());
 
 		JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(rsaKey.getKeyID()).build();
-		SignedJWT signedJWT = new SignedJWT(header, claims);
+		SignedJWT signedJWT = new SignedJWT(header, claims.build());
 		signedJWT.sign(new RSASSASigner(rsaKey));
 		return signedJWT.serialize();
+	}
+
+	private static void putIfPresent(JWTClaimsSet.Builder claims, String claim, String value) {
+		if (value != null) {
+			claims.claim(claim, value);
+		}
 	}
 
 	private static String randomToken() {

@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -27,18 +28,11 @@ import tools.jackson.databind.json.JsonMapper;
  * means "no users yet", not corruption -- unlike AdminUserStore, whose
  * existence is guaranteed by its own bootstrap.
  *
- * Username uniqueness against the admin's own username (Gap B) is a
- * cross-store concern InternalUsersController checks before calling add()/rename(),
- * since this store has no visibility into AdminUserStore. Uniqueness
- * *within this store*, though, is enforced right here, inside the same
- * synchronized read-modify-write add()/rename() already does -- a
- * check performed by the caller first (as InternalUsersController's own
- * pre-check does, for a fast, friendly error) is a separate, non-atomic
- * read, and two concurrent requests for the same username (a double
- * form submit, two open tabs) could both pass it and both write,
- * leaving two User records with the identical username. add()/rename()
- * throw IllegalStateException on a same-store collision so that can't
- * happen even under a race.
+ * Uniqueness against the admin's own username is a cross-store concern InternalUsersController
+ * checks first, since this store has no visibility into AdminUserStore. Uniqueness of usernames and
+ * emails *within this store* is enforced right here, inside the same synchronized read-modify-write,
+ * so that two concurrent requests (a double form submit, two open tabs) can't both get the same
+ * name: add()/update() throw TakenException.
  */
 @Component
 public class UserStore {
@@ -63,57 +57,55 @@ public class UserStore {
 
 	public Optional<User> find(String username) {
 		synchronized (lock) {
-			return readAll().stream().filter(u -> u.username().equals(username)).findFirst();
+			return find(readAll(), username);
 		}
 	}
 
-	/** @throws IllegalStateException if a user with this username already exists. */
+	/** By username, or else by email, ignoring case: both are accepted on the login page. */
+	public Optional<User> findByLogin(String usernameOrEmail) {
+		synchronized (lock) {
+			List<User> all = readAll();
+			return find(all, usernameOrEmail)
+					.or(() -> all.stream().filter(u -> usernameOrEmail.equalsIgnoreCase(u.email())).findFirst());
+		}
+	}
+
+	/** @throws TakenException if the username or email is already used by another user. */
 	public void add(User user) {
 		synchronized (lock) {
 			List<User> all = readAll();
-			if (all.stream().anyMatch(u -> u.username().equals(user.username()))) {
-				throw new IllegalStateException("Username already exists: " + user.username());
-			}
+			checkFree(all, null, user);
 			all.add(user);
 			writeAll(all);
 		}
 	}
 
-	/** @throws IllegalStateException if newUsername is already used by a different user. */
-	public void rename(String oldUsername, String newUsername) {
+	/**
+	 * Applies a change to one user, in one write. Does nothing if there is no such user.
+	 * @throws TakenException if the changed username or email is already used by another user; nothing is changed then.
+	 */
+	public void update(String username, UnaryOperator<User> change) {
 		synchronized (lock) {
 			List<User> all = readAll();
-			boolean collides = all.stream()
-					.anyMatch(u -> !u.username().equals(oldUsername) && u.username().equals(newUsername));
-			if (collides) {
-				throw new IllegalStateException("Username already exists: " + newUsername);
+			Optional<User> existing = find(all, username);
+			if (existing.isEmpty()) {
+				return;
 			}
-			List<User> updated = all.stream()
-					.map(u -> u.username().equals(oldUsername) ? new User(newUsername, u.passwordHash(), u.disabled(), u.lastLoginAt(), u.legacyPasswordHash()) : u)
-					.toList();
-			writeAll(updated);
+			User changed = change.apply(existing.get());
+			checkFree(all, username, changed);
+			all.replaceAll(u -> u.username().equals(username) ? changed : u);
+			writeAll(all);
 		}
+	}
+
+	/** @throws TakenException if newUsername is already used by a different user. */
+	public void rename(String oldUsername, String newUsername) {
+		update(oldUsername, u -> u.withUsername(newUsername));
 	}
 
 	/** Also drops an imported Keycloak hash: the new password replaces it. */
 	public void updatePassword(String username, String newPasswordHash) {
-		synchronized (lock) {
-			List<User> all = readAll();
-			List<User> updated = all.stream()
-					.map(u -> u.username().equals(username) ? new User(u.username(), newPasswordHash, u.disabled(), u.lastLoginAt()) : u)
-					.toList();
-			writeAll(updated);
-		}
-	}
-
-	/** Sets exactly one of the two: a bcrypt hash, or a hash imported from Keycloak (from a configuration export). */
-	public void replaceCredentials(String username, String passwordHash, String legacyPasswordHash) {
-		synchronized (lock) {
-			writeAll(readAll().stream()
-					.map(u -> u.username().equals(username)
-							? new User(u.username(), passwordHash, u.disabled(), u.lastLoginAt(), legacyPasswordHash) : u)
-					.toList());
-		}
+		update(username, u -> u.withCredentials(newPasswordHash, null));
 	}
 
 	/**
@@ -123,34 +115,54 @@ public class UserStore {
 	 */
 	public Optional<String> migrateLegacyToBcrypt(String username, String bcryptHash) {
 		synchronized (lock) {
-			List<User> all = readAll();
-			Optional<User> user = all.stream().filter(u -> u.username().equals(username)).findFirst();
+			Optional<User> user = find(username);
 			if (user.isEmpty()) {
 				return Optional.empty();
 			}
 			if (!user.get().hasLegacyPassword()) {
 				return Optional.ofNullable(user.get().passwordHash());
 			}
-			writeAll(all.stream()
-					.map(u -> u.username().equals(username) ? new User(u.username(), bcryptHash, u.disabled(), u.lastLoginAt()) : u)
-					.toList());
+			updatePassword(username, bcryptHash);
 			return Optional.of(bcryptHash);
 		}
 	}
 
 	public void setDisabled(String username, boolean disabled) {
-		synchronized (lock) {
-			writeAll(readAll().stream()
-					.map(u -> u.username().equals(username) ? new User(u.username(), u.passwordHash(), disabled, u.lastLoginAt(), u.legacyPasswordHash()) : u)
-					.toList());
-		}
+		update(username, u -> u.withDisabled(disabled));
 	}
 
 	public void recordLogin(String username, Instant at) {
-		synchronized (lock) {
-			writeAll(readAll().stream()
-					.map(u -> u.username().equals(username) ? new User(u.username(), u.passwordHash(), u.disabled(), at, u.legacyPasswordHash()) : u)
-					.toList());
+		update(username, u -> u.withLastLoginAt(at));
+	}
+
+	/** The username or email is already used by another user. The message is shown to the admin. */
+	public static class TakenException extends IllegalStateException {
+
+		public TakenException(String message) {
+			super(message);
+		}
+	}
+
+	private static Optional<User> find(List<User> all, String username) {
+		return all.stream().filter(u -> u.username().equals(username)).findFirst();
+	}
+
+	/**
+	 * A username may not be another user's email either, or the other way round: logging in with it would be
+	 * ambiguous. A user's own username and email may be the same.
+	 */
+	private static void checkFree(List<User> all, String currentUsername, User candidate) {
+		for (User other : all) {
+			if (other.username().equals(currentUsername)) {
+				continue;
+			}
+			if (other.username().equals(candidate.username()) || candidate.username().equalsIgnoreCase(other.email())) {
+				throw new TakenException("That user name is already in use.");
+			}
+			if (candidate.email() != null && (candidate.email().equalsIgnoreCase(other.email())
+					|| candidate.email().equalsIgnoreCase(other.username()))) {
+				throw new TakenException("That email address is already in use.");
+			}
 		}
 	}
 

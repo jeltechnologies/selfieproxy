@@ -26,7 +26,8 @@ import online.selfieproxy.identityprovider.config.AdminAuthProperties;
 /**
  * Imports users exported from Keycloak once, at startup: if users-migrate.json exists next to the
  * user store (or at users.migrate-file-path), every entry not already present is added with its
- * Keycloak hash as User.legacyPasswordHash, and the file is renamed to .done -- or to .error if it
+ * Keycloak hash as User.legacyPasswordHash and its names, email and attributes. A user that is already
+ * present only gets those of the latter it doesn't have yet. The file is then renamed to .done -- or to .error if it
  * is neither a JSON array of users nor a Keycloak realm export. Never stops the server from
  * starting. The file holds password hashes, so only usernames and skip reasons are ever logged.
  */
@@ -71,16 +72,27 @@ public class LegacyMigrationImporter {
 		}
 
 		List<String> imported = new ArrayList<>();
+		List<String> updated = new ArrayList<>();
 		Map<String, String> skipped = new LinkedHashMap<>();
 		String adminUsername = adminUsername();
 		for (Entry candidate : entries) {
 			User entry = candidate.user();
 			String username = entry == null || entry.username() == null ? "" : entry.username();
+			if (!username.isBlank() && userStore.find(username).isPresent()) {
+				if (fillProfile(entry, adminUsername)) {
+					updated.add(username);
+				} else {
+					skipped.put(username, "user already exists");
+				}
+				continue;
+			}
 			String reason = candidate.reason() != null ? candidate.reason()
 					: skipReason(entry, username, adminUsername);
 			if (reason == null) {
 				try {
-					userStore.add(new User(username, null, entry.disabled(), null, entry.legacyPasswordHash()));
+					userStore.add(new User(username, null, entry.disabled(), null, entry.legacyPasswordHash())
+							.withProfile(UserProfiles.blankToNull(entry.firstName()), UserProfiles.blankToNull(entry.lastName()),
+									usableEmail(entry, adminUsername), UserProfiles.attributes(entry.attributes())));
 					imported.add(username);
 				} catch (RuntimeException e) {
 					reason = "could not be saved";
@@ -90,9 +102,46 @@ public class LegacyMigrationImporter {
 				skipped.put(username.isBlank() ? "(no username)" : username, reason);
 			}
 		}
-		log.info("User migration from {}: {} imported {}, {} skipped {}", path, imported.size(), imported,
-				skipped.size(), skipped);
+		log.info("User migration from {}: {} imported {}, {} skipped {}, {} existing completed {}", path, imported.size(), imported,
+				skipped.size(), skipped, updated.size(), updated);
 		rename(".done");
+	}
+
+	/** Gives an existing user the names, email and attributes they don't have yet, and nothing else. False if there were none. */
+	private boolean fillProfile(User entry, String adminUsername) {
+		User before = userStore.find(entry.username()).orElseThrow();
+		String email = before.email() != null ? null : usableEmail(entry, adminUsername);
+		try {
+			userStore.update(entry.username(), user -> {
+				Map<String, Object> attributes = new LinkedHashMap<>(user.attributes());
+				UserProfiles.attributes(entry.attributes()).forEach(attributes::putIfAbsent);
+				return user.withProfile(
+						user.firstName() != null ? user.firstName() : UserProfiles.blankToNull(entry.firstName()),
+						user.lastName() != null ? user.lastName() : UserProfiles.blankToNull(entry.lastName()),
+						user.email() != null ? user.email() : email, attributes);
+			});
+		} catch (RuntimeException e) {
+			log.warn("User migration: the profile of {} could not be saved", entry.username());
+			return false;
+		}
+		return !userStore.find(entry.username()).orElseThrow().equals(before);
+	}
+
+	/** The entry's email, or null if there is none or it can't be used; the user is still imported then. */
+	private String usableEmail(User entry, String adminUsername) {
+		String email = UserProfiles.blankToNull(entry.email());
+		if (email == null) {
+			return null;
+		}
+		boolean taken = email.equalsIgnoreCase(adminUsername) || userStore.list().stream()
+				.filter(other -> !other.username().equals(entry.username()))
+				.anyMatch(other -> email.equalsIgnoreCase(other.email()) || email.equalsIgnoreCase(other.username()));
+		if (taken || !UserProfiles.isEmail(email)) {
+			log.warn("User migration: the email address of {} is left out, it is {}", entry.username(),
+					taken ? "already in use" : "not valid");
+			return null;
+		}
+		return email;
 	}
 
 	private record Entry(User user, String reason) {
@@ -122,6 +171,31 @@ public class LegacyMigrationImporter {
 	 * salt and hash, which become one legacyPasswordHash string.
 	 */
 	private Entry fromKeycloak(JsonNode node) {
+		Entry entry = credentialsFromKeycloak(node);
+		return new Entry(entry.user().withProfile(node.path("firstName").asString(null), node.path("lastName").asString(null),
+				node.path("email").asString(null), attributesFromKeycloak(node)), entry.reason());
+	}
+
+	/** Keycloak keeps every attribute as a list of texts. The person number had two spellings there. */
+	private Map<String, Object> attributesFromKeycloak(JsonNode node) {
+		JsonNode attributes = node.path("attributes");
+		Map<String, Object> result = new LinkedHashMap<>();
+		String personNr = UserProfiles.blankToNull(attributes.path("familiearchief_person_nr").path(0).asString(null));
+		String otherSpelling = UserProfiles.blankToNull(attributes.path("familiearchief-personnr").path(0).asString(null));
+		if (personNr != null && otherSpelling != null && !personNr.equals(otherSpelling)) {
+			log.warn("User migration: {} has two different family archive person numbers, neither is imported",
+					node.path("username").asString(""));
+		} else if (personNr != null || otherSpelling != null) {
+			result.put("familie_archief_person_nr", personNr != null ? personNr : otherSpelling);
+		}
+		String locale = UserProfiles.blankToNull(attributes.path("locale").path(0).asString(null));
+		if (locale != null) {
+			result.put("locale", locale);
+		}
+		return result;
+	}
+
+	private Entry credentialsFromKeycloak(JsonNode node) {
 		String username = node.path("username").asString("");
 		boolean disabled = !node.path("enabled").asBoolean(true);
 		JsonNode password = null;
@@ -164,9 +238,6 @@ public class LegacyMigrationImporter {
 		}
 		if (username.equals(adminUsername)) {
 			return "username is used by the admin";
-		}
-		if (userStore.find(username).isPresent()) {
-			return "user already exists";
 		}
 		if (entry.passwordHash() != null) {
 			return "has a passwordHash, only a legacyPasswordHash is expected";

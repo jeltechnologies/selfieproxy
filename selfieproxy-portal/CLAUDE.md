@@ -98,6 +98,25 @@ password has to be typed again unless there's activity first -- the identity pro
 browsers). Activity on a server reaches it only through boringproxy's 5-minute regular check, so it
 can be up to 5 minutes behind.
 
+Adding a User takes a username, an email or both, plus a password. A username left empty becomes the
+email (`InternalUsersController.usernameOrEmail`), on editing too, where that is a rename. Changing only
+the email leaves the username alone. First and last name are optional. No username or email may equal
+another account's username or email (`UserStore.checkFree`), since both work on the login page.
+
+While adding a User the user name field follows the email as it is typed, until something else is typed
+there (`users.js`); when editing only after it was emptied. The label is "User name", not "Username",
+everywhere in the UI.
+
+**Attributes** (a button that opens and closes a list of name/value rows with Remove, `users.js`;
+always closed at first, also when the user already has attributes) are free names and values, never validated; every one becomes a top-level claim in
+the user's ID token. Saving replaces the whole list. The identity provider stores a value typed as a
+plain whole number as a JSON number (`UserProfiles.attributes`: `123` yes; `007`, `1.5` and `+31` stay
+text). Claims the identity provider sets itself can't be replaced by an attribute, in any casing
+(`TokenController.RESERVED_CLAIMS`), because boringproxy reads claim names ignoring case.
+
+The admin has no names, email or attributes: the edit page doesn't show them and the API ignores them.
+Changing only these fields logs nobody out; the token has the new values at the next refresh.
+
 A User's edit page (never the admin's) has an **Enabled** switch (`.switch` in style.css, a real
 checkbox). Saving it off:
 - the identity provider ends all of the user's logins (`IdpSessionService.endLoginsOf`), and treats
@@ -112,8 +131,8 @@ checkbox). Saving it off:
 Removing a User, renaming one or changing their password also ends their sessions at once the same
 way (the user's call, 2026-12-17). Not for the admin row: changing the admin's own password from
 this page would otherwise log the admin out of the portal mid-edit. Enabling again restores nothing;
-the user simply logs in. `disabled` is in the configuration export/import (`BackupUser.disabled`,
-absent in older exports = enabled); `lastLoginAt` is not, it's history rather than configuration.
+the user simply logs in. `disabled`, the names, email and attributes are in the configuration export/import (`BackupUser`;
+`disabled` absent in older exports = enabled, `attributes` absent = an existing user keeps its profile); `lastLoginAt` is not, it's history rather than configuration.
 
 ## Domains
 

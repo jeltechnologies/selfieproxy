@@ -42,6 +42,8 @@ import online.selfieproxy.identityprovider.domain.UserStore;
  * is_admin claim on every fresh domain hop, so a regular User's silent
  * re-auth into the portal domain is rejected there, not here.
  *
+ * A User can type either their username or their email, the admin only the username.
+ *
  * Every failed attempt is recorded in LoginAttemptTracker, which backs off
  * (not locks out) further attempts for that username -- see its own doc
  * comment for why a hard lockout isn't used here.
@@ -94,7 +96,7 @@ public class LoginController {
 	}
 
 	@PostMapping("/login")
-	public String login(@RequestParam String username, @RequestParam String password,
+	public String login(@RequestParam("username") String login, @RequestParam String password,
 			@RequestParam("authz_id") String authzId,
 			@RequestParam(value = "remember_me", defaultValue = "false") boolean rememberMe, Model model,
 			HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -103,12 +105,17 @@ public class LoginController {
 			return null;
 		}
 
+		AdminUser adminUser = adminUserStore.load();
+		boolean adminUsername = login.equals(adminUser.username());
+		Optional<User> user = adminUsername ? Optional.empty() : userStore.findByLogin(login);
+		// Always the stored username from here on, so that attempts by username and by email count together.
+		String username = user.map(User::username).orElse(login);
+
 		if (loginAttemptTracker.secondsUntilNextAttempt(username) > 0) {
 			return loginForm(authzId, rememberMe, "Too many failed attempts. Try again later.", model);
 		}
 
-		AdminUser adminUser = adminUserStore.load();
-		if (username.equals(adminUser.username()) && passwordEncoder.matches(password, adminUser.passwordHash())) {
+		if (adminUsername && passwordEncoder.matches(password, adminUser.passwordHash())) {
 			loginAttemptTracker.recordSuccess(username);
 			if (adminUser.mustChangePassword()) {
 				return "redirect:/change-password?authz_id=" + authzId + "&remember_me=" + rememberMe;
@@ -118,7 +125,6 @@ public class LoginController {
 			return "redirect:/authorize?authz_id=" + authzId;
 		}
 
-		Optional<User> user = userStore.find(username);
 		if (user.isPresent() && passwordMatches(password, user.get())) {
 			loginAttemptTracker.recordSuccess(username);
 			if (user.get().disabled()) {
@@ -128,7 +134,7 @@ public class LoginController {
 			if (user.get().hasLegacyPassword()) {
 				Optional<String> migrated = userStore.migrateLegacyToBcrypt(username, passwordEncoder.encode(password));
 				if (migrated.isEmpty()) {
-					return loginForm(authzId, rememberMe, "Invalid username or password.", model);
+					return loginForm(authzId, rememberMe, "Invalid user name or password.", model);
 				}
 				passwordHash = migrated.get();
 			}
@@ -138,7 +144,7 @@ public class LoginController {
 		}
 
 		loginAttemptTracker.recordFailure(username);
-		return loginForm(authzId, rememberMe, "Invalid username or password.", model);
+		return loginForm(authzId, rememberMe, "Invalid user name or password.", model);
 	}
 
 	private boolean passwordMatches(String password, User user) {

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -144,6 +145,41 @@ class LegacyMigrationImporterTest {
 		assertTrue(log.contains("service-account-photos=no password in the Keycloak export"), log);
 		assertTrue(log.contains("oldhash=Keycloak password is not an Argon2id 1.3 hash"), log);
 		assertFalse(log.contains(parts[5]), "salt logged");
+	}
+
+	@Test
+	void existingUsersOnlyGetWhatTheyDoNotHaveYet(CapturedOutput output) throws Exception {
+		String[] parts = LegacyHashes.argon2id("secret").split("\\$");
+		userStore.add(new User("arjen", "$2a$10$keep", true, null, null).withProfile("Own", null, null, Map.of("locale", "en")));
+		userStore.add(new User("boukje", "$2a$10$keep"));
+		userStore.add(new User("carla", "$2a$10$keep").withProfile(null, null, "dirk@example.com", null));
+		Files.writeString(migrateFile, "{ \"users\" : [ "
+				+ withProfile(keycloakUser("arjen", true, argon2Credential(parts)), "[\"12\"]", "[\"12\"]") + ", "
+				+ withProfile(keycloakUser("boukje", true, argon2Credential(parts)), "[\"12\"]", "[\"13\"]") + ", "
+				+ withProfile(keycloakUser("dirk", true, argon2Credential(parts)), "null", "[\"14\"]") + " ] }");
+
+		importer.importIfPresent();
+
+		User arjen = userStore.find("arjen").orElseThrow();
+		assertEquals("$2a$10$keep", arjen.passwordHash());
+		assertFalse(arjen.hasLegacyPassword());
+		assertTrue(arjen.disabled());
+		assertEquals("Own", arjen.firstName());
+		assertEquals("Last", arjen.lastName());
+		assertEquals("arjen@example.com", arjen.email());
+		assertEquals(Map.of("locale", "en", "familie_archief_person_nr", 12), arjen.attributes());
+		assertEquals(Map.of("locale", "nl"), userStore.find("boukje").orElseThrow().attributes(), "two different numbers");
+		User dirk = userStore.find("dirk").orElseThrow();
+		assertEquals(null, dirk.email(), "already in use by carla");
+		assertEquals(14, dirk.attributes().get("familie_archief_person_nr"));
+		String log = output.getOut();
+		assertTrue(log.contains("1 imported [dirk], 0 skipped {}, 2 existing completed [arjen, boukje]"), log);
+		assertFalse(log.contains("@example.com"), "email logged");
+	}
+
+	private static String withProfile(String user, String personNr, String otherSpelling) {
+		return user.replaceFirst("\\{", "{ \"firstName\" : \"First\", \"lastName\" : \"Last\", \"attributes\" : { \"locale\" : [\"nl\"], "
+				+ "\"familiearchief_person_nr\" : " + personNr + ", \"familiearchief-personnr\" : " + otherSpelling + " },");
 	}
 
 	private static String keycloakUser(String username, boolean enabled, String credential) {

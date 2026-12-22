@@ -419,7 +419,7 @@ public class ServerController {
 	private void validateWebAuth(WebConfig web, List<String> errors) {
 		if (web.authMethodOrDefault() == WebAuthMethod.BASIC) {
 			if (web.basicUsername() == null) {
-				errors.add("Enter a username for basic authentication.");
+				errors.add("Enter a user name for basic authentication.");
 			}
 			if (web.basicPassword() == null) {
 				errors.add("Enter a password for basic authentication.");

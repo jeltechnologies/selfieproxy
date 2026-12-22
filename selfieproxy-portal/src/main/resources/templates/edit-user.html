@@ -5,20 +5,37 @@
 	<header th:replace="~{fragments/layout :: topbar(active='users')}"></header>
 
 	<main class="page">
-		<h1 th:text="${isNew} ? 'Add user' : 'Edit ' + ${username}"></h1>
+		<h1 th:text="${isNew} ? 'Add user' : 'Edit ' + ${originalUsername}"></h1>
 
-		<p class="warning-strong" th:if="${isAdminRow}">Warning: Remember this username and password — there is no recovery option. Losing it means reinstalling the server and losing all your data.</p>
+		<p class="warning-strong" th:if="${isAdminRow}">Warning: Remember this user name and password — there is no recovery option. Losing it means reinstalling the server and losing all your data.</p>
 
 		<ul class="errors" th:if="${errors != null and not #lists.isEmpty(errors)}">
 			<li th:each="e : ${errors}" th:text="${e}"></li>
 		</ul>
 
 		<form id="user-form" method="post"
-			  th:action="${isNew} ? @{/users/new} : @{/users/{username}/edit(username=${username})}">
+			  th:action="${isNew} ? @{/users/new} : @{/users/{username}/edit(username=${originalUsername})}">
 
-			<div class="field">
-				<label for="username">Username</label>
-				<input type="text" id="username" name="username" th:value="${username}" required autofocus>
+			<div class="user-row">
+				<div class="field" th:unless="${isAdminRow}">
+					<label for="email">Email</label>
+					<input type="email" id="email" name="email" th:value="${email}" autofocus>
+				</div>
+				<div class="field">
+					<label for="username">User name</label>
+					<input type="text" id="username" name="username" th:value="${username}" th:required="${isAdminRow}" th:autofocus="${isAdminRow}">
+				</div>
+			</div>
+
+			<div class="user-row" th:unless="${isAdminRow}">
+				<div class="field">
+					<label for="firstName">First name</label>
+					<input type="text" id="firstName" name="firstName" th:value="${firstName}">
+				</div>
+				<div class="field">
+					<label for="lastName">Last name</label>
+					<input type="text" id="lastName" name="lastName" th:value="${lastName}">
+				</div>
 			</div>
 
 			<div th:if="${isNew}">
@@ -87,6 +104,36 @@
 				</div>
 			</div>
 
+			<div class="user-attributes" th:unless="${isAdminRow}">
+				<button type="button" id="show-attributes" class="button" aria-expanded="false" aria-controls="attributes-section">Attributes</button>
+				<div id="attributes-section" hidden>
+					<table class="editable-row-table">
+						<thead>
+							<tr>
+								<th>Name</th>
+								<th>Value</th>
+								<th></th>
+							</tr>
+						</thead>
+						<tbody id="attribute-rows">
+							<tr th:each="attribute : ${attributes}">
+								<td><input type="text" name="attributeName" aria-label="Name" th:value="${attribute.name()}" spellcheck="false"></td>
+								<td><input type="text" name="attributeValue" aria-label="Value" th:value="${attribute.value()}" spellcheck="false"></td>
+								<td><button type="button" class="button-small remove-attribute">Remove</button></td>
+							</tr>
+						</tbody>
+					</table>
+					<button type="button" id="add-attribute" class="button-small">Add attribute</button>
+					<template id="attribute-row-template">
+						<tr>
+							<td><input type="text" name="attributeName" aria-label="Name" spellcheck="false"></td>
+							<td><input type="text" name="attributeValue" aria-label="Value" spellcheck="false"></td>
+							<td><button type="button" class="button-small remove-attribute">Remove</button></td>
+						</tr>
+					</template>
+				</div>
+			</div>
+
 			<div class="button-panel">
 				<button type="submit" class="button">OK</button>
 				<button type="button" id="remove-button" class="button button-danger" th:if="${not isNew and not isAdminRow}">Remove</button>
@@ -95,7 +142,7 @@
 		</form>
 
 		<form id="delete-form" method="post" th:if="${not isNew and not isAdminRow}"
-			  th:action="@{/users/{username}/delete(username=${username})}">
+			  th:action="@{/users/{username}/delete(username=${originalUsername})}">
 		</form>
 	</main>
 
