@@ -34,6 +34,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * @param credentialsKeyId id of the homelab agent key (AgentKeyCrypto.keyId) every credential in this manifest is
  *                       encrypted to -- only set in the automatic copies agents download (see
  *                       BackupService.writeAgentBackup); null in a browser export, which carries no credentials.
+ * @param userGroups     every user group except the built-in Administrators, which BackupUser.groups and WebConfig.groups
+ *                       refer to by id. Null in an export taken before this field existed.
  *
  * An export taken before the UI followed the browser's light/dark preference also carries a "theme" field;
  * it is ignored, so those exports still import.
@@ -49,7 +51,19 @@ public record BackupManifest(
 		TerminalSettings terminalSettings,
 		LoginScreenSettings loginScreenSettings,
 		List<BackupUser> users,
-		String credentialsKeyId) {
+		String credentialsKeyId,
+		List<BackupUserGroup> userGroups) {
+
+	public BackupManifest(int version, String createdAt, String sourcePrimaryDomain, List<String> homelabs, List<Server> servers,
+			List<LocalWebsite> localWebsites, TerminalSettings terminalSettings, LoginScreenSettings loginScreenSettings,
+			List<BackupUser> users, String credentialsKeyId) {
+		this(version, createdAt, sourcePrimaryDomain, homelabs, servers, localWebsites, terminalSettings, loginScreenSettings,
+				users, credentialsKeyId, null);
+	}
+
+	public List<BackupUserGroup> userGroupsOrEmpty() {
+		return userGroups == null ? List.of() : userGroups;
+	}
 
 	public List<BackupUser> usersOrEmpty() {
 		return users == null ? List.of() : users;

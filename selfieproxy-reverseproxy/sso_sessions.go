@@ -35,6 +35,9 @@ type ssoSessionRecord struct {
 	// can happen only once.
 	Started   bool  `json:"started"`
 	CheckedAt int64 `json:"checked_at"`
+	// Identity is what the IdP last said about the user, at login or at a regular check. Nil in
+	// records written before it existed, which are dropped when loaded.
+	Identity *ssoIdentityClaims `json:"identity"`
 }
 
 type ssoSessionEntry struct {
@@ -68,6 +71,9 @@ func loadSsoSessionStore(path string) *ssoSessionStore {
 		return s
 	}
 	for id, record := range records {
+		if record.Identity == nil {
+			continue
+		}
 		s.entries[id] = &ssoSessionEntry{ssoSessionRecord: record, checking: &sync.Mutex{}}
 	}
 	return s
@@ -109,8 +115,9 @@ func (s *ssoSessionStore) start(id, domain string) (ssoSessionRecord, bool) {
 	return entry.ssoSessionRecord, true
 }
 
-// checked records a successful check. It does nothing if the session was ended meanwhile.
-func (s *ssoSessionStore) checked(id, refreshToken string) bool {
+// checked records a successful check. identity is nil if the IdP didn't repeat it. It does nothing
+// if the session was ended meanwhile.
+func (s *ssoSessionStore) checked(id, refreshToken string, identity *ssoIdentityClaims) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry, exists := s.entries[id]
@@ -118,6 +125,9 @@ func (s *ssoSessionStore) checked(id, refreshToken string) bool {
 		return false
 	}
 	entry.RefreshToken = refreshToken
+	if identity != nil {
+		entry.Identity = identity
+	}
 	entry.CheckedAt = time.Now().Unix()
 	entry.nextAttempt = 0
 	s.save()

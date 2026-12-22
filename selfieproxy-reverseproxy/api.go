@@ -389,6 +389,7 @@ func (a *Api) CreateTunnel(tokenData TokenData, params url.Values) (*Tunnel, err
 	// enforced on. See oidc_auth.go's RequireAuth and its call site in
 	// boringproxy.go.
 	ssoProtect := params.Get("sso-protect") == "on"
+	ssoGroups := params.Get("sso-groups")
 
 	passwordProtect := params.Get("password-protect") == "on"
 
@@ -463,6 +464,7 @@ func (a *Api) CreateTunnel(tokenData TokenData, params url.Values) (*Tunnel, err
 		AuthExemptPaths:  authExemptPaths,
 		TlsTermination:   tlsTerm,
 		SsoProtected:     ssoProtect,
+		SsoGroups:        ssoGroups,
 		ServerAddress:    sshServerAddr,
 		ServerPort:       sshServerPort,
 	}

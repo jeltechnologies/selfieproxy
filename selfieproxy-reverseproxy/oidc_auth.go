@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -199,7 +200,7 @@ func loadOrCreateSsoSigningKey() ([]byte, error) {
 // for the portal-domain synthetic tunnel. Returns true if the request may
 // proceed to proxyRequest as-is; false if it already wrote a response
 // (redirect or an error) and the caller must return immediately.
-func requireSsoIfNeeded(w http.ResponseWriter, r *http.Request, domain string, protected bool) bool {
+func requireSsoIfNeeded(w http.ResponseWriter, r *http.Request, tunnel Tunnel, protected bool) bool {
 	if !protected {
 		return true
 	}
@@ -211,7 +212,7 @@ func requireSsoIfNeeded(w http.ResponseWriter, r *http.Request, domain string, p
 		return false
 	}
 
-	return oidcAuth.RequireAuth(w, r, domain)
+	return oidcAuth.RequireAuth(w, r, tunnel.Domain, tunnel.SsoGroups)
 }
 
 // RequireAuth is the single sign on check: a valid session cookie for this
@@ -220,11 +221,20 @@ func requireSsoIfNeeded(w http.ResponseWriter, r *http.Request, domain string, p
 // finds that the login has ended; a valid relay token
 // (?sso_token=) for this domain starts a new session and strips the token from
 // the URL; anything else starts a fresh authorization round trip via the admin
-// domain.
-func (a *OidcAuthenticator) RequireAuth(w http.ResponseWriter, r *http.Request, domain string) bool {
+// domain. A user who is logged in but in none of groups (Tunnel.SsoGroups) gets an
+// error page and keeps the session: sending them to the IdP would only bring them
+// straight back here.
+func (a *OidcAuthenticator) RequireAuth(w http.ResponseWriter, r *http.Request, domain, groups string) bool {
 	if claims, ok := a.validSessionCookie(r, domain); ok && a.stillLoggedIn(claims.SessionId) {
-		a.setSessionCookie(w, claims.SessionId, domain, claims.LoginAt)
-		return true
+		// Read after the check, which may just have updated the user's groups.
+		if session, exists := a.sessions.get(claims.SessionId); exists {
+			if !session.Identity.mayUse(groups) {
+				writeNoAccess(w, domain)
+				return false
+			}
+			a.setSessionCookie(w, claims.SessionId, domain, claims.LoginAt)
+			return true
+		}
 	}
 
 	if ssoToken := r.URL.Query().Get("sso_token"); ssoToken != "" {
@@ -373,6 +383,7 @@ func (a *OidcAuthenticator) HandleCallback(w http.ResponseWriter, r *http.Reques
 		RefreshToken: token.RefreshToken,
 		LoginAt:      now,
 		CheckedAt:    now,
+		Identity:     &identity,
 	}, a.sessionOver)
 
 	relayToken := a.signToken(purposeRelay, ssoRelayClaims{
@@ -393,9 +404,35 @@ func (a *OidcAuthenticator) HandleCallback(w http.ResponseWriter, r *http.Reques
 	http.Redirect(w, r, returnUrl.String(), http.StatusFound)
 }
 
-// ssoIdentityClaims are the ID token claims used here. is_admin is the bundled IdP's own.
+// ssoIdentityClaims are the ID token claims used here, both the bundled IdP's own. GroupIds are the
+// ids of the user's groups: the names, in the groups claim, are for other programs.
 type ssoIdentityClaims struct {
-	IsAdmin *bool `json:"is_admin"`
+	IsAdmin  *bool    `json:"is_admin"`
+	GroupIds []string `json:"group_ids"`
+}
+
+// mayUse tells whether the user may use a tunnel limited to groups (Tunnel.SsoGroups). The admin
+// always may. Without an is_admin claim the users come from an external IdP, which Selfie Proxy has
+// no groups for, so everyone may, as in mayEnter.
+func (identity *ssoIdentityClaims) mayUse(groups string) bool {
+	if identity == nil {
+		return false
+	}
+	if identity.IsAdmin == nil || *identity.IsAdmin {
+		return true
+	}
+	for allowed := range strings.SplitSeq(groups, "\n") {
+		if allowed != "" && slices.Contains(identity.GroupIds, allowed) {
+			return true
+		}
+	}
+	return false
+}
+
+func writeNoAccess(w http.ResponseWriter, domain string) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeHtmlErrorTitled(w, http.StatusForbidden, "No access", "You don't have access to this server",
+		`<p><a class="button" href="/oidc/logout?return_to=`+url.QueryEscape("https://"+domain+"/")+`">Log in as someone else</a></p>`)
 }
 
 func (a *OidcAuthenticator) mayEnter(domain string, identity ssoIdentityClaims) bool {
@@ -448,9 +485,9 @@ func (a *OidcAuthenticator) stillLoggedIn(sessionId string) bool {
 		ctx, cancel := context.WithTimeout(context.Background(), ssoRecheckTimeout)
 		defer cancel()
 
-		refreshToken, err := a.refresh(ctx, session.ssoSessionRecord)
+		refreshToken, identity, err := a.refresh(ctx, session.ssoSessionRecord)
 		if err == nil {
-			return a.sessions.checked(sessionId, refreshToken)
+			return a.sessions.checked(sessionId, refreshToken, identity)
 		}
 		var refusal *oauth2.RetrieveError
 		if errors.Is(err, errLoginChanged) || (errors.As(err, &refusal) && refusal.ErrorCode == "invalid_grant") {
@@ -470,28 +507,28 @@ func (s ssoSessionRecord) checkDue(now time.Time) bool {
 
 var errLoginChanged = errors.New("the identity provider no longer vouches for this user here")
 
-func (a *OidcAuthenticator) refresh(ctx context.Context, session ssoSessionRecord) (refreshToken string, err error) {
+func (a *OidcAuthenticator) refresh(ctx context.Context, session ssoSessionRecord) (refreshToken string, identity *ssoIdentityClaims, err error) {
 	token, err := a.oauth2Config.TokenSource(ctx, &oauth2.Token{RefreshToken: session.RefreshToken}).Token()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	// An IdP may leave the ID token out of a refresh.
 	if rawIdToken, ok := token.Extra("id_token").(string); ok {
 		idToken, err := a.verifier.Verify(ctx, rawIdToken)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
-		var identity ssoIdentityClaims
-		if err := idToken.Claims(&identity); err != nil {
-			return "", err
+		identity = &ssoIdentityClaims{}
+		if err := idToken.Claims(identity); err != nil {
+			return "", nil, err
 		}
-		if idToken.Subject != session.Subject || !a.mayEnter(session.Domain, identity) {
-			return "", errLoginChanged
+		if idToken.Subject != session.Subject || !a.mayEnter(session.Domain, *identity) {
+			return "", nil, errLoginChanged
 		}
 	}
 
-	return token.RefreshToken, nil
+	return token.RefreshToken, identity, nil
 }
 
 // HandleLogout serves /oidc/logout -- a top-level carve-out checked on

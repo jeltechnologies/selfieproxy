@@ -40,10 +40,13 @@ import online.selfieproxy.identityprovider.domain.IdpSessionService;
 import online.selfieproxy.identityprovider.domain.User;
 import online.selfieproxy.identityprovider.domain.UserProfiles;
 import online.selfieproxy.identityprovider.domain.UserStore;
+import online.selfieproxy.identityprovider.internalapi.InternalUserGroupsController;
 import online.selfieproxy.identityprovider.internalapi.InternalUsersController;
 import online.selfieproxy.identityprovider.internalapi.dto.CreateUserRequestDto;
 import online.selfieproxy.identityprovider.internalapi.dto.UpdateUserRequestDto;
 import online.selfieproxy.identityprovider.internalapi.dto.UserExportDto;
+import online.selfieproxy.identityprovider.internalapi.dto.UserGroupDto;
+import online.selfieproxy.identityprovider.internalapi.dto.UserGroupResultDto;
 import online.selfieproxy.identityprovider.internalapi.dto.UserResultDto;
 import online.selfieproxy.identityprovider.internalapi.dto.UserSummaryDto;
 
@@ -67,6 +70,7 @@ class LoginSessionTest {
 	static void properties(DynamicPropertyRegistry registry) {
 		registry.add("admin-portal.user-store-path", () -> tempDir.resolve("admin-user.json").toString());
 		registry.add("users.store-path", () -> tempDir.resolve("users.json").toString());
+		registry.add("users.groups-store-path", () -> tempDir.resolve("user-groups.json").toString());
 		registry.add("sso.client-redirect-uri", () -> REDIRECT_URI);
 		registry.add("sso.signing-key-path", () -> tempDir.resolve("key.pem").toString());
 		registry.add("sso.session-store-path", () -> tempDir.resolve("login-sessions.json").toString());
@@ -94,6 +98,9 @@ class LoginSessionTest {
 
 	@Autowired
 	private InternalUsersController internalUsersController;
+
+	@Autowired
+	private InternalUserGroupsController groupsController;
 
 	private Cookie session;
 
@@ -324,6 +331,85 @@ class LoginSessionTest {
 		assertEquals(5L, claims.getClaim("nr"), "and the next token has the new values");
 	}
 
+	private String addGroup(String name) {
+		return groupsController.add(new UserGroupDto(null, name, 0)).id();
+	}
+
+	private String groupError(String name) {
+		return groupsController.add(new UserGroupDto(null, name, 0)).error();
+	}
+
+	private UserResultDto setGroups(String username, List<String> groups) {
+		return (UserResultDto) internalUsersController.update(username, new UpdateUserRequestDto(username, "", "", "", null,
+				null, null, null, Map.of("groups", "Administrators", "Group_Ids", "x"), groups)).getBody();
+	}
+
+	@Test
+	void theIdTokenCarriesTheUserGroups() throws Exception {
+		assertEquals(List.of(), idToken().getClaim("groups"));
+		String family = addGroup(" Family ");
+		String work = addGroup("Work");
+		String token = field(exchange(session), "refresh_token");
+		assertTrue(setGroups("alice", List.of(work, family)).success());
+		JWTClaimsSet claims = SignedJWT.parse(field(refresh(token), "id_token")).getJWTClaimsSet();
+		assertEquals(List.of("Family", "Work"), claims.getClaim("groups"), "an attribute can't replace it");
+		assertEquals(List.of(family, work), claims.getClaim("group_ids"));
+		assertFalse(claims.getClaims().containsKey("Group_Ids"));
+
+		groupsController.rename(family, new UserGroupDto(null, "Relatives", 0));
+		assertEquals(List.of("Relatives", "Work"), idToken().getClaim("groups"));
+		assertEquals(1, groupsController.list().getFirst().users());
+
+		groupsController.remove(work);
+		assertEquals(List.of(family), idToken().getClaim("group_ids"));
+		assertEquals(1, userStore.find("alice").orElseThrow().groups().size());
+		String again = addGroup("Work");
+		assertEquals(List.of("alice"), groupsController.setMembers(again, List.of("alice", "admin", "nobody")).getBody());
+		assertEquals(List.of("Relatives", "Work"), idToken().getClaim("groups"));
+		assertEquals(List.of(), groupsController.setMembers(again, List.of("alice")).getBody(), "nothing changed");
+		assertEquals(List.of("alice"), groupsController.setMembers(again, List.of()).getBody());
+		assertEquals(404, groupsController.setMembers("Administrators", List.of("alice")).getStatusCode().value());
+		assertFalse(again.equals(work));
+		assertEquals(List.of(family), idToken().getClaim("group_ids"), "a new group with the old name has nobody in it");
+
+		assertEquals(List.of("A selected user group no longer exists."), setGroups("alice", List.of(work)).errors());
+		assertTrue(setGroups("alice", null).success());
+		assertEquals(List.of(family), idToken().getClaim("group_ids"), "not sent, so unchanged");
+		groupsController.remove(family);
+		groupsController.remove(again);
+	}
+
+	@Test
+	void administratorsCannotBeImitatedOrChanged() {
+		assertEquals("That name is already in use.", groupError("administrators "));
+		assertEquals("Enter a name.", groupError("  "));
+		String id = addGroup("Family");
+		assertEquals("That name is already in use.", groupError("FAMILY"));
+		assertEquals("That name is already in use.",
+				((UserGroupResultDto) groupsController.rename(id, new UserGroupDto(null, "Administrators", 0)).getBody()).error());
+		assertEquals(404, groupsController.rename("Administrators", new UserGroupDto(null, "x", 0)).getStatusCode().value());
+		assertEquals("That name is already in use.", groupsController.importGroup(new UserGroupDto("some-id", "Administrators", 0)).error());
+		groupsController.remove("Administrators");
+		groupsController.remove(id);
+	}
+
+	@Test
+	void anImportedGroupIsMatchedByIdThenByName() {
+		String id = addGroup("Family");
+		assertEquals(id, groupsController.importGroup(new UserGroupDto(id, "Old name", 0)).id());
+		assertEquals(id, groupsController.importGroup(new UserGroupDto("other-id", "family", 0)).id());
+		assertEquals("new-id", groupsController.importGroup(new UserGroupDto("new-id", "Work", 0)).id());
+		assertEquals("Invalid user group.", groupsController.importGroup(new UserGroupDto("a\nb", "Bad", 0)).error());
+
+		String hash = passwordEncoder.encode(PASSWORD);
+		internalUsersController.importUser(new UserExportDto("alice", hash, false, null, null, null, null, Map.of(), List.of(id, "gone")));
+		assertEquals(List.of(id), List.copyOf(userStore.find("alice").orElseThrow().groups()));
+		internalUsersController.importUser(new UserExportDto("alice", hash, false));
+		assertEquals(1, userStore.find("alice").orElseThrow().groups().size(), "an older export leaves the groups alone");
+		groupsController.remove(id);
+		groupsController.remove("new-id");
+	}
+
 	@Test
 	void theAdminHasNoProfile() throws Exception {
 		AdminUser original = adminUserStore.load();
@@ -341,6 +427,9 @@ class LoginSessionTest {
 			JWTClaimsSet claims = idToken();
 			assertEquals(true, claims.getClaim("is_admin"));
 			assertEquals("admin", claims.getClaim("name"));
+			assertEquals(List.of("Administrators"), claims.getClaim("groups"));
+			assertEquals(List.of(), claims.getClaim("group_ids"));
+			assertEquals(null, row.groups());
 			for (String absent : List.of("email", "given_name", "family_name", "nr")) {
 				assertFalse(claims.getClaims().containsKey(absent), absent);
 			}

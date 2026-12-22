@@ -107,6 +107,9 @@ While adding a User the user name field follows the email as it is typed, until 
 there (`users.js`); when editing only after it was emptied. The label is "User name", not "Username",
 everywhere in the UI.
 
+Passwords need 10 characters for Users and 12 for the admin, with a capital, a small letter and a digit
+(`PasswordPolicy`); a new one may equal the current one. Checked only when set, never at login.
+
 **Attributes** (a button that opens and closes a list of name/value rows with Remove, `users.js`;
 always closed at first, also when the user already has attributes) are free names and values, never validated; every one becomes a top-level claim in
 the user's ID token. Saving replaces the whole list. The identity provider stores a value typed as a
@@ -116,6 +119,32 @@ text). Claims the identity provider sets itself can't be replaced by an attribut
 
 The admin has no names, email or attributes: the edit page doesn't show them and the API ignores them.
 Changing only these fields logs nobody out; the token has the new values at the next refresh.
+
+### User groups
+
+`/user-groups` (`UserGroupsController`), below Users in the Settings menu and, like it, absent with an external
+IdP. The groups and their members live in `selfieproxy-identity-provider` (`UserGroupStore`, `User.groups`), the
+groups of a server in `WebConfig.groups`. Everything refers to a group by its random id, never its name, so a
+rename changes one record and a new group with an old name doesn't inherit its access.
+
+- **Administrators** is built in: only the admin is in it, it can't be changed, and its name can't be used (all
+  enforced by the identity provider). It has no id and isn't stored. The portal doesn't show it anywhere; only the
+  token has it. The admin can open every server without it.
+- A group's members can be chosen on its own page and on each user's page. The group page sends the whole list
+  (`/internal/user-groups/{id}/members`), which returns who was added or taken out, and only their sessions end.
+- A server has zero or more groups; a user needs one of them. **None means only the admin gets in**, never
+  everyone. That is also how servers and users from before user groups existed behave.
+- Only for `WebAuthMethod.SSO`. The groups are kept when another method is selected, but only sent to
+  boringproxy (`sso-groups`, `TunnelMapper`) under SSO.
+- `ServerForm.webGroupsShown` tells "nothing ticked" apart from a page without the checkboxes (external IdP, or
+  the identity provider unreachable), which keeps the stored groups.
+- Changing a user's groups ends their boringproxy sessions (`UsersController.endSessions`). They are still logged
+  in at the identity provider, so the next request silently gets a session with the new groups.
+- Removing a group takes it off all users and servers and ends its members' sessions. The live tunnels keep the
+  id until they are next recreated, which is harmless: nobody has it any more.
+- An already open WebSocket or download isn't cut off when access is taken away.
+
+### Enabling and disabling a User
 
 A User's edit page (never the admin's) has an **Enabled** switch (`.switch` in style.css, a real
 checkbox). Saving it off:
@@ -131,7 +160,7 @@ checkbox). Saving it off:
 Removing a User, renaming one or changing their password also ends their sessions at once the same
 way (the user's call, 2026-12-17). Not for the admin row: changing the admin's own password from
 this page would otherwise log the admin out of the portal mid-edit. Enabling again restores nothing;
-the user simply logs in. `disabled`, the names, email and attributes are in the configuration export/import (`BackupUser`;
+the user simply logs in. `disabled`, the names, email, attributes and user groups are in the configuration export/import (`BackupUser`;
 `disabled` absent in older exports = enabled, `attributes` absent = an existing user keeps its profile); `lastLoginAt` is not, it's history rather than configuration.
 
 ## Domains
@@ -359,7 +388,8 @@ own enable checkbox -- toggling one on/off never touches the others' fields or t
 An exclusive four-way radio group (`WebAuthMethod`), in this fixed order, defaulting to the first
 for a new Server (`ServerController.newServer`):
 
-1. **Protected by Selfie Proxy login (recommended)** (`SSO`) -- boringproxy's single sign on gate.
+1. **Protected by Selfie Proxy login (recommended)** (`SSO`) -- boringproxy's single sign on gate, with
+   the user groups that get in (see "User groups").
 2. **Protected with basic authentication** (`BASIC`) -- Username + Password.
 3. **Protected with token header** (`TOKEN`) -- Header name + Token.
 4. **Not protected** (`NONE`).
@@ -611,6 +641,12 @@ this section is the portal-side UI behavior.
 Everything below is how that's done -- a single ZIP covering every Homelab, Server, and Local
 Website (including each site's actual files), and an import wizard that reviews what's new versus
 what already exists, item by item, before anything is applied.
+
+User groups are exported with their ids (`BackupManifest.userGroups`, `BackupUser.groups`, `WebConfig.groups`). An
+import matches them by id, then by name, else creates them (`/internal/user-groups-import`), and translates the
+ids in the imported users and servers. A partial import brings in only the groups the chosen items use; "Replace
+all" removes the current groups and imports all of them. An export from before user groups (null) leaves an
+existing user's groups as they are; its servers are for the admin only.
 
 "Export configuration" and "Import configuration" are two separate pages, each its own entry in
 the topbar's Settings menu (not a nav tab) -- exporting and importing are different enough

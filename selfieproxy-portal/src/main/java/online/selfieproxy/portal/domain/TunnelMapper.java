@@ -93,7 +93,7 @@ public class TunnelMapper {
 				token ? web.tokenHeaderName() : null,
 				token ? credentials.decrypt(web.tokenValue()) : null,
 				exemptPaths(web, authMethod),
-				null, null);
+				null, null, userGroups(web, authMethod));
 		return new ProtocolTunnel(server.fqdn(), request);
 	}
 
@@ -109,6 +109,11 @@ public class TunnelMapper {
 			return null;
 		}
 		return String.join("\n", web.authExemptPathsOrEmpty());
+	}
+
+	/** One text with a line for each id, like the exceptions. Null means only the admin gets in. */
+	private String userGroups(WebConfig web, WebAuthMethod authMethod) {
+		return authMethod == WebAuthMethod.SSO && !web.groupsOrEmpty().isEmpty() ? String.join("\n", web.groupsOrEmpty()) : null;
 	}
 
 	/** allowExternalTcp false binds the tunnel's listener to 127.0.0.1 on the server host -- never internet-reachable, only selfieproxy-remote-console (network_mode: host) can dial it. */

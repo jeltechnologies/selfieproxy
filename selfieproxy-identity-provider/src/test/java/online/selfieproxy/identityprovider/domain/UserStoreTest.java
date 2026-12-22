@@ -38,7 +38,7 @@ class UserStoreTest {
 	void everyChangeKeepsTheProfile() {
 		UserStore store = new UserStore(dir.resolve("users.json").toString());
 		store.add(new User("alice", null, false, null, "legacy").withProfile("Alice", "Jansen", "alice@example.com",
-				Map.of("familie_archief_person_nr", 123)));
+				Map.of("familie_archief_person_nr", 123)).withGroups(List.of("g1", "g2")));
 		store.recordLogin("alice", Instant.now());
 		store.setDisabled("alice", true);
 		store.migrateLegacyToBcrypt("alice", "hash");
@@ -50,6 +50,7 @@ class UserStoreTest {
 		assertEquals("Jansen", user.lastName());
 		assertEquals("alice@example.com", user.email());
 		assertEquals(Map.of("familie_archief_person_nr", 123), user.attributes());
+		assertEquals(List.of("g1", "g2"), List.copyOf(user.groups()));
 	}
 
 	@Test

@@ -42,7 +42,7 @@
 				<div class="field">
 					<label for="password">Password</label>
 					<div class="secret-input-wrap">
-						<input type="password" id="password" name="password" required minlength="12">
+						<input type="password" id="password" name="password" required minlength="10">
 						<button type="button" class="icon-button password-toggle" data-for="password" title="Show password" aria-label="Show password">
 							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
 						</button>
@@ -52,7 +52,7 @@
 				<div class="field">
 					<label for="confirmPassword">Confirm password</label>
 					<div class="secret-input-wrap">
-						<input type="password" id="confirmPassword" name="confirmPassword" required minlength="12">
+						<input type="password" id="confirmPassword" name="confirmPassword" required minlength="10">
 						<button type="button" class="icon-button password-toggle" data-for="confirmPassword" title="Show password" aria-label="Show password">
 							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
 						</button>
@@ -70,7 +70,6 @@
 			</div>
 
 			<div th:unless="${isNew}">
-				<h2>Change password</h2>
 				<p class="muted">Leave blank to keep the current password.</p>
 
 				<div class="field" th:if="${isAdminRow}">
@@ -86,7 +85,7 @@
 				<div class="field">
 					<label for="newPassword">New password</label>
 					<div class="secret-input-wrap">
-						<input type="password" id="newPassword" name="newPassword" minlength="12">
+						<input type="password" id="newPassword" name="newPassword" th:attr="minlength=${isAdminRow} ? 12 : 10">
 						<button type="button" class="icon-button password-toggle" data-for="newPassword" title="Show password" aria-label="Show password">
 							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
 						</button>
@@ -96,7 +95,7 @@
 				<div class="field">
 					<label for="confirmNewPassword">Confirm new password</label>
 					<div class="secret-input-wrap">
-						<input type="password" id="confirmNewPassword" name="confirmNewPassword" minlength="12">
+						<input type="password" id="confirmNewPassword" name="confirmNewPassword" th:attr="minlength=${isAdminRow} ? 12 : 10">
 						<button type="button" class="icon-button password-toggle" data-for="confirmNewPassword" title="Show password" aria-label="Show password">
 							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
 						</button>
@@ -133,6 +132,14 @@
 					</template>
 				</div>
 			</div>
+
+			<fieldset class="user-groups" th:unless="${isAdminRow or #lists.isEmpty(userGroups)}">
+				<legend><h2>User groups</h2></legend>
+				<label class="auth-method-option" th:each="g : ${userGroups}">
+					<input type="checkbox" name="groups" th:value="${g.id()}" th:checked="${#lists.contains(selectedGroups, g.id())}">
+					<span th:text="${g.name()}"></span>
+				</label>
+			</fieldset>
 
 			<div class="button-panel">
 				<button type="submit" class="button">OK</button>

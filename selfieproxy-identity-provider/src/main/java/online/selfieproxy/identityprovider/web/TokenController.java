@@ -7,6 +7,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -38,6 +39,8 @@ import online.selfieproxy.identityprovider.domain.IdpSessionService;
 import online.selfieproxy.identityprovider.domain.Login;
 import online.selfieproxy.identityprovider.domain.SigningKeyProvider;
 import online.selfieproxy.identityprovider.domain.User;
+import online.selfieproxy.identityprovider.domain.UserGroup;
+import online.selfieproxy.identityprovider.domain.UserGroupStore;
 import online.selfieproxy.identityprovider.domain.UserStore;
 
 /**
@@ -57,21 +60,25 @@ public class TokenController {
 	 * but would make the token invalid or unreadable for a client.
 	 */
 	private static final Set<String> RESERVED_CLAIMS = Set.of("iss", "sub", "aud", "iat", "exp", "is_admin", "auth_time",
-			"name", "preferred_username", "nbf", "nonce", "at_hash", "_claim_names", "_claim_sources");
+			"name", "preferred_username", "groups", "group_ids",
+			"nbf", "nonce", "at_hash", "_claim_names", "_claim_sources");
 
 	private final AuthorizationService authorizationService;
 	private final SigningKeyProvider signingKeyProvider;
 	private final SsoProperties ssoProperties;
 	private final IdpSessionService idpSessionService;
 	private final UserStore userStore;
+	private final UserGroupStore userGroupStore;
 
 	public TokenController(AuthorizationService authorizationService, SigningKeyProvider signingKeyProvider,
-			SsoProperties ssoProperties, IdpSessionService idpSessionService, UserStore userStore) {
+			SsoProperties ssoProperties, IdpSessionService idpSessionService, UserStore userStore,
+			UserGroupStore userGroupStore) {
 		this.authorizationService = authorizationService;
 		this.signingKeyProvider = signingKeyProvider;
 		this.ssoProperties = ssoProperties;
 		this.idpSessionService = idpSessionService;
 		this.userStore = userStore;
+		this.userGroupStore = userGroupStore;
 	}
 
 	@PostMapping(value = "/token", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
@@ -167,6 +174,8 @@ public class TokenController {
 					.filter(Objects::nonNull).collect(Collectors.joining(" "));
 			name = fullName.isEmpty() ? name : fullName;
 		}
+		Set<String> groupIds = user.map(User::groups).orElse(Set.of());
+		List<UserGroup> groups = userGroupStore.list().stream().filter(g -> groupIds.contains(g.id())).toList();
 		claims
 				.issuer(ssoProperties.issuerUrl())
 				.subject(login.username())
@@ -176,6 +185,9 @@ public class TokenController {
 				.claim("name", name)
 				.claim("preferred_username", login.username())
 				.claim("is_admin", login.admin())
+				// group_ids is for boringproxy, groups for any other program.
+				.claim("groups", login.admin() ? List.of(UserGroup.ADMINISTRATORS) : groups.stream().map(UserGroup::name).toList())
+				.claim("group_ids", groups.stream().map(UserGroup::id).toList())
 				.claim("auth_time", login.authenticatedAt().getEpochSecond());
 
 		JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(rsaKey.getKeyID()).build();

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -32,6 +33,7 @@ import online.selfieproxy.portal.boringproxy.BoringProxyClient;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
 import online.selfieproxy.portal.identityprovider.dto.CreateUserRequestDto;
 import online.selfieproxy.portal.identityprovider.dto.UpdateUserRequestDto;
+import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
 import online.selfieproxy.portal.identityprovider.dto.UserResultDto;
 import online.selfieproxy.portal.identityprovider.dto.UserSummaryDto;
 
@@ -60,31 +62,39 @@ public class UsersController {
 	}
 
 	/** One row of the Users list. lastLogin is ISO-8601 for the browser, lastLoginText its UTC fallback; both null if never. */
-	public record UserRow(String username, String name, String email, boolean isAdmin, boolean disabled, String lastLogin, String lastLoginText,
+	public record UserRow(String username, String name, String email, String groups, boolean isAdmin, boolean disabled, String lastLogin, String lastLoginText,
 			String session) {
 	}
 
 	@GetMapping("/users")
 	public String list(Model model) {
 		List<UserSummaryDto> all = identityProviderClient.listUsers();
+		Map<String, String> groupNames = identityProviderClient.listUserGroups().stream()
+				.collect(Collectors.toMap(UserGroupDto::id, UserGroupDto::name, (a, b) -> a, LinkedHashMap::new));
 		Instant now = Instant.now();
 		List<UserRow> rows = all.stream()
 				.sorted(Comparator.comparing((UserSummaryDto u) -> !u.isAdmin()).thenComparing(UserSummaryDto::username))
-				.map(u -> row(u, now))
+				.map(u -> row(u, groupNames, now))
 				.toList();
 
 		model.addAttribute("users", rows);
 		return "users";
 	}
 
-	private static UserRow row(UserSummaryDto user, Instant now) {
+	private static UserRow row(UserSummaryDto user, Map<String, String> groupNames, Instant now) {
 		Instant lastLogin = user.lastLoginAt();
-		return new UserRow(user.username(), fullName(user), user.email(), user.isAdmin(), user.disabled(),
+		return new UserRow(user.username(), fullName(user), user.email(), groupsText(user, groupNames), user.isAdmin(), user.disabled(),
 				lastLogin == null ? null : lastLogin.toString(), lastLogin == null ? null : DISPLAY.format(lastLogin),
 				sessionText(user, now));
 	}
 
-	private static String fullName(UserSummaryDto user) {
+	private static String groupsText(UserSummaryDto user, Map<String, String> groupNames) {
+		return user.isAdmin() ? "" : groupNames.entrySet().stream()
+				.filter(group -> user.groups() != null && user.groups().contains(group.getKey()))
+				.map(Map.Entry::getValue).collect(Collectors.joining(", "));
+	}
+
+	static String fullName(UserSummaryDto user) {
 		return Stream.of(user.firstName(), user.lastName()).filter(Objects::nonNull).collect(Collectors.joining(" "));
 	}
 
@@ -142,6 +152,16 @@ public class UsersController {
 		return rows;
 	}
 
+	private void addGroups(Model model, List<String> selected) {
+		model.addAttribute("userGroups", identityProviderClient.listUserGroups());
+		model.addAttribute("selectedGroups", selected == null ? List.of() : selected);
+	}
+
+	private static List<String> submittedGroups(HttpServletRequest request) {
+		String[] groups = request.getParameterValues("groups");
+		return groups == null ? List.of() : List.of(groups);
+	}
+
 	private static Map<String, Object> toMap(List<AttributeRow> rows) {
 		Map<String, Object> attributes = new LinkedHashMap<>();
 		rows.forEach(row -> attributes.put(row.name().trim(), row.value()));
@@ -167,6 +187,7 @@ public class UsersController {
 		model.addAttribute("isAdminRow", false);
 		model.addAttribute("username", "");
 		addProfile(model, "", "", "", List.of());
+		addGroups(model, null);
 		return "edit-user";
 	}
 
@@ -182,8 +203,9 @@ public class UsersController {
 		model.addAttribute("username", username);
 
 		UserResultDto result = identityProviderClient
-				.createUser(new CreateUserRequestDto(username, password, confirmPassword, firstName, lastName, email, toMap(attributes)));
+				.createUser(new CreateUserRequestDto(username, password, confirmPassword, firstName, lastName, email, toMap(attributes), submittedGroups(request)));
 		if (!result.success()) {
+			addGroups(model, submittedGroups(request));
 			model.addAttribute("errors", result.errors());
 			return "edit-user";
 		}
@@ -204,6 +226,7 @@ public class UsersController {
 		model.addAttribute("username", username);
 		model.addAttribute("enabled", !user.get().disabled());
 		addProfile(model, user.get().firstName(), user.get().lastName(), user.get().email(), toRows(user.get().attributes()));
+		addGroups(model, user.get().groups());
 		return "edit-user";
 	}
 
@@ -234,17 +257,21 @@ public class UsersController {
 		Boolean disabled = isAdminRow ? null : !enabled;
 		UserResultDto result = identityProviderClient.updateUser(username,
 				isAdminRow
-						? new UpdateUserRequestDto(newUsername, currentPassword, newPassword, confirmNewPassword, null, null, null, null, null)
+						? new UpdateUserRequestDto(newUsername, currentPassword, newPassword, confirmNewPassword, null, null, null, null, null, null)
 						: new UpdateUserRequestDto(newUsername, currentPassword, newPassword, confirmNewPassword, disabled,
-								firstName, lastName, email, toMap(attributes)));
+								firstName, lastName, email, toMap(attributes), submittedGroups(request)));
 		if (!result.success()) {
+			addGroups(model, submittedGroups(request));
 			model.addAttribute("errors", result.errors());
 			return "edit-user";
 		}
 		boolean changingPassword = !newPassword.isEmpty() || !confirmNewPassword.isEmpty();
 		// Left empty, the email became the username.
 		boolean renamed = !(newUsername.isBlank() ? email : newUsername).trim().equals(username);
-		if (!isAdminRow && (!enabled || changingPassword || renamed)) {
+		// The user stays logged in at identity-provider, so the next request silently starts a session with the new groups.
+		boolean groupsChanged = !Set.copyOf(submittedGroups(request))
+				.equals(user.get().groups() == null ? Set.of() : Set.copyOf(user.get().groups()));
+		if (!isAdminRow && (!enabled || changingPassword || renamed || groupsChanged)) {
 			endSessions(username);
 		}
 		return "redirect:/users";

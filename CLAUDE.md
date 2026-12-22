@@ -81,6 +81,8 @@ runtime config/volumes they use:
 │       │                            # (markers, see LocalWebsiteDemoBootstrap -- independently tracked so
 │       │                            # deleting one of the two default Local Websites doesn't recreate it),
 │       │                            # sso-signing-key.pem (selfieproxy-identity-provider's self-provisioned RSA key),
+│       │                            # user-groups.json (UserGroupStore -- id and name only; users.json and servers.json
+│       │                            # refer to the ids),
 │       │                            # login-sessions.json (IdpSessionService -- current logins, token hashes only),
 │       │                            # remote-console-settings.json (TerminalSettingsStore -- SSH console
 │       │                            # font/theme settings, written by selfieproxy-remote-console's own
@@ -261,9 +263,14 @@ names and values); there is no separate id, `username` is the only key and the t
 in with either username or email. All of these end up in the ID token (`TokenController.mintIdToken`),
 every attribute as a top-level claim -- eg. the numeric `familie_archief_person_nr` the user's family
 archive needs. The admin has none of them. So far only boringproxy receives that token; it isn't passed
-on to the server behind it. Like the admin
+on to the server behind it.
+A User can also be in any number of **user groups** (`User.groups`, ids from `data/selfieproxy/user-groups.json`,
+`UserGroupStore`), which decide what servers protected with single sign on they can open: one shared group is
+enough, and a server without groups is for the admin only. Administrators is built in, holds only the admin and
+can't be changed or imitated. The token has `groups` (names, `["Administrators"]` for the admin) and `group_ids`
+(for boringproxy). See `selfieproxy-portal/CLAUDE.md`'s "User groups". Not used with an external IdP. Like the admin
 record's absence from exports, though, `data/selfieproxy/users.json`'s non-admin Users *are* included in a
-configuration export/import (username + bcrypt hash + `disabled` + names, email and attributes, never `lastLoginAt`; a Keycloak-migrated user who hasn't logged in yet carries `legacyPasswordHash` instead of the bcrypt hash, through the IdP's `/internal/users-export`/
+configuration export/import (username + bcrypt hash + `disabled` + names, email, attributes and user groups, never `lastLoginAt`; a Keycloak-migrated user who hasn't logged in yet carries `legacyPasswordHash` instead of the bcrypt hash, through the IdP's `/internal/users-export`/
 `/internal/users-import`, see `selfieproxy-portal/CLAUDE.md`'s "Backup and restore"), and the file is
 irrelevant whenever `OIDC_ISSUER_URL` is set — an external IdP means Selfie Proxy no longer
 controls who can authenticate at all, so the Users list itself is hidden from the Settings menu in

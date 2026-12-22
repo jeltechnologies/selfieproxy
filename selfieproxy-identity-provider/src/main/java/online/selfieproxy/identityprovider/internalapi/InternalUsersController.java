@@ -25,6 +25,8 @@ import online.selfieproxy.identityprovider.domain.IdpSessionService.ActiveLogin;
 import online.selfieproxy.identityprovider.domain.LegacyPasswordVerifier;
 import online.selfieproxy.identityprovider.domain.PasswordPolicy;
 import online.selfieproxy.identityprovider.domain.User;
+import online.selfieproxy.identityprovider.domain.UserGroup;
+import online.selfieproxy.identityprovider.domain.UserGroupStore;
 import online.selfieproxy.identityprovider.domain.UserProfiles;
 import online.selfieproxy.identityprovider.domain.UserStore;
 import online.selfieproxy.identityprovider.domain.UserStore.TakenException;
@@ -51,15 +53,19 @@ import online.selfieproxy.identityprovider.internalapi.dto.UserSummaryDto;
 @RestController
 public class InternalUsersController {
 
+	private static final String UNKNOWN_GROUP = "A selected user group no longer exists.";
+
 	private final UserStore userStore;
+	private final UserGroupStore userGroupStore;
 	private final AdminUserStore adminUserStore;
 	private final PasswordEncoder passwordEncoder;
 	private final PasswordPolicy passwordPolicy;
 	private final IdpSessionService idpSessionService;
 
-	public InternalUsersController(UserStore userStore, AdminUserStore adminUserStore, PasswordEncoder passwordEncoder,
+	public InternalUsersController(UserStore userStore, UserGroupStore userGroupStore, AdminUserStore adminUserStore, PasswordEncoder passwordEncoder,
 			PasswordPolicy passwordPolicy, IdpSessionService idpSessionService) {
 		this.userStore = userStore;
+		this.userGroupStore = userGroupStore;
 		this.adminUserStore = adminUserStore;
 		this.passwordEncoder = passwordEncoder;
 		this.passwordPolicy = passwordPolicy;
@@ -94,14 +100,14 @@ public class InternalUsersController {
 	private static UserSummaryDto adminSummary(AdminUser admin, Map<String, ActiveLogin> active) {
 		ActiveLogin login = active.get(admin.username());
 		return new UserSummaryDto(admin.username(), true, false, admin.lastLoginAt(),
-				login == null ? null : login.endsAt(), login != null && login.rememberMe(), null, null, null, null);
+				login == null ? null : login.endsAt(), login != null && login.rememberMe(), null, null, null, null, null);
 	}
 
 	private static UserSummaryDto userSummary(User user, Map<String, ActiveLogin> active) {
 		ActiveLogin login = user.disabled() ? null : active.get(user.username());
 		return new UserSummaryDto(user.username(), false, user.disabled(), user.lastLoginAt(),
 				login == null ? null : login.endsAt(), login != null && login.rememberMe(),
-				user.firstName(), user.lastName(), user.email(), user.attributes());
+				user.firstName(), user.lastName(), user.email(), user.attributes(), List.copyOf(user.groups()));
 	}
 
 	@PostMapping("/internal/users")
@@ -112,8 +118,11 @@ public class InternalUsersController {
 		if (identityError != null) {
 			return UserResultDto.failure(List.of(identityError));
 		}
+		if (hasUnknownGroup(request.groups())) {
+			return UserResultDto.failure(List.of(UNKNOWN_GROUP));
+		}
 
-		List<String> errors = passwordPolicy.validate(request.password(), request.confirmPassword(), (String) null);
+		List<String> errors = passwordPolicy.validate(request.password(), request.confirmPassword(), false);
 		if (!errors.isEmpty()) {
 			return UserResultDto.failure(errors);
 		}
@@ -121,7 +130,8 @@ public class InternalUsersController {
 		try {
 			userStore.add(new User(username, passwordEncoder.encode(request.password()))
 					.withProfile(UserProfiles.blankToNull(request.firstName()), UserProfiles.blankToNull(request.lastName()),
-							email, request.attributes() == null ? null : UserProfiles.attributes(request.attributes())));
+							email, request.attributes() == null ? null : UserProfiles.attributes(request.attributes()))
+					.withGroups(request.groups() == null ? List.of() : request.groups()));
 		} catch (TakenException e) {
 			return UserResultDto.failure(List.of(e.getMessage()));
 		}
@@ -141,6 +151,9 @@ public class InternalUsersController {
 		if (identityError != null) {
 			return ResponseEntity.ok(UserResultDto.failure(List.of(identityError)));
 		}
+		if (!isAdminRow && hasUnknownGroup(request.groups())) {
+			return ResponseEntity.ok(UserResultDto.failure(List.of(UNKNOWN_GROUP)));
+		}
 
 		String newPassword = request.newPassword() == null ? "" : request.newPassword();
 		String confirmNewPassword = request.confirmNewPassword() == null ? "" : request.confirmNewPassword();
@@ -156,16 +169,10 @@ public class InternalUsersController {
 				if (!passwordEncoder.matches(currentPassword, adminUser.passwordHash())) {
 					return ResponseEntity.ok(UserResultDto.failure(List.of("Current password is incorrect.")));
 				}
-				List<String> errors = passwordPolicy.validate(newPassword, confirmNewPassword, adminUser);
-				if (!errors.isEmpty()) {
-					return ResponseEntity.ok(UserResultDto.failure(errors));
-				}
-			} else {
-				User user = userStore.find(username).orElseThrow();
-				List<String> errors = passwordPolicy.validate(newPassword, confirmNewPassword, user.passwordHash());
-				if (!errors.isEmpty()) {
-					return ResponseEntity.ok(UserResultDto.failure(errors));
-				}
+			}
+			List<String> errors = passwordPolicy.validate(newPassword, confirmNewPassword, isAdminRow);
+			if (!errors.isEmpty()) {
+				return ResponseEntity.ok(UserResultDto.failure(errors));
 			}
 		}
 
@@ -179,6 +186,9 @@ public class InternalUsersController {
 					User changed = user.withUsername(newUsername)
 							.withProfile(UserProfiles.blankToNull(request.firstName()), UserProfiles.blankToNull(request.lastName()),
 									email, request.attributes() == null ? user.attributes() : UserProfiles.attributes(request.attributes()));
+					if (request.groups() != null) {
+						changed = changed.withGroups(request.groups());
+					}
 					if (passwordHash != null) {
 						changed = changed.withCredentials(passwordHash, null);
 					}
@@ -201,7 +211,7 @@ public class InternalUsersController {
 		return userStore.list().stream()
 				.sorted(Comparator.comparing(User::username))
 				.map(u -> new UserExportDto(u.username(), u.passwordHash(), u.disabled(), u.legacyPasswordHash(),
-						u.firstName(), u.lastName(), u.email(), u.attributes()))
+						u.firstName(), u.lastName(), u.email(), u.attributes(), List.copyOf(u.groups())))
 				.toList();
 	}
 
@@ -236,6 +246,9 @@ public class InternalUsersController {
 		String legacyPasswordHash = bcrypt ? null : request.legacyPasswordHash();
 		UnaryOperator<User> restore = user -> {
 			User restored = user.withCredentials(passwordHash, legacyPasswordHash).withDisabled(request.disabled());
+			if (request.groups() != null) {
+				restored = restored.withGroups(request.groups().stream().filter(id -> !hasUnknownGroup(List.of(id))).toList());
+			}
 			return request.attributes() == null ? restored
 					: restored.withProfile(request.firstName(), request.lastName(), email, request.attributes());
 		};
@@ -252,6 +265,11 @@ public class InternalUsersController {
 			idpSessionService.endLoginsOf(username);
 		}
 		return UserResultDto.ok();
+	}
+
+	/** Eg. removed in another browser tab in the meantime. */
+	private boolean hasUnknownGroup(List<String> groups) {
+		return groups != null && !userGroupStore.list().stream().map(UserGroup::id).toList().containsAll(groups);
 	}
 
 	private static boolean isBcryptHash(String hash) {

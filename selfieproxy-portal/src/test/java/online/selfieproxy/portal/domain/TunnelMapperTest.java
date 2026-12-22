@@ -42,6 +42,17 @@ class TunnelMapperTest {
 	}
 
 	@Test
+	void userGroupsReachBoringproxyOnlyWithTheSelfieProxyLogin() {
+		for (WebAuthMethod method : WebAuthMethod.values()) {
+			Server server = serverWith(method, null).withUserGroups(List.of("g1", "g2"));
+			String sent = mapper().tunnelPlans(server, "admin").get(ServerProtocol.WEB).request().ssoGroups();
+			assertEquals(method == WebAuthMethod.SSO ? "g1\ng2" : null, sent);
+			assertEquals(List.of("g1", "g2"), server.withoutSecrets().web().groups());
+		}
+		assertNull(mapper().tunnelPlans(serverWith(WebAuthMethod.SSO, null), "admin").get(ServerProtocol.WEB).request().ssoGroups());
+	}
+
+	@Test
 	void anEmptyListSendsNothingAtAll() {
 		TunnelMapper.ProtocolTunnel plan = mapper()
 				.tunnelPlans(serverWith(WebAuthMethod.SSO, List.of()), "admin")

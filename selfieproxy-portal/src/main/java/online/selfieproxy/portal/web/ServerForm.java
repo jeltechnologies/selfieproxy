@@ -21,7 +21,8 @@ import online.selfieproxy.portal.domain.WebAuthMethod;
  * repeatable target/public port/description triples, rendered as table rows (see edit-server.html);
  * Spring binds these from same-named, repeated &lt;input&gt;s in document order, so
  * portForwardingTargetPort.get(i)/portForwardingPublicPort.get(i)/portForwardingDescription.get(i)
- * are always the i-th entry.
+ * are always the i-th entry. webGroups holds the ids of the user groups ticked; webGroupsShown tells
+ * none being ticked apart from a page that couldn't show them.
  */
 public record ServerForm(
 		String subdomain,
@@ -38,6 +39,8 @@ public record ServerForm(
 		String webTokenHeaderName,
 		String webTokenValue,
 		List<String> webAuthExemptPaths,
+		List<String> webGroups,
+		Boolean webGroupsShown,
 		// Terminal row
 		Boolean terminalEnabled,
 		Integer terminalPort,

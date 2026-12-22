@@ -16,6 +16,7 @@ import java.util.function.UnaryOperator;
  * @param tokenHeaderName header carrying the static token, null meaning {@code Authorization} -- see checkTunnelAuth in the reverse proxy's http_proxy.go
  * @param tokenValue      the static token itself, encrypted at rest alongside basicPassword
  * @param authExemptPaths URL path patterns that bypass whichever gate is selected, null or empty meaning "no exceptions" -- see {@link #authExemptPathsOrEmpty()}
+ * @param groups          ids of the user groups that may use this Server under {@link WebAuthMethod#SSO}, null or empty meaning only the admin -- see {@link #groupsOrEmpty()}
  */
 public record WebConfig(
 		Protocol protocol,
@@ -25,7 +26,26 @@ public record WebConfig(
 		String basicPassword,
 		String tokenHeaderName,
 		String tokenValue,
-		List<String> authExemptPaths) {
+		List<String> authExemptPaths,
+		List<String> groups) {
+
+	public WebConfig(Protocol protocol, int port, WebAuthMethod authMethod, String basicUsername, String basicPassword,
+			String tokenHeaderName, String tokenValue, List<String> authExemptPaths) {
+		this(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, authExemptPaths, null);
+	}
+
+	/**
+	 * Empty means that only the admin gets in, never everyone. Like the exceptions, kept when another
+	 * authentication method is selected, which doesn't use them.
+	 */
+	public List<String> groupsOrEmpty() {
+		return groups == null ? List.of() : groups;
+	}
+
+	public WebConfig withGroups(List<String> newGroups) {
+		return new WebConfig(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, authExemptPaths,
+				newGroups);
+	}
 
 	/**
 	 * Records written before authMethod existed are migrated on read (see {@link WebAuthMigration}),
@@ -67,12 +87,12 @@ public record WebConfig(
 	 * host's NetworkServiceCredentialCipher key and would be undecryptable anywhere else anyway.
 	 */
 	public WebConfig withoutSecret() {
-		return new WebConfig(protocol, port, authMethod, basicUsername, null, tokenHeaderName, null, authExemptPaths);
+		return new WebConfig(protocol, port, authMethod, basicUsername, null, tokenHeaderName, null, authExemptPaths, groups);
 	}
 
 	/** Same settings with both credential slots passed through transform -- see Server.mapSecrets. */
 	public WebConfig mapSecrets(UnaryOperator<String> transform) {
 		return new WebConfig(protocol, port, authMethod, basicUsername, transform.apply(basicPassword), tokenHeaderName,
-				transform.apply(tokenValue), authExemptPaths);
+				transform.apply(tokenValue), authExemptPaths, groups);
 	}
 }

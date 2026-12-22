@@ -8,7 +8,7 @@
 		<section class="page-header">
 			<div>
 				<h1>Users</h1>
-				<p class="muted">Users can log in to every server with single sign on. Only the admin user can make changes to Selfie Proxy through this portal.</p>
+				<p class="muted">Users can open the servers that their user groups have access to. Only the admin user can make changes to Selfie Proxy through this portal.</p>
 				<p class="muted">For security reasons, we recommend accessing servers as a regular user and reserving the admin user for administering Selfie Proxy itself.</p>
 			</div>
 			<a class="button" th:href="@{/users/new}">Add</a>
@@ -20,6 +20,7 @@
 					<th>User name</th>
 					<th>Name</th>
 					<th>Email</th>
+					<th>User groups</th>
 					<th>Last login</th>
 					<th>Session</th>
 					<th></th>
@@ -33,6 +34,7 @@
 					</td>
 					<td th:text="${u.name()}"></td>
 					<td th:text="${u.email()}"></td>
+					<td th:text="${u.groups()}"></td>
 					<td>
 						<time class="local-time" th:if="${u.lastLogin() != null}" th:attr="datetime=${u.lastLogin()}" th:text="${u.lastLoginText()}"></time>
 						<span class="muted" th:if="${u.lastLogin() == null}">Never</span>

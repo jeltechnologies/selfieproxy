@@ -82,7 +82,7 @@ public class ChangePasswordController {
 		}
 		model.addAttribute("username", trimmedUsername);
 
-		List<String> errors = passwordPolicy.validate(newPassword, confirmNewPassword, adminUser);
+		List<String> errors = passwordPolicy.validate(newPassword, confirmNewPassword, true);
 		if (!errors.isEmpty()) {
 			model.addAttribute("errors", errors);
 			return "change-password";

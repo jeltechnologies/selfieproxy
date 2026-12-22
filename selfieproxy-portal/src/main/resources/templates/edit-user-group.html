@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(title=${isNew} ? 'Add user group - Selfie Proxy' : 'Edit user group - Selfie Proxy')}"></head>
+<body>
+	<header th:replace="~{fragments/layout :: topbar(active='user-groups')}"></header>
+
+	<main class="page">
+		<h1 th:text="${isNew} ? 'Add user group' : 'Edit ' + ${originalName}"></h1>
+
+		<ul class="errors" th:if="${error != null}">
+			<li th:text="${error}"></li>
+		</ul>
+
+		<form method="post" th:action="${isNew} ? @{/user-groups/new} : @{/user-groups/{id}/edit(id=${id})}">
+			<div class="field">
+				<label for="name">Name</label>
+				<input type="text" id="name" name="name" th:value="${name}" required autofocus maxlength="100">
+			</div>
+
+			<fieldset class="user-groups" th:unless="${#lists.isEmpty(users)}">
+				<legend>Users</legend>
+				<label class="auth-method-option" th:each="u : ${users}">
+					<input type="checkbox" name="users" th:value="${u.username()}" th:checked="${u.selected()}">
+					<span th:text="${u.label()}"></span>
+				</label>
+			</fieldset>
+
+			<div class="button-panel">
+				<button type="submit" class="button">OK</button>
+				<button type="button" id="remove-button" class="button button-danger" th:unless="${isNew}">Remove</button>
+				<a class="button button-cancel" th:href="@{/user-groups}">Cancel</a>
+			</div>
+		</form>
+
+		<form id="delete-form" method="post" th:unless="${isNew}" th:action="@{/user-groups/{id}/delete(id=${id})}">
+		</form>
+	</main>
+
+	<div id="confirm-overlay" class="overlay">
+		<div class="overlay-card">
+			<p>Remove this user group? Its users lose access to the servers they could only open through this group. This cannot be undone.</p>
+			<button type="button" id="confirm-remove" class="button button-danger">Remove</button>
+			<button type="button" id="cancel-remove" class="button button-cancel">Cancel</button>
+		</div>
+	</div>
+
+	<script th:src="@{/js/users.js}"></script>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

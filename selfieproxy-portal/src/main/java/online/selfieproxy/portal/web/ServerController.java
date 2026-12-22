@@ -9,6 +9,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,6 +18,9 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 
+import online.selfieproxy.portal.config.OidcProperties;
+import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
+import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
 import online.selfieproxy.portal.boringproxy.AgentStatusService;
 import online.selfieproxy.portal.boringproxy.BoringProxyClient;
 import online.selfieproxy.portal.boringproxy.dto.TunnelDto;
@@ -50,6 +55,8 @@ import jakarta.servlet.http.HttpServletRequest;
 @Controller
 public class ServerController {
 
+	private static final Logger log = LoggerFactory.getLogger(ServerController.class);
+
 	/** Well-known/system port range (SSH, HTTPS, ...) that must never be exposed as Port Forwarding's public port. */
 	private static final int RESERVED_PORT_MAX = 1023;
 	/** The highest possible TCP/UDP port number -- applies to every port field on the edit page. */
@@ -71,13 +78,15 @@ public class ServerController {
 	private final HiddenTunnelFqdnAssigner fqdnAssigner;
 	private final GatewayPortsChecker gatewayPortsChecker;
 	private final TunnelRepairService tunnelRepairService;
+	private final IdentityProviderClient identityProviderClient;
+	private final OidcProperties oidcProperties;
 
 	public ServerController(BoringProxyClient boringProxyClient, TunnelMapper tunnelMapper,
 			BoringProxyProperties properties, ServerStore serverStore, NetworkServiceCredentialCipher cipher,
 			ThisServerAgentProperties thisServerAgentProperties, DomainService domainService,
 			AgentStatusService agentStatusService, LastUsedServerDefaultsStore lastUsedServerDefaultsStore,
 			HiddenTunnelFqdnAssigner fqdnAssigner, GatewayPortsChecker gatewayPortsChecker,
-			TunnelRepairService tunnelRepairService) {
+			TunnelRepairService tunnelRepairService, IdentityProviderClient identityProviderClient, OidcProperties oidcProperties) {
 		this.boringProxyClient = boringProxyClient;
 		this.tunnelMapper = tunnelMapper;
 		this.properties = properties;
@@ -90,6 +99,8 @@ public class ServerController {
 		this.fqdnAssigner = fqdnAssigner;
 		this.gatewayPortsChecker = gatewayPortsChecker;
 		this.tunnelRepairService = tunnelRepairService;
+		this.identityProviderClient = identityProviderClient;
+		this.oidcProperties = oidcProperties;
 	}
 
 	@GetMapping("/servers/new")
@@ -111,6 +122,7 @@ public class ServerController {
 		model.addAttribute("homelabs", homelabs);
 		model.addAttribute("homelabOnline", agentStatusService.onlineByAgentName());
 		model.addAttribute("gatewayPortsConfigured", gatewayPortsChecker.isConfigured());
+		addUserGroups(model);
 		return "edit-server";
 	}
 
@@ -129,6 +141,7 @@ public class ServerController {
 		model.addAttribute("homelabOnline", agentStatusService.onlineByAgentName());
 		model.addAttribute("certPending", certPending(server));
 		model.addAttribute("gatewayPortsConfigured", gatewayPortsChecker.isConfigured());
+		addUserGroups(model);
 		return "edit-server";
 	}
 
@@ -146,6 +159,7 @@ public class ServerController {
 			model.addAttribute("homelabs", homelabs());
 			model.addAttribute("homelabOnline", agentStatusService.onlineByAgentName());
 			model.addAttribute("gatewayPortsConfigured", gatewayPortsChecker.isConfigured());
+			addUserGroups(model);
 			return "edit-server";
 		}
 
@@ -153,6 +167,34 @@ public class ServerController {
 		rememberDefaults(server);
 		serverStore.save(server);
 		return "redirect:/servers";
+	}
+
+	/** Null, which hides them, with an external IdP or when identity-provider can't be reached: a server can still be edited then. */
+	private List<UserGroupDto> userGroups() {
+		if (oidcProperties.isExternal()) {
+			return null;
+		}
+		try {
+			return identityProviderClient.listUserGroups();
+		} catch (RuntimeException e) {
+			log.warn("Could not read the user groups: {}", e.getMessage());
+			return null;
+		}
+	}
+
+	private void addUserGroups(Model model) {
+		model.addAttribute("userGroups", userGroups());
+	}
+
+	private List<String> userGroups(ServerForm form, WebConfig previousWeb) {
+		if (!enabled(form.webGroupsShown())) {
+			return previousWeb == null ? null : previousWeb.groups();
+		}
+		List<String> selected = form.webGroups() == null ? List.of() : form.webGroups();
+		List<UserGroupDto> known = userGroups();
+		// One may have been removed while this page was open.
+		return known == null ? selected
+				: selected.stream().filter(id -> known.stream().anyMatch(group -> group.id().equals(id))).toList();
 	}
 
 	private void rememberDefaults(Server server) {
@@ -175,6 +217,7 @@ public class ServerController {
 			model.addAttribute("homelabs", homelabs());
 			model.addAttribute("homelabOnline", agentStatusService.onlineByAgentName());
 			model.addAttribute("gatewayPortsConfigured", gatewayPortsChecker.isConfigured());
+			addUserGroups(model);
 			return "edit-server";
 		}
 
@@ -350,7 +393,7 @@ public class ServerController {
 			List<String> exemptPaths = AuthExemptPaths.parse(form.webAuthExemptPaths());
 			web = new WebConfig(form.webProtocol() != null ? form.webProtocol() : Protocol.HTTPS,
 					form.webPort() != null ? form.webPort() : 0, authMethod,
-					basicUsername, basicPassword, tokenHeaderName, tokenValue, exemptPaths);
+					basicUsername, basicPassword, tokenHeaderName, tokenValue, exemptPaths, userGroups(form, previousWeb));
 		} else {
 			web = null;
 		}

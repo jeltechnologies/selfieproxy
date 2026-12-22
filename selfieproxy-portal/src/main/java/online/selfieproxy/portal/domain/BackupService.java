@@ -16,10 +16,12 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -43,6 +45,7 @@ import online.selfieproxy.portal.config.OidcProperties;
 import online.selfieproxy.portal.config.ThisServerAgentProperties;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
 import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
+import online.selfieproxy.portal.identityprovider.dto.UserGroupResultDto;
 import online.selfieproxy.portal.identityprovider.dto.UserResultDto;
 import online.selfieproxy.portal.identityprovider.dto.UserSummaryDto;
 import online.selfieproxy.portal.security.AgentKeyCrypto;
@@ -181,7 +184,7 @@ public class BackupService {
 				.toList();
 		writeZip(out, new BackupManifest(stripped.version(), stripped.createdAt(), stripped.sourcePrimaryDomain(),
 				stripped.homelabs(), servers, stripped.localWebsites(), stripped.terminalSettings(),
-				stripped.loginScreenSettings(), stripped.users(), AgentKeyCrypto.keyId(recipient)), includeLocalWebsiteFiles,
+				stripped.loginScreenSettings(), stripped.users(), AgentKeyCrypto.keyId(recipient), stripped.userGroups()), includeLocalWebsiteFiles,
 				encryptedCertificates(recipient));
 	}
 
@@ -267,7 +270,7 @@ public class BackupService {
 		String createdAt = ZonedDateTime.now(zone).truncatedTo(ChronoUnit.MILLIS).toString();
 		return new BackupManifest(BackupManifest.CURRENT_VERSION, createdAt,
 				boringProxyProperties.primaryDomain(), homelabNames(), servers, localWebsiteStore.list(),
-				terminalSettingsStore.load(), loginScreenSettingsStore.load(), exportUsers(), null);
+				terminalSettingsStore.load(), loginScreenSettingsStore.load(), exportUsers(), null, exportUserGroups());
 	}
 
 	/** Whether Users take part in export/import at all -- not when an external IdP decides who can log in (see OidcProperties). */
@@ -281,7 +284,13 @@ public class BackupService {
 		}
 		return identityProviderClient.exportUsers().stream()
 				.map(user -> new BackupUser(user.username(), user.passwordHash(), user.disabled(), user.legacyPasswordHash(),
-						user.firstName(), user.lastName(), user.email(), user.attributes()))
+						user.firstName(), user.lastName(), user.email(), user.attributes(), user.groups()))
+				.toList();
+	}
+
+	private List<BackupUserGroup> exportUserGroups() {
+		return !usersSupported() ? List.of() : identityProviderClient.listUserGroups().stream()
+				.map(group -> new BackupUserGroup(group.id(), group.name()))
 				.toList();
 	}
 
@@ -389,7 +398,7 @@ public class BackupService {
 	private static BackupManifest withServers(BackupManifest manifest, List<Server> servers) {
 		return new BackupManifest(manifest.version(), manifest.createdAt(), manifest.sourcePrimaryDomain(),
 				manifest.homelabs(), servers, manifest.localWebsites(), manifest.terminalSettings(),
-				manifest.loginScreenSettings(), manifest.users(), manifest.credentialsKeyId());
+				manifest.loginScreenSettings(), manifest.users(), manifest.credentialsKeyId(), manifest.userGroups());
 	}
 
 	/** Tries the key on the first encrypted credential before anything else, so a wrong key gives one clear error instead of a half-staged import. */
@@ -473,7 +482,7 @@ public class BackupService {
 				manifest.localWebsites().stream().filter(site -> localWebsiteFqdns.contains(site.fqdn())).toList(),
 				manifest.terminalSettings(), manifest.loginScreenSettings(),
 				manifest.usersOrEmpty().stream().filter(user -> users.contains(user.username())).toList(),
-				manifest.credentialsKeyId());
+				manifest.credentialsKeyId(), manifest.userGroups());
 	}
 
 	/**
@@ -491,7 +500,7 @@ public class BackupService {
 		Path stagingDir = stagingRoot.resolve(stagingId);
 		BackupManifest manifest = readManifest(stagingDir);
 		try {
-			return doApplyRestore(manifest, selection, stagingDir);
+			return doApplyRestore(manifest, selection, stagingDir, false);
 		} finally {
 			deleteStagingQuietly(stagingDir);
 		}
@@ -507,7 +516,7 @@ public class BackupService {
 					manifest.localWebsites().stream().map(LocalWebsite::fqdn).toList(),
 					Map.of(),
 					usersSupported() ? manifest.usersOrEmpty().stream().map(BackupUser::username).toList() : List.of());
-			RestoreResult result = doApplyRestore(manifest, everything, stagingDir);
+			RestoreResult result = doApplyRestore(manifest, everything, stagingDir, true);
 			failures.addAll(result.failures());
 			return new RestoreResult(result.homelabsRestored(), result.serversRestored(), result.localWebsitesRestored(),
 					result.usersRestored(), result.domainsAdded(), failures);
@@ -548,6 +557,7 @@ public class BackupService {
 				identityProviderClient.listUsers().stream()
 						.filter(user -> !user.isAdmin())
 						.forEach(user -> identityProviderClient.deleteUser(user.username()));
+				identityProviderClient.listUserGroups().forEach(group -> identityProviderClient.deleteUserGroup(group.id()));
 			} catch (Exception e) {
 				failures.add("Removing users: " + e.getMessage());
 			}
@@ -571,11 +581,58 @@ public class BackupService {
 		return failures;
 	}
 
+	/**
+	 * Makes sure the user groups that the selected users and servers refer to exist, or all of them. Returns
+	 * the id each has on this server: an existing group with the same name is used instead of a second one.
+	 */
+	private Map<String, String> importUserGroups(BackupManifest manifest, RestoreSelection selection, boolean all, List<String> failures) {
+		Map<String, String> ids = new HashMap<>();
+		if (!usersSupported()) {
+			return ids;
+		}
+		Set<String> needed = new HashSet<>();
+		manifest.usersOrEmpty().stream()
+				.filter(user -> user.groups() != null && selection.users().contains(user.username()))
+				.forEach(user -> needed.addAll(user.groups()));
+		manifest.servers().stream()
+				.filter(server -> server.hasWeb() && selection.serverFqdns().contains(server.fqdn()))
+				.forEach(server -> needed.addAll(server.web().groupsOrEmpty()));
+		for (BackupUserGroup group : manifest.userGroupsOrEmpty()) {
+			if (!all && !needed.contains(group.id())) {
+				continue;
+			}
+			try {
+				UserGroupResultDto result = identityProviderClient.importUserGroup(group.id(), group.name());
+				if (result.error() == null) {
+					ids.put(group.id(), result.id());
+				} else {
+					failures.add("User group " + group.name() + ": " + result.error());
+				}
+			} catch (Exception e) {
+				failures.add("User group " + group.name() + ": " + e.getMessage());
+			}
+		}
+		return ids;
+	}
+
+	private static List<String> translate(List<String> groups, Map<String, String> ids) {
+		return groups.stream().map(ids::get).filter(Objects::nonNull).distinct().toList();
+	}
+
+	/** So that changed groups apply at once, instead of at the next regular check. */
+	private void endSessions(String username) {
+		try {
+			boringProxyClient.endSsoSessions(username);
+		} catch (RuntimeException e) {
+			log.warn("Could not end the sessions of {} after importing them: {}", username, e.getMessage());
+		}
+	}
+
 	public void cancelStaged(String stagingId) {
 		deleteStagingQuietly(stagingRoot.resolve(stagingId));
 	}
 
-	private RestoreResult doApplyRestore(BackupManifest manifest, RestoreSelection selection, Path stagingDir) {
+	private RestoreResult doApplyRestore(BackupManifest manifest, RestoreSelection selection, Path stagingDir, boolean allUserGroups) {
 		Set<String> existingAgents = new HashSet<>(boringProxyClient.listAgents().keySet());
 		List<String> failures = new ArrayList<>();
 
@@ -598,6 +655,8 @@ public class BackupService {
 
 		List<String> domainsAdded = addMissingDomains(manifest, selection, failures);
 
+		Map<String, String> groupIds = importUserGroups(manifest, selection, allUserGroups, failures);
+
 		int usersRestored = 0;
 		Map<String, BackupUser> usersByName = manifest.usersOrEmpty().stream()
 				.collect(Collectors.toMap(BackupUser::username, u -> u, (a, b) -> a));
@@ -613,9 +672,11 @@ public class BackupService {
 			}
 			try {
 				UserResultDto result = identityProviderClient.importUser(new UserExportDto(user.username(), user.passwordHash(), user.disabled(),
-						user.legacyPasswordHash(), user.firstName(), user.lastName(), user.email(), user.attributes()));
+						user.legacyPasswordHash(), user.firstName(), user.lastName(), user.email(), user.attributes(),
+						user.groups() == null ? null : translate(user.groups(), groupIds)));
 				if (result.success()) {
 					usersRestored++;
+					endSessions(username);
 				} else {
 					failures.add("User " + username + ": " + String.join(" ", result.errors()));
 				}
@@ -657,6 +718,9 @@ public class BackupService {
 				ensureHomelab(original.homelabName(), existingAgents);
 				String targetDomain = selection.domainOverridesByFqdn().getOrDefault(fqdnKey, original.domain());
 				Server server = rebuildForDomain(original, targetDomain);
+				if (server.hasWeb() && server.web().groups() != null) {
+					server = server.withUserGroups(translate(server.web().groupsOrEmpty(), groupIds));
+				}
 				serverStore.save(server);
 				importedServers.add(server);
 				serversRestored++;

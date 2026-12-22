@@ -34,7 +34,7 @@ class UsersControllerTest {
 	private static String session(boolean disabled, Duration left, boolean rememberMe) {
 		Instant endsAt = left == null ? null : NOW.plus(left);
 		return UsersController.sessionText(new UserSummaryDto("alice", false, disabled, null, endsAt, rememberMe,
-				null, null, null, null), NOW);
+				null, null, null, null, null), NOW);
 	}
 
 	private final IdentityProviderClient identityProvider = mock(IdentityProviderClient.class);
@@ -43,7 +43,7 @@ class UsersControllerTest {
 
 	private static UserSummaryDto user(String username, boolean admin) {
 		return new UserSummaryDto(username, admin, false, null, null, false, null, null, admin ? null : "alice@example.com",
-				admin ? null : Map.of("nr", 5));
+				admin ? null : Map.of("nr", 5), admin ? null : List.of("g1"));
 	}
 
 	@Test
@@ -51,8 +51,9 @@ class UsersControllerTest {
 		when(identityProvider.createUser(any())).thenReturn(new UserResultDto(true, List.of()));
 		mockMvc.perform(post("/users/new").param("username", "").param("password", "p").param("confirmPassword", "p")
 				.param("firstName", "Alice").param("email", "alice@example.com")
-				.param("attributeName", "list").param("attributeValue", "a,b")).andExpect(redirectedUrl("/users"));
-		verify(identityProvider).createUser(new CreateUserRequestDto("", "p", "p", "Alice", "", "alice@example.com", Map.of("list", "a,b")));
+				.param("attributeName", "list").param("attributeValue", "a,b")
+				.param("groups", "g1", "g2")).andExpect(redirectedUrl("/users"));
+		verify(identityProvider).createUser(new CreateUserRequestDto("", "p", "p", "Alice", "", "alice@example.com", Map.of("list", "a,b"), List.of("g1", "g2")));
 	}
 
 	@Test
@@ -60,23 +61,33 @@ class UsersControllerTest {
 		when(identityProvider.findUser("alice@example.com")).thenReturn(Optional.of(user("alice@example.com", false)));
 		when(identityProvider.updateUser(any(), any())).thenReturn(new UserResultDto(true, List.of()));
 		var edit = post("/users/{u}/edit", "alice@example.com").param("enabled", "true").param("email", "alice@example.com");
-		mockMvc.perform(edit.param("username", "")).andExpect(redirectedUrl("/users"));
+		mockMvc.perform(edit.param("username", "").param("groups", "g1")).andExpect(redirectedUrl("/users"));
 		verify(boringProxy, never()).endSsoSessions(any());
 		verify(identityProvider).updateUser("alice@example.com",
-				new UpdateUserRequestDto("", "", "", "", false, "", "", "alice@example.com", Map.of()));
+				new UpdateUserRequestDto("", "", "", "", false, "", "", "alice@example.com", Map.of(), List.of("g1")));
 
-		mockMvc.perform(post("/users/{u}/edit", "alice@example.com").param("enabled", "true").param("username", "alice"));
+		mockMvc.perform(post("/users/{u}/edit", "alice@example.com").param("enabled", "true").param("username", "alice").param("groups", "g1"));
 		verify(boringProxy).endSsoSessions("alice@example.com");
+	}
+
+	@Test
+	void changedGroupsApplyAtOnce() throws Exception {
+		when(identityProvider.findUser("alice")).thenReturn(Optional.of(user("alice", false)));
+		when(identityProvider.updateUser(any(), any())).thenReturn(new UserResultDto(true, List.of()));
+		mockMvc.perform(post("/users/alice/edit").param("enabled", "true").param("username", "alice"));
+		verify(boringProxy).endSsoSessions("alice");
+		verify(identityProvider).updateUser("alice", new UpdateUserRequestDto("alice", "", "", "", false, "", "", "", Map.of(), List.of()));
 	}
 
 	@Test
 	void aRefusedSaveKeepsTheFormOnTheSameUserWithWhatWasTyped() throws Exception {
 		when(identityProvider.findUser("alice")).thenReturn(Optional.of(user("alice", false)));
 		when(identityProvider.updateUser(any(), any())).thenReturn(new UserResultDto(false, List.of("That username is already in use.")));
-		mockMvc.perform(post("/users/alice/edit").param("username", "bob").param("email", "x@example.com")
+		mockMvc.perform(post("/users/alice/edit").param("username", "bob").param("email", "x@example.com").param("groups", "g2")
 				.param("attributeName", "nr", "code").param("attributeValue", "6", "007"))
 				.andExpect(model().attribute("originalUsername", "alice"))
 				.andExpect(model().attribute("username", "bob"))
+				.andExpect(model().attribute("selectedGroups", List.of("g2")))
 				.andExpect(model().attribute("email", "x@example.com"))
 				.andExpect(model().attribute("attributes", List.of(new UsersController.AttributeRow("nr", "6"),
 						new UsersController.AttributeRow("code", "007"))));
@@ -87,8 +98,8 @@ class UsersControllerTest {
 		when(identityProvider.findUser("admin")).thenReturn(Optional.of(user("admin", true)));
 		when(identityProvider.updateUser(any(), any())).thenReturn(new UserResultDto(true, List.of()));
 		mockMvc.perform(post("/users/admin/edit").param("username", "admin").param("email", "a@example.com")
-				.param("attributeName", "nr").param("attributeValue", "6"));
-		verify(identityProvider).updateUser("admin", new UpdateUserRequestDto("admin", "", "", "", null, null, null, null, null));
+				.param("attributeName", "nr").param("attributeValue", "6").param("groups", "g1"));
+		verify(identityProvider).updateUser("admin", new UpdateUserRequestDto("admin", "", "", "", null, null, null, null, null, null));
 	}
 
 	@Test

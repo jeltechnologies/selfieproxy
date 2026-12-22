@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
@@ -170,6 +171,44 @@ public class UserStore {
 		synchronized (lock) {
 			List<User> all = readAll();
 			all.removeIf(u -> u.username().equals(username));
+			writeAll(all);
+		}
+	}
+
+	/** Makes exactly these users the members of the group. Returns the ones who were added or taken out. */
+	public List<String> setGroupMembers(String groupId, Collection<String> usernames) {
+		synchronized (lock) {
+			List<User> all = readAll();
+			List<String> changed = new ArrayList<>();
+			all.replaceAll(u -> {
+				boolean member = usernames.contains(u.username());
+				if (member == u.groups().contains(groupId)) {
+					return u;
+				}
+				changed.add(u.username());
+				List<String> groups = new ArrayList<>(u.groups());
+				if (member) {
+					groups.add(groupId);
+				} else {
+					groups.remove(groupId);
+				}
+				return u.withGroups(groups);
+			});
+			if (!changed.isEmpty()) {
+				writeAll(all);
+			}
+			return changed;
+		}
+	}
+
+	/** Takes everyone out of a removed group. */
+	public void removeGroup(String groupId) {
+		synchronized (lock) {
+			List<User> all = readAll();
+			if (all.stream().noneMatch(u -> u.groups().contains(groupId))) {
+				return;
+			}
+			all.replaceAll(u -> u.withGroups(u.groups().stream().filter(id -> !id.equals(groupId)).toList()));
 			writeAll(all);
 		}
 	}

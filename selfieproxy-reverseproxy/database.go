@@ -85,6 +85,10 @@ type Tunnel struct {
 	// SyncTunnels diffs tunnels with ==, which a slice field would make uncompilable.
 	// See authPathExempt in http_proxy.go.
 	AuthExemptPaths string `json:"auth_exempt_paths"`
+	// SsoGroups lists the ids of the user groups that may pass the single sign on gate,
+	// newline-separated (a string for the same reason as AuthExemptPaths). Empty means
+	// only the admin. See mayUse in oidc_auth.go.
+	SsoGroups string `json:"sso_groups"`
 }
 
 func NewDatabase(path string) (*Database, error) {

@@ -14,6 +14,8 @@ import online.selfieproxy.portal.identityprovider.dto.ApiErrorDto;
 import online.selfieproxy.portal.identityprovider.dto.CreateUserRequestDto;
 import online.selfieproxy.portal.identityprovider.dto.UpdateUserRequestDto;
 import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
+import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
+import online.selfieproxy.portal.identityprovider.dto.UserGroupResultDto;
 import online.selfieproxy.portal.identityprovider.dto.UserResultDto;
 import online.selfieproxy.portal.identityprovider.dto.UserSummaryDto;
 
@@ -109,6 +111,66 @@ public class IdentityProviderClient {
 				.body(request)
 				.retrieve()
 				.body(UserResultDto.class));
+	}
+
+	/** By name, without the built-in Administrators. */
+	public List<UserGroupDto> listUserGroups() {
+		return withToken(token -> restClient.get()
+				.uri("/internal/user-groups")
+				.header(TOKEN_HEADER, token)
+				.retrieve()
+				.body(new ParameterizedTypeReference<List<UserGroupDto>>() {
+				}));
+	}
+
+	public UserGroupResultDto addUserGroup(String name) {
+		return postUserGroup("/internal/user-groups", new UserGroupDto(null, name, 0));
+	}
+
+	/** Returns the id to use on this server, which differs if a group with this name already exists. */
+	public UserGroupResultDto importUserGroup(String id, String name) {
+		return postUserGroup("/internal/user-groups-import", new UserGroupDto(id, name, 0));
+	}
+
+	private UserGroupResultDto postUserGroup(String uri, UserGroupDto group) {
+		return withToken(token -> restClient.post()
+				.uri(uri)
+				.header(TOKEN_HEADER, token)
+				.body(group)
+				.retrieve()
+				.body(UserGroupResultDto.class));
+	}
+
+	public UserGroupResultDto renameUserGroup(String id, String name) {
+		return withToken(token -> restClient.put()
+				.uri("/internal/user-groups/{id}", id)
+				.header(TOKEN_HEADER, token)
+				.body(new UserGroupDto(id, name, 0))
+				.retrieve()
+				.body(UserGroupResultDto.class));
+	}
+
+	/** Makes exactly these users its members. Returns the ones who were added or taken out. */
+	public List<String> setUserGroupMembers(String id, List<String> usernames) {
+		return withToken(token -> restClient.put()
+				.uri("/internal/user-groups/{id}/members", id)
+				.header(TOKEN_HEADER, token)
+				.body(usernames)
+				.retrieve()
+				.body(new ParameterizedTypeReference<List<String>>() {
+				}));
+	}
+
+	/** Also takes everyone out of it. */
+	public void deleteUserGroup(String id) {
+		withToken((Function<String, Void>) token -> {
+			restClient.delete()
+					.uri("/internal/user-groups/{id}", id)
+					.header(TOKEN_HEADER, token)
+					.retrieve()
+					.toBodilessEntity();
+			return null;
+		});
 	}
 
 	/** Every non-admin User with their password hash -- for a configuration export. */

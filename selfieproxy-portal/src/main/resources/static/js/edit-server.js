@@ -11,6 +11,7 @@
 	var webEnabledCheckbox = document.getElementById("webEnabled");
 	var webRowFields = document.getElementById("web-row-fields");
 	var webAuthRadios = document.querySelectorAll("input[name=\"webAuthMethod\"]");
+	var webAuthSsoFields = document.getElementById("web-auth-sso-fields");
 	var webAuthBasicFields = document.getElementById("web-auth-basic-fields");
 	var webAuthTokenFields = document.getElementById("web-auth-token-fields");
 	var webAuthExceptions = document.getElementById("web-auth-exceptions");
@@ -105,6 +106,10 @@
 		// browser refusing to focus what it wants to complain about. Unchecking Web therefore has
 		// to release these too, which is why updateVisibility calls back into this.
 		var webOn = webEnabledCheckbox.checked;
+		// Not toggleAuthFields: these stay enabled, so that the selection is kept, like the exceptions.
+		if (webAuthSsoFields) {
+			webAuthSsoFields.style.display = webOn && selected === "SSO" ? "" : "none";
+		}
 		toggleAuthFields(webAuthBasicFields, webOn && selected === "BASIC");
 		toggleAuthFields(webAuthTokenFields, webOn && selected === "TOKEN");
 		// There is nothing to make an exception to once "Not protected" is selected, so the

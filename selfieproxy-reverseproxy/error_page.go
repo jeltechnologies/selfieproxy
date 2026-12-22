@@ -11,7 +11,7 @@ import (
 // failure was caught here or in the portal itself. Hardcoded to the portal's light theme (no
 // dark mode) since this Go-side page has no theme preference to read, and deliberately without
 // the portal's nav/settings menus -- there's nothing on this page to navigate to.
-const errorPageBefore = `<html><head><title>Selfie Proxy - Configuration error</title><style>
+const errorPageBefore = `</title><style>
 :root{--bg:#f7f7f8;--card-bg:#ffffff;--text:#1b1b1f;--muted:#6b6b70;--border:#d8d8dc;--accent:#2f6fed}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
 .topbar{display:flex;align-items:center;padding:0.75rem 1.5rem;border-bottom:1px solid var(--border);background:var(--card-bg)}
@@ -20,6 +20,7 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column;font-family:-a
 main{flex:1 0 auto;width:100%;max-width:1400px;margin:2rem auto;padding:0 1.5rem 3rem}
 h1{font-size:32px;margin:0 0 0.75rem}
 p{margin:0.5rem 0}
+.button,.button:visited{display:inline-block;margin-top:0.75rem;padding:0.5rem 1rem;border-radius:6px;background:var(--accent);color:#fff;text-decoration:none}
 .app-footer{flex-shrink:0;padding:1rem 0;text-align:center;font-size:0.75rem;color:var(--muted)}
 .app-footer a,.app-footer a:visited{color:inherit;text-decoration:underline}
 .app-footer a:hover{color:var(--text)}
@@ -35,7 +36,11 @@ const errorPageAfter = `</main>
 // status, heading as the <h1> text, and bodyHtml as whatever explanatory markup follows it,
 // appearing right under the logotype (the only part that actually differs between call sites).
 func writeHtmlError(w http.ResponseWriter, statusCode int, heading string, bodyHtml string) {
+	writeHtmlErrorTitled(w, statusCode, "Configuration error", heading, bodyHtml)
+}
+
+func writeHtmlErrorTitled(w http.ResponseWriter, statusCode int, title, heading string, bodyHtml string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(statusCode)
-	io.WriteString(w, errorPageBefore+heading+"</h1>"+bodyHtml+errorPageAfter)
+	io.WriteString(w, "<!DOCTYPE html><html><head><title>Selfie Proxy - "+title+errorPageBefore+heading+"</h1>"+bodyHtml+errorPageAfter)
 }

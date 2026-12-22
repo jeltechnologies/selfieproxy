@@ -477,7 +477,7 @@ func Listen() {
 				w.WriteHeader(http.StatusNotFound)
 				return
 			}
-			if !requireSsoIfNeeded(w, r, portalTunnel.Domain, true) {
+			if !requireSsoIfNeeded(w, r, portalTunnel, true) {
 				return
 			}
 			r.Header.Set("X-Selfieproxy-Sso-Verified", "true")
@@ -500,7 +500,7 @@ func Listen() {
 			// SSH/RDP/VNC console it serves is Homelab-management tooling, not
 			// something a login-only User should ever reach.
 			consoleTunnel := Tunnel{Domain: *consoleDomain}
-			if !requireSsoIfNeeded(w, r, consoleTunnel.Domain, true) {
+			if !requireSsoIfNeeded(w, r, consoleTunnel, true) {
 				return
 			}
 			r.Header.Set("X-Selfieproxy-Sso-Verified", "true")
@@ -522,7 +522,7 @@ func Listen() {
 			// by Selfie Proxy login means "don't redirect these to the identity
 			// provider", which is decided here (see authPathExempt in http_proxy.go).
 			ssoProtected := tunnel.SsoProtected && !authPathExempt(tunnel, r.URL.Path)
-			if !requireSsoIfNeeded(w, r, tunnel.Domain, ssoProtected) {
+			if !requireSsoIfNeeded(w, r, tunnel, ssoProtected) {
 				return
 			}
 

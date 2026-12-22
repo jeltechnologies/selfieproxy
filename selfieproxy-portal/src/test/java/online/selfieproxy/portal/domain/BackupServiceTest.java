@@ -45,6 +45,8 @@ import online.selfieproxy.portal.config.BoringProxyProperties;
 import online.selfieproxy.portal.config.OidcProperties;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
 import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
+import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
+import online.selfieproxy.portal.identityprovider.dto.UserGroupResultDto;
 import online.selfieproxy.portal.identityprovider.dto.UserResultDto;
 import online.selfieproxy.portal.config.SitesWebserverProperties;
 import online.selfieproxy.portal.config.ThisServerAgentProperties;
@@ -608,6 +610,39 @@ class BackupServiceTest {
 	}
 
 	@Test
+	void userGroupsAreImportedWithTheUsersAndServersThatUseThem() throws IOException {
+		String hash = "$2a$10$abcdefghijklmnopqrstuuJ8VJ2y6Yk0QeN3m4yVwTnq8p8Gqk9qS";
+		Server server = new Server("blog", "example.com", "lab1", "127.0.0.1",
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, List.of("family", "work", "bad")), null, null, null);
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+		when(serverStore.values()).thenReturn(List.of(server));
+		when(localWebsiteStore.list()).thenReturn(List.of());
+		when(identityProviderClient.exportUsers()).thenReturn(List.of(
+				new UserExportDto("bob", hash, false, null, null, null, null, Map.of(), List.of("family"))));
+		when(identityProviderClient.listUserGroups()).thenReturn(List.of(new UserGroupDto("family", "Family", 1),
+				new UserGroupDto("work", "Work", 0), new UserGroupDto("bad", "Bad", 0), new UserGroupDto("unused", "Unused", 0)));
+		when(identityProviderClient.importUser(any())).thenReturn(new UserResultDto(true, List.of()));
+		// This server already has a Family group of its own.
+		when(identityProviderClient.importUserGroup("family", "Family")).thenReturn(new UserGroupResultDto("other-id", null));
+		when(identityProviderClient.importUserGroup("work", "Work")).thenReturn(new UserGroupResultDto("work", null));
+		when(identityProviderClient.importUserGroup("bad", "Bad")).thenReturn(new UserGroupResultDto(null, "No."));
+
+		BackupService service = newService();
+		RestoreSelection selection = new RestoreSelection(List.of(), List.of("blog.example.com"), List.of(), Map.of(), List.of("bob"));
+		ByteArrayOutputStream backupBytes = new ByteArrayOutputStream();
+		service.writeBackup(backupBytes, ZoneOffset.UTC, selection);
+		RestoreResult result = service.applyRestore(service.stageRestore(new ByteArrayInputStream(backupBytes.toByteArray())), selection);
+
+		assertEquals(List.of("User group Bad: No."), result.failures());
+		verify(identityProviderClient).importUser(new UserExportDto("bob", hash, false, null, null, null, null, Map.of(), List.of("other-id")));
+		verify(identityProviderClient, never()).importUserGroup("unused", "Unused");
+		verify(boringProxyClient).endSsoSessions("bob");
+		ArgumentCaptor<Server> saved = ArgumentCaptor.forClass(Server.class);
+		verify(serverStore, atLeastOnce()).save(saved.capture());
+		assertEquals(List.of("other-id", "work"), saved.getValue().web().groups());
+	}
+
+	@Test
 	void replaceAllRemovesCurrentConfigurationAndKeepsHomelabsInTheZip() throws IOException {
 		Server incoming = new Server("blog", "example.com", "lab1", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
@@ -615,7 +650,7 @@ class BackupServiceTest {
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
 				"example.com", List.of("lab1"), List.of(incoming), List.of(), new TerminalSettings(15, "dark", "default"),
-				null, List.of(), null);
+				null, List.of(), null, List.of(new BackupUserGroup("unused", "Unused")));
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -626,8 +661,10 @@ class BackupServiceTest {
 		when(serverStore.values()).thenReturn(List.of(current));
 		when(localWebsiteStore.list()).thenReturn(List.of());
 		when(identityProviderClient.listUsers()).thenReturn(List.of(
-				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("admin", true, false, null, null, false, null, null, null, null),
-				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("carol", false, false, null, null, false, null, null, null, null)));
+				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("admin", true, false, null, null, false, null, null, null, null, null),
+				new online.selfieproxy.portal.identityprovider.dto.UserSummaryDto("carol", false, false, null, null, false, null, null, null, null, null)));
+		when(identityProviderClient.listUserGroups()).thenReturn(List.of(new UserGroupDto("old-group", "Old", 0)));
+		when(identityProviderClient.importUserGroup("unused", "Unused")).thenReturn(new UserGroupResultDto("unused", null));
 		when(boringProxyClient.createTunnelCertInBackground(any())).thenAnswer(invocation -> {
 			CreateTunnelRequestDto request = invocation.getArgument(0);
 			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",
@@ -644,6 +681,8 @@ class BackupServiceTest {
 		verify(serverStore).delete("old.example.com");
 		verify(identityProviderClient).deleteUser("carol");
 		verify(identityProviderClient, never()).deleteUser("admin");
+		verify(identityProviderClient).deleteUserGroup("old-group");
+		verify(identityProviderClient).importUserGroup("unused", "Unused");
 		verify(boringProxyClient).deleteAgent(any(), eq("lab2"));
 		verify(boringProxyClient, never()).deleteAgent(any(), eq("lab1"));
 		assertNull(domainStore.find("old.org"));

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(title='User groups - Selfie Proxy')}"></head>
+<body>
+	<header th:replace="~{fragments/layout :: topbar(active='user-groups')}"></header>
+
+	<main class="page">
+		<section class="page-header">
+			<div>
+				<h1>User groups</h1>
+			</div>
+			<a class="button" th:href="@{/user-groups/new}">Add</a>
+		</section>
+
+		<table class="list-table">
+			<thead>
+				<tr>
+					<th>Name</th>
+					<th>Users</th>
+					<th>Servers</th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr th:each="g : ${groups}">
+					<td th:text="${g.name()}"></td>
+					<td th:text="${g.users()}"></td>
+					<td th:text="${g.servers()}"></td>
+					<td>
+						<a class="button-small" th:href="@{/user-groups/{id}/edit(id=${g.id()})}">Edit</a>
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</main>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

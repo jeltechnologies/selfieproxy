@@ -118,6 +118,24 @@ public class ServerStore {
 		}
 	}
 
+	/** Takes a removed user group off every server. */
+	public void removeUserGroup(String groupId) {
+		synchronized (lock) {
+			Map<String, Server> all = readAll();
+			boolean[] changed = {false};
+			all.replaceAll((fqdn, server) -> {
+				if (!server.hasWeb() || !server.web().groupsOrEmpty().contains(groupId)) {
+					return server;
+				}
+				changed[0] = true;
+				return server.withUserGroups(server.web().groupsOrEmpty().stream().filter(id -> !id.equals(groupId)).toList());
+			});
+			if (changed[0]) {
+				writeAll(all);
+			}
+		}
+	}
+
 	/** The stored record for fqdn, or null if none exists. */
 	public Server find(String fqdn) {
 		synchronized (lock) {

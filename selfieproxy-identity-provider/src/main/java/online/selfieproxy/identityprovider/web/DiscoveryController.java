@@ -38,7 +38,7 @@ public class DiscoveryController {
 		doc.put("token_endpoint_auth_methods_supported", List.of("none"));
 		doc.put("code_challenge_methods_supported", List.of("S256"));
 		doc.put("claims_supported", List.of("iss", "sub", "aud", "iat", "exp", "email", "name", "given_name",
-				"family_name", "preferred_username", "is_admin", "auth_time"));
+				"family_name", "preferred_username", "is_admin", "groups", "group_ids", "auth_time"));
 		return doc;
 	}
 

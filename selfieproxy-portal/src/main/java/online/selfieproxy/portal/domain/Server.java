@@ -120,6 +120,12 @@ public record Server(
 				terminal, remoteDesktop.withEncryptedSecret(newEncryptedSecret), portForwarding);
 	}
 
+	/** Same record with the user groups of Web replaced; unchanged without Web. */
+	public Server withUserGroups(List<String> groups) {
+		return web == null ? this
+				: new Server(subdomain, domain, homelabName, host, web.withGroups(groups), terminal, remoteDesktop, portForwarding);
+	}
+
 	/** Same record with every credential slot cleared -- used when building a configuration export (see BackupService). */
 	public Server withoutSecrets() {
 		return mapSecrets(secret -> null);

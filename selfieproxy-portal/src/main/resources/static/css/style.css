@@ -278,6 +278,13 @@ select {
 /* Indented under the option that owns them, so it's obvious which method they belong to. */
 .auth-method-fields { margin: 0.5rem 0 0 1.6rem; }
 
+/* The checkboxes for user groups (edit-server.html, edit-user.html) and for the users of one (edit-user-group.html). */
+.user-groups { border: 0; margin: 0 0 0.75rem; padding: 0; min-width: 0; }
+.user-groups legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: var(--muted); }
+.user-groups legend h2 { margin: 1.5rem 0 0; color: var(--text); }
+.user-groups label { margin-bottom: 0.35rem; overflow-wrap: anywhere; }
+.user-groups input[type="checkbox"] { flex: none; margin: 0; }
+
 /* Collapsed-by-default disclosure (currently only the "Exceptions" list on edit-server.html).
    Deliberately not indented like .auth-method-fields above -- it belongs to the whole radio group,
    not to one option. */
