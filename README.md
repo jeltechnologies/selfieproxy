@@ -16,7 +16,7 @@ Selfie Proxy provides a simplified, selfhosting solution for accessing home labs
   with the exception of passwords.
 - Daily automatic backups of your configuration, kept safe in your own homelab, so you can restore
   Selfie Proxy on a new server if yours ever stops working (see [RESTORE.md](RESTORE.md)).
-- Single Docker command to install and update.
+- Installed within 15 minutes through single Docker command.
 
 ## Why
 
