@@ -17,6 +17,7 @@ import online.selfieproxy.identityprovider.domain.AdminUser;
 import online.selfieproxy.identityprovider.domain.AdminUserStore;
 import online.selfieproxy.identityprovider.domain.AuthorizationService;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
+import online.selfieproxy.identityprovider.domain.LoginPageNames;
 import online.selfieproxy.identityprovider.domain.PasswordPolicy;
 
 /**
@@ -36,14 +37,17 @@ public class ChangePasswordController {
 	private final PasswordEncoder passwordEncoder;
 	private final PasswordPolicy passwordPolicy;
 	private final IdpSessionService idpSessionService;
+	private final LoginPageNames loginPageNames;
 
 	public ChangePasswordController(AuthorizationService authorizationService, AdminUserStore adminUserStore,
-			PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy, IdpSessionService idpSessionService) {
+			PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy, IdpSessionService idpSessionService,
+			LoginPageNames loginPageNames) {
 		this.authorizationService = authorizationService;
 		this.adminUserStore = adminUserStore;
 		this.passwordEncoder = passwordEncoder;
 		this.passwordPolicy = passwordPolicy;
 		this.idpSessionService = idpSessionService;
+		this.loginPageNames = loginPageNames;
 	}
 
 	@GetMapping("/change-password")
@@ -55,6 +59,7 @@ public class ChangePasswordController {
 			return null;
 		}
 		model.addAttribute("authzId", authzId);
+		model.addAttribute("siteName", loginPageNames.forAuthorization(authorizationService.get(authzId)));
 		model.addAttribute("rememberMe", rememberMe);
 		model.addAttribute("username", adminUserStore.load().username());
 		return "change-password";
@@ -70,6 +75,7 @@ public class ChangePasswordController {
 			return null;
 		}
 		model.addAttribute("authzId", authzId);
+		model.addAttribute("siteName", loginPageNames.forAuthorization(authorizationService.get(authzId)));
 		model.addAttribute("rememberMe", rememberMe);
 
 		AdminUser adminUser = adminUserStore.load();

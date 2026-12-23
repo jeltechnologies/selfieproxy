@@ -12,8 +12,8 @@ import online.selfieproxy.identityprovider.domain.LoginScreenSettingsStore;
  * both background URLs are given and the CSS picks one.
  *
  * loginScreenSettings is the branding chosen on the portal's own Settings > Login screen page
- * (LoginScreenSettingsStore, another read-only mirror) -- title/slogan/labels/logo-on-off/
- * footer-on-off. Each background URL is null when no image was uploaded for that mode --
+ * (LoginScreenSettingsStore, another read-only mirror) -- slogan/labels/logo-on-off/
+ * footer-on-off. The heading isn't part of it: that is siteName, see LoginPageNames. Each background URL is null when no image was uploaded for that mode --
  * backed by LoginScreenAssetController, which streams the actual file bytes.
  */
 @ControllerAdvice

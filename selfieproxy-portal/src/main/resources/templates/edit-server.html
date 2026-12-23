@@ -78,8 +78,14 @@
 									   th:checked="${!server.hasWeb() or server.web().authMethodOrDefault().name() == 'SSO'}">
 								Protected by Selfie Proxy login (recommended)
 							</label>
-							<div class="auth-method-fields" id="web-auth-sso-fields" th:if="${userGroups != null}">
-								<input type="hidden" name="webGroupsShown" value="true">
+							<div class="auth-method-fields" id="web-auth-sso-fields">
+								<div class="field">
+									<label for="webLoginPageName">Name on the login page</label>
+									<input type="text" id="webLoginPageName" name="webLoginPageName" maxlength="100"
+										   th:value="${server.hasWeb() ? server.web().loginPageName() : null}">
+									<p class="muted">Shown as "Welcome to ...". Leave empty to show the address of the server.</p>
+								</div>
+								<input type="hidden" name="webGroupsShown" value="true" th:if="${userGroups != null}">
 								<fieldset class="user-groups" th:unless="${#lists.isEmpty(userGroups)}">
 									<legend>User groups with access</legend>
 									<label class="auth-method-option" th:each="g : ${userGroups}">

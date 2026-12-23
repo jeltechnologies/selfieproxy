@@ -8,7 +8,6 @@ package online.selfieproxy.identityprovider.domain;
  */
 public record LoginScreenSettings(
 		boolean logoEnabled,
-		String title,
 		String slogan,
 		String usernameLabel,
 		String passwordLabel,
@@ -18,7 +17,6 @@ public record LoginScreenSettings(
 		String backgroundLightFilename,
 		String backgroundDarkFilename) {
 
-	public static final String DEFAULT_TITLE = "Selfie Proxy";
 	public static final String DEFAULT_SLOGAN = "Self host the homelab to the internet - simple and sweet";
 	public static final String DEFAULT_USERNAME_LABEL = "User name or email";
 	public static final String DEFAULT_PASSWORD_LABEL = "Password";
@@ -26,7 +24,7 @@ public record LoginScreenSettings(
 	public static final String DEFAULT_REMEMBER_ME_LABEL = "Remember me";
 
 	public static LoginScreenSettings defaults() {
-		return new LoginScreenSettings(true, DEFAULT_TITLE, DEFAULT_SLOGAN, DEFAULT_USERNAME_LABEL,
+		return new LoginScreenSettings(true, DEFAULT_SLOGAN, DEFAULT_USERNAME_LABEL,
 				DEFAULT_PASSWORD_LABEL, DEFAULT_LOGIN_BUTTON_LABEL, DEFAULT_REMEMBER_ME_LABEL, true, null, null);
 	}
 }

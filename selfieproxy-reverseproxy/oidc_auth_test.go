@@ -106,6 +106,14 @@ func authorizeRedirect(t *testing.T, a *OidcAuthenticator, returnTo string) *htt
 	return w
 }
 
+func TestIdentityProviderIsToldWhichDomainIsOpened(t *testing.T) {
+	w := authorizeRedirect(t, ssoTestAuthenticator(), "https://"+ssoTestDomain+"/")
+	location, _ := url.Parse(w.Header().Get("Location"))
+	if got := location.Query().Get("login_domain"); got != ssoTestDomain {
+		t.Fatalf("login_domain is %q", got)
+	}
+}
+
 // The state token is given to anyone who opens a protected page, before they log in.
 func TestStateTokenCannotBeUsedToLogIn(t *testing.T) {
 	a := ssoTestAuthenticator()

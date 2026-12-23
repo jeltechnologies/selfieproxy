@@ -6,7 +6,9 @@
 
 	<main class="page">
 		<h1>Login screen</h1>
-		<p class="page-subtitle">Customize the login page shown by the built-in Identity Provider.</p>
+		<p class="page-subtitle">Customize the login page shown by the built-in Identity Provider. The name in its heading is set per server, on the server's own page.</p>
+
+		<p class="notice" role="status" th:if="${saved}">Saved. The login page now uses these settings.</p>
 
 		<ul class="errors" th:if="${errors != null and not #lists.isEmpty(errors)}">
 			<li th:each="e : ${errors}" th:text="${e}"></li>
@@ -21,13 +23,9 @@
 			</div>
 
 			<div class="field">
-				<label for="title">Title</label>
-				<input type="text" id="title" name="title" th:value="${settings.title()}" maxlength="100">
-			</div>
-
-			<div class="field">
 				<label for="slogan">Slogan</label>
 				<input type="text" id="slogan" name="slogan" th:value="${settings.slogan()}" maxlength="200">
+				<p class="muted">Leave empty to show no slogan.</p>
 			</div>
 
 			<div class="field-row">
@@ -55,7 +53,7 @@
 			<div class="field">
 				<label>
 					<input type="checkbox" name="footerEnabled" value="true" th:checked="${settings.footerEnabled()}">
-					Show "Powered by Selfie Proxy - MIT licensed" footer
+					Show "Protected by Selfie Proxy - MIT licensed" footer
 				</label>
 			</div>
 		</form>

@@ -1,6 +1,7 @@
 package online.selfieproxy.portal.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,6 +18,7 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.Test;
@@ -117,6 +120,34 @@ class BackupServiceTest {
 		assertEquals("blog", manifest.servers().get(0).subdomain());
 		assertEquals(1, manifest.localWebsites().size());
 		assertEquals("blogsite.example.com", manifest.localWebsites().get(0).fqdn());
+	}
+
+	@Test
+	void theLoginPageNameIsInTheExportAndTheFormerLoginScreenTitleIsIgnored() throws IOException {
+		when(serverStore.values()).thenReturn(List.of(new Server("blog", "example.com", "lab1", "127.0.0.1",
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, null, "Family archive"),
+				null, null, null)));
+		BackupService service = newService();
+		ByteArrayOutputStream exported = new ByteArrayOutputStream();
+		service.writeBackup(exported, ZoneOffset.UTC,
+				new RestoreSelection(List.of(), List.of("blog.example.com"), List.of(), Map.of()));
+
+		ByteArrayOutputStream older = new ByteArrayOutputStream();
+		try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(exported.toByteArray()));
+				ZipOutputStream out = new ZipOutputStream(older)) {
+			for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+				String content = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+				String withTitle = content.replaceFirst("\"logoEnabled\"", "\"title\" : \"My title\", \"logoEnabled\"");
+				assertNotEquals(content, withTitle);
+				out.putNextEntry(new ZipEntry(entry.getName()));
+				out.write(withTitle.getBytes(StandardCharsets.UTF_8));
+			}
+		}
+
+		BackupManifest manifest = service.readStagedManifest(service.stageRestore(new ByteArrayInputStream(older.toByteArray())));
+
+		assertEquals("Family archive", manifest.servers().get(0).web().loginPageName());
+		assertEquals(LoginScreenSettings.defaults(), manifest.loginScreenSettings());
 	}
 
 	@Test
@@ -612,7 +643,7 @@ class BackupServiceTest {
 	void userGroupsAreImportedWithTheUsersAndServersThatUseThem() throws IOException {
 		String hash = "$2a$10$abcdefghijklmnopqrstuuJ8VJ2y6Yk0QeN3m4yVwTnq8p8Gqk9qS";
 		Server server = new Server("blog", "example.com", "lab1", "127.0.0.1",
-				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, List.of("family", "work", "bad")), null, null, null);
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, List.of("family", "work", "bad"), "Family archive"), null, null, null);
 		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
 		when(serverStore.values()).thenReturn(List.of(server));
 		when(localWebsiteStore.list()).thenReturn(List.of());

@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import online.selfieproxy.identityprovider.config.SsoProperties;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
+import online.selfieproxy.identityprovider.domain.LoginPageNames;
 
 /**
  * Landing page boringproxy's /oidc/logout redirects to after clearing its
@@ -28,10 +29,12 @@ public class LogoutController {
 
 	private final IdpSessionService idpSessionService;
 	private final SsoProperties properties;
+	private final LoginPageNames loginPageNames;
 
-	public LogoutController(IdpSessionService idpSessionService, SsoProperties properties) {
+	public LogoutController(IdpSessionService idpSessionService, SsoProperties properties, LoginPageNames loginPageNames) {
 		this.idpSessionService = idpSessionService;
 		this.properties = properties;
+		this.loginPageNames = loginPageNames;
 	}
 
 	@GetMapping("/logged-out")
@@ -39,7 +42,17 @@ public class LogoutController {
 			HttpServletRequest request, HttpServletResponse response) {
 		idpSessionService.invalidate(request, response);
 		model.addAttribute("returnTo", sanitizeReturnTo(returnTo));
+		model.addAttribute("siteName", loginPageNames.forDomain(host(returnTo)));
 		return "logged-out";
+	}
+
+	/** Not limited to primaryDomain like sanitizeReturnTo: it only selects a name the admin entered, never a link. */
+	private static String host(String returnTo) {
+		try {
+			return returnTo == null ? null : new URI(returnTo).getHost();
+		} catch (URISyntaxException e) {
+			return null;
+		}
 	}
 
 	/**

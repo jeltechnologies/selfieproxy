@@ -387,7 +387,8 @@ public class ServerController {
 			List<String> exemptPaths = AuthExemptPaths.parse(form.webAuthExemptPaths());
 			web = new WebConfig(form.webProtocol() != null ? form.webProtocol() : Protocol.HTTPS,
 					form.webPort() != null ? form.webPort() : 0, authMethod,
-					basicUsername, basicPassword, tokenHeaderName, tokenValue, exemptPaths, userGroups(form, previousWeb));
+					basicUsername, basicPassword, tokenHeaderName, tokenValue, exemptPaths, userGroups(form, previousWeb),
+					form.webLoginPageName() == null ? null : blankToNull(form.webLoginPageName().trim()));
 		} else {
 			web = null;
 		}
@@ -454,6 +455,9 @@ public class ServerController {
 	 * carried the previous value forward by this point.
 	 */
 	private void validateWebAuth(WebConfig web, List<String> errors) {
+		if (web.loginPageName() != null && web.loginPageName().length() > WebConfig.LOGIN_PAGE_NAME_MAX_LENGTH) {
+			errors.add("The name on the login page can be at most " + WebConfig.LOGIN_PAGE_NAME_MAX_LENGTH + " characters.");
+		}
 		if (web.authMethodOrDefault() == WebAuthMethod.BASIC) {
 			if (web.basicUsername() == null) {
 				errors.add("Enter a user name for basic authentication.");

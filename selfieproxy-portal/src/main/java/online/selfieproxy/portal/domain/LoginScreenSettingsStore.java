@@ -69,8 +69,8 @@ public class LoginScreenSettingsStore {
 	private static LoginScreenSettings normalize(LoginScreenSettings settings) {
 		return new LoginScreenSettings(
 				settings.logoEnabled(),
-				blankToDefault(settings.title(), LoginScreenSettings.DEFAULT_TITLE),
-				blankToDefault(settings.slogan(), LoginScreenSettings.DEFAULT_SLOGAN),
+				// Blank means that no slogan is shown.
+				settings.slogan() == null ? LoginScreenSettings.DEFAULT_SLOGAN : settings.slogan(),
 				blankToDefault(settings.usernameLabel(), LoginScreenSettings.DEFAULT_USERNAME_LABEL),
 				blankToDefault(settings.passwordLabel(), LoginScreenSettings.DEFAULT_PASSWORD_LABEL),
 				blankToDefault(settings.loginButtonLabel(), LoginScreenSettings.DEFAULT_LOGIN_BUTTON_LABEL),

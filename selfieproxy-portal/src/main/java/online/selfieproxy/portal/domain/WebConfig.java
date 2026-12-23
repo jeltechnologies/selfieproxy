@@ -17,6 +17,7 @@ import java.util.function.UnaryOperator;
  * @param tokenValue      the static token itself, encrypted at rest alongside basicPassword
  * @param authExemptPaths URL path patterns that bypass whichever gate is selected, null or empty meaning "no exceptions" -- see {@link #authExemptPathsOrEmpty()}
  * @param groups          ids of the user groups that may use this Server under {@link WebAuthMethod#SSO}, null or empty meaning only the admin -- see {@link #groupsOrEmpty()}
+ * @param loginPageName   the name on the login page ("Welcome to ...") under {@link WebAuthMethod#SSO}, null meaning the Server's address -- read from servers.json by selfieproxy-identity-provider's LoginPageNames, never sent to boringproxy
  */
 public record WebConfig(
 		Protocol protocol,
@@ -27,11 +28,14 @@ public record WebConfig(
 		String tokenHeaderName,
 		String tokenValue,
 		List<String> authExemptPaths,
-		List<String> groups) {
+		List<String> groups,
+		String loginPageName) {
+
+	public static final int LOGIN_PAGE_NAME_MAX_LENGTH = 100;
 
 	public WebConfig(Protocol protocol, int port, WebAuthMethod authMethod, String basicUsername, String basicPassword,
 			String tokenHeaderName, String tokenValue, List<String> authExemptPaths) {
-		this(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, authExemptPaths, null);
+		this(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, authExemptPaths, null, null);
 	}
 
 	/**
@@ -44,7 +48,7 @@ public record WebConfig(
 
 	public WebConfig withGroups(List<String> newGroups) {
 		return new WebConfig(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, authExemptPaths,
-				newGroups);
+				newGroups, loginPageName);
 	}
 
 	/**
@@ -87,12 +91,12 @@ public record WebConfig(
 	 * host's NetworkServiceCredentialCipher key and would be undecryptable anywhere else anyway.
 	 */
 	public WebConfig withoutSecret() {
-		return new WebConfig(protocol, port, authMethod, basicUsername, null, tokenHeaderName, null, authExemptPaths, groups);
+		return new WebConfig(protocol, port, authMethod, basicUsername, null, tokenHeaderName, null, authExemptPaths, groups, loginPageName);
 	}
 
 	/** Same settings with both credential slots passed through transform -- see Server.mapSecrets. */
 	public WebConfig mapSecrets(UnaryOperator<String> transform) {
 		return new WebConfig(protocol, port, authMethod, basicUsername, transform.apply(basicPassword), tokenHeaderName,
-				transform.apply(tokenValue), authExemptPaths, groups);
+				transform.apply(tokenValue), authExemptPaths, groups, loginPageName);
 	}
 }

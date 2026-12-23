@@ -387,7 +387,13 @@ An exclusive four-way radio group (`WebAuthMethod`), in this fixed order, defaul
 for a new Server (`ServerController.newServer`):
 
 1. **Protected by Selfie Proxy login (recommended)** (`SSO`) -- boringproxy's single sign on gate, with
-   the user groups that get in (see "User groups").
+   the user groups that get in (see "User groups") and an optional "Name on the login page"
+   (`WebConfig.loginPageName`, max 100 characters), shown there as "Welcome to <name>"; without one the
+   Server's address is shown, and the portal and console show "Selfie Proxy". It replaced the one title for
+   all servers on Settings > Login screen (2026-12; an old export's `title` is ignored on import). boringproxy
+   only tells the IdP which domain is being opened (`login_domain`); the IdP looks the name up in
+   `servers.json` itself (`LoginPageNames`), so nobody can put their own text on the login page with a
+   link, and a new name never recreates the tunnel.
 2. **Protected with basic authentication** (`BASIC`) -- Username + Password.
 3. **Protected with token header** (`TOKEN`) -- Header name + Token.
 4. **Not protected** (`NONE`).

@@ -20,6 +20,7 @@ import online.selfieproxy.identityprovider.domain.AuthorizationService;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
 import online.selfieproxy.identityprovider.domain.LegacyPasswordVerifier;
 import online.selfieproxy.identityprovider.domain.LoginAttemptTracker;
+import online.selfieproxy.identityprovider.domain.LoginPageNames;
 import online.selfieproxy.identityprovider.domain.User;
 import online.selfieproxy.identityprovider.domain.UserStore;
 
@@ -63,11 +64,12 @@ public class LoginController {
 	private final LoginAttemptTracker loginAttemptTracker;
 	private final SsoProperties ssoProperties;
 	private final LegacyPasswordVerifier legacyPasswordVerifier;
+	private final LoginPageNames loginPageNames;
 
 	public LoginController(AuthorizationService authorizationService, AdminUserStore adminUserStore,
 			UserStore userStore, PasswordEncoder passwordEncoder, IdpSessionService idpSessionService,
 			LoginAttemptTracker loginAttemptTracker, SsoProperties ssoProperties,
-			LegacyPasswordVerifier legacyPasswordVerifier) {
+			LegacyPasswordVerifier legacyPasswordVerifier, LoginPageNames loginPageNames) {
 		this.authorizationService = authorizationService;
 		this.adminUserStore = adminUserStore;
 		this.userStore = userStore;
@@ -76,6 +78,7 @@ public class LoginController {
 		this.loginAttemptTracker = loginAttemptTracker;
 		this.ssoProperties = ssoProperties;
 		this.legacyPasswordVerifier = legacyPasswordVerifier;
+		this.loginPageNames = loginPageNames;
 	}
 
 	@GetMapping("/login")
@@ -89,6 +92,7 @@ public class LoginController {
 
 	private String loginForm(String authzId, boolean rememberMe, String error, Model model) {
 		model.addAttribute("authzId", authzId);
+		model.addAttribute("siteName", loginPageNames.forAuthorization(authorizationService.get(authzId)));
 		model.addAttribute("rememberMeOffered", ssoProperties.rememberMeDays() > 0);
 		model.addAttribute("rememberMe", rememberMe);
 		model.addAttribute("error", error);

@@ -52,6 +52,17 @@ class TunnelMapperTest {
 		assertNull(mapper().tunnelPlans(serverWith(WebAuthMethod.SSO, null), "admin").get(ServerProtocol.WEB).request().ssoGroups());
 	}
 
+	/** Otherwise changing the name would recreate the tunnel. */
+	@Test
+	void theLoginPageNameDoesNotChangeTheTunnel() {
+		Server named = new Server("music", "example.com", "home", "127.0.0.1",
+				new WebConfig(Protocol.HTTPS, 443, WebAuthMethod.SSO, null, null, null, null, null, null, "Music"),
+				null, null, null);
+
+		assertEquals(mapper().tunnelPlans(serverWith(WebAuthMethod.SSO, null), "admin"), mapper().tunnelPlans(named, "admin"));
+		assertEquals("Music", named.withUserGroups(List.of("g1")).withoutSecrets().web().loginPageName());
+	}
+
 	@Test
 	void anEmptyListSendsNothingAtAll() {
 		TunnelMapper.ProtocolTunnel plan = mapper()

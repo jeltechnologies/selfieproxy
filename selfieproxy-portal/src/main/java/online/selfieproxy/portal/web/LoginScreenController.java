@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import online.selfieproxy.portal.domain.LoginScreenImageStore;
 import online.selfieproxy.portal.domain.LoginScreenSettings;
@@ -25,7 +26,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * The "Login screen" Settings-menu page: lets the admin brand
- * selfieproxy-identity-provider's login/change-password/logged-out pages (title, slogan,
+ * selfieproxy-identity-provider's login/change-password/logged-out pages (slogan,
  * username/password labels, logo/footer on-off, per-theme background image).
  */
 @Controller
@@ -52,16 +53,15 @@ public class LoginScreenController {
 
 	@PostMapping("/login-screen")
 	public String save(@RequestParam(defaultValue = "false") boolean logoEnabled,
-			@RequestParam(defaultValue = "") String title, @RequestParam(defaultValue = "") String slogan,
+			@RequestParam(defaultValue = "") String slogan,
 			@RequestParam(defaultValue = "") String usernameLabel, @RequestParam(defaultValue = "") String passwordLabel,
 			@RequestParam(defaultValue = "") String loginButtonLabel,
 			@RequestParam(defaultValue = "") String rememberMeLabel,
-			@RequestParam(defaultValue = "false") boolean footerEnabled) {
+			@RequestParam(defaultValue = "false") boolean footerEnabled, RedirectAttributes redirectAttributes) {
 		LoginScreenSettings current = settingsStore.load();
 		settingsStore.save(new LoginScreenSettings(
 				logoEnabled,
-				blankToDefault(title, LoginScreenSettings.DEFAULT_TITLE),
-				blankToDefault(slogan, LoginScreenSettings.DEFAULT_SLOGAN),
+				slogan.trim(),
 				blankToDefault(usernameLabel, LoginScreenSettings.DEFAULT_USERNAME_LABEL),
 				blankToDefault(passwordLabel, LoginScreenSettings.DEFAULT_PASSWORD_LABEL),
 				blankToDefault(loginButtonLabel, LoginScreenSettings.DEFAULT_LOGIN_BUTTON_LABEL),
@@ -69,17 +69,17 @@ public class LoginScreenController {
 				footerEnabled,
 				current.backgroundLightFilename(),
 				current.backgroundDarkFilename()));
+		redirectAttributes.addFlashAttribute("saved", true);
 		return "redirect:/login-screen";
 	}
 
 	/** Resets every text/toggle setting to its default, leaving any uploaded background images untouched -- those are removed independently via their own Remove buttons. */
 	@PostMapping("/login-screen/defaults")
-	public String resetToDefaults() {
+	public String resetToDefaults(RedirectAttributes redirectAttributes) {
 		LoginScreenSettings current = settingsStore.load();
 		LoginScreenSettings defaults = LoginScreenSettings.defaults();
 		settingsStore.save(new LoginScreenSettings(
 				defaults.logoEnabled(),
-				defaults.title(),
 				defaults.slogan(),
 				defaults.usernameLabel(),
 				defaults.passwordLabel(),
@@ -88,6 +88,7 @@ public class LoginScreenController {
 				defaults.footerEnabled(),
 				current.backgroundLightFilename(),
 				current.backgroundDarkFilename()));
+		redirectAttributes.addFlashAttribute("saved", true);
 		return "redirect:/login-screen";
 	}
 
@@ -153,10 +154,10 @@ public class LoginScreenController {
 
 	private LoginScreenSettings withBackground(LoginScreenSettings settings, String mode, String filename) {
 		return "light".equals(mode)
-				? new LoginScreenSettings(settings.logoEnabled(), settings.title(), settings.slogan(),
+				? new LoginScreenSettings(settings.logoEnabled(), settings.slogan(),
 						settings.usernameLabel(), settings.passwordLabel(), settings.loginButtonLabel(),
 						settings.rememberMeLabel(), settings.footerEnabled(), filename, settings.backgroundDarkFilename())
-				: new LoginScreenSettings(settings.logoEnabled(), settings.title(), settings.slogan(),
+				: new LoginScreenSettings(settings.logoEnabled(), settings.slogan(),
 						settings.usernameLabel(), settings.passwordLabel(), settings.loginButtonLabel(),
 						settings.rememberMeLabel(), settings.footerEnabled(), settings.backgroundLightFilename(), filename);
 	}

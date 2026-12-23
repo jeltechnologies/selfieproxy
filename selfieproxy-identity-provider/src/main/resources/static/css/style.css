@@ -136,23 +136,42 @@ body {
 	.login-body { background-image: var(--login-bg-dark, none); }
 }
 
+/* As wide as the heading needs, between the normal width and --login-card-max. */
 .login-card {
+	--login-card-max: min(90vw, 900px);
+	--form-gap: 1.75rem;
 	background: var(--card-bg);
 	border: 1px solid var(--border);
 	border-radius: 10px;
 	padding: 2rem;
-	width: 440px;
-	max-width: 90vw;
+	width: fit-content;
+	min-width: min(440px, 90vw);
+	max-width: var(--login-card-max);
 }
+/* Only the heading may widen the card: everything else follows its width and wraps. */
+.login-card > :not(h1) { width: 0; min-width: 100%; }
 
-.login-card h1 { display: flex; align-items: center; gap: 0.4em; }
+/* Always one line. The font only shrinks when the text (--title-length characters of about 0.58em,
+   plus the logo) doesn't fit in the widest card, such as on a phone; a name too long even for the
+   smallest size is cut off with an ellipsis. */
+.login-card h1 {
+	display: flex;
+	align-items: center;
+	gap: 0.4em;
+	font-size: clamp(0.8rem, calc((var(--login-card-max) - 4rem - 2px) / (var(--title-length, 23) * 0.58 + 1.4)), 1.75rem);
+	white-space: nowrap;
+}
+/* The same visible space above the form as between Remember me and the button (--form-gap). The
+   0.22em is the empty part of the line below the letters, which would otherwise be added to it. */
+.login-card h1:has(+ form) { margin-bottom: calc(var(--form-gap) - 0.22em); }
+.login-card h1 span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .brand-icon { width: 1em; height: 1em; flex: none; color: #245edb; }
 
 .muted { color: var(--muted); }
 
 .login-card .slogan {
 	margin-top: 0.25rem;
-	margin-bottom: 1.5rem;
+	margin-bottom: var(--form-gap);
 	font-size: 0.85rem;
 	line-height: 1.4;
 }
@@ -177,7 +196,7 @@ label {
 	display: flex;
 	align-items: center;
 	gap: 0.5rem;
-	margin-bottom: 1.75rem;
+	margin-bottom: var(--form-gap);
 }
 .remember-me input { margin: 0; }
 

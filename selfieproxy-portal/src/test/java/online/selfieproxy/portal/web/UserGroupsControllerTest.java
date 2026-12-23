@@ -54,7 +54,7 @@ class UserGroupsControllerTest {
 
 	private void server(String subdomain, WebAuthMethod method, String... groups) {
 		servers.save(new Server(subdomain, "example.com", "home", "127.0.0.1",
-				new WebConfig(Protocol.HTTP, 80, method, null, null, null, null, List.of("/x"), List.of(groups)), null, null, null));
+				new WebConfig(Protocol.HTTP, 80, method, null, null, null, null, List.of("/x"), List.of(groups), null), null, null, null));
 	}
 
 	@BeforeEach

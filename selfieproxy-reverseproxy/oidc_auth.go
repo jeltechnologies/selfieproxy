@@ -290,7 +290,11 @@ func (a *OidcAuthenticator) HandleAuthorize(w http.ResponseWriter, r *http.Reque
 	}
 
 	verifier := oauth2.GenerateVerifier()
-	options := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier)}
+	options := []oauth2.AuthCodeOption{
+		oauth2.S256ChallengeOption(verifier),
+		// Lets the login page show the name of the server being opened.
+		oauth2.SetAuthURLParam("login_domain", domain),
+	}
 
 	state := a.signToken(purposeState, ssoStateClaims{
 		Domain:   domain,
