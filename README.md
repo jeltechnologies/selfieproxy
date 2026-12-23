@@ -206,9 +206,12 @@ point it directly at the server (HTTP, or HTTPS with a self-signed cert). Connec
 straight to the server is what lets Selfie Proxy manage certificates and auth for it;
 forwarding through another reverse proxy breaks both.
 
-**What's in a configuration export?** Everything, with the exception of passwords. Importing
-walks you through what's new versus what already exists before anything changes. A restored
-homelab always gets a new secret, which you then update on that homelab.
+**What's in a backup?** Your homelabs, servers, static websites, settings and users. The
+passwords of users are backed up too, so they can log in as before after a restore. The admin
+password and the homelab secrets are not backed up, for security reasons: you choose a new admin
+password when you install the new server, and each homelab gets a new secret, which you then
+update on that homelab. The passwords and tokens stored for your servers are only in the
+automatic backups, encrypted with a key that stays in your homelab.
 
 **Are HTTPS certificates, including subdomains, handled automatically?** Yes. Every exposed
 server, static website, and the domain itself gets a free, auto-renewing Let's Encrypt
