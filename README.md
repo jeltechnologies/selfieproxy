@@ -6,10 +6,9 @@ Selfie Proxy provides a simplified, selfhosting solution for accessing home labs
 
 - Admin portal to manage every exposed server and website.
 - Automatic, auto-renewing HTTPS certificates.
-- Built-in login (single sign on) in 67 languages, protecting the admin portal and, optionally,
-  individual exposed servers.
+- Login with Single Sign On protecting your servers.
+- Login page in 67 languages.
 - Static website hosting under your own domain/subdomain.
-- Multiple homelabs (locations) can connect to one server.
 - Remote Desktop and SSH terminal access to your homelab machines, right in your browser —
   no VPN, no separate RDP/VNC/SSH client to install or configure.
 - Light and dark mode for its user interfaces.
@@ -77,34 +76,7 @@ If your business requires these features, use a commercial product instead!
    sudo ufw allow 22/tcp
    ```
 
-6. Enable Port Forwarding (optional). Port Forwarding provides direct protocol access to the homelab. This comes with security risks and is therefore disabled by default. Only use Port Forwarding as a last resort, and only when you understand networking. You do not need Port Forwarding for SSH and Remote Desktop access to your homelab.
-
-   Port Forwarding needs firewall rules and a change in the SSH configuration.
-
-   ### Firewall rules for Port Forwarding
-
-   Open the port with `sudo ufw allow <port>/tcp`.
-
-   ### SSH configuration
-
-   Port Forwarding requires the server's SSH configuration to allow `GatewayPorts clientspecified`.
-   You can do this by adding a file to `/etc/ssh/sshd_config.d`, or by running the following convenience script:
-
-   ```bash
-   echo 'GatewayPorts clientspecified' | sudo tee /etc/ssh/sshd_config.d/00-selfieproxy.conf \
-     && sudo sshd -t && { sudo systemctl restart ssh 2>/dev/null || sudo systemctl restart sshd; }
-   sudo sshd -T | grep -i gatewayports
-   ```
-
-   To check the status:
-
-   ```bash
-   sudo sshd -T | grep -i gatewayports
-   ```
-
-   This should print `gatewayports clientspecified`.
-
-7. On the server, make a directory, then download the compose file and env template:
+6. On the server, make a directory, then download the compose file and env template:
 
    ```bash
    mkdir selfieproxy
@@ -113,7 +85,7 @@ If your business requires these features, use a commercial product instead!
    curl -o .env https://raw.githubusercontent.com/jeltechnologies/selfieproxy/main/.env.example
    ```
 
-8. Edit `.env`:
+7. Edit `.env`:
 
    ```
    PRIMARY_DOMAIN=example.com
@@ -124,7 +96,7 @@ If your business requires these features, use a commercial product instead!
    `ADMIN_PORTAL_BOOTSTRAP_PASSWORD` is a one-time seed — you're forced to change it on
    first login, after which it's no longer used.
 
-9. Start it:
+8. Start it:
 
    ```bash
    docker compose up -d
@@ -146,12 +118,39 @@ If your business requires these features, use a commercial product instead!
    It may take time before DNS changes are applied. Once the DNS records point to your
    server, run `docker compose up -d` again.
 
-10. Visit `selfieproxy.<your domain>`, log in with the credentials from step 8, and set a
-    new password. The portal then walks you through connecting your first homelab and
-    exposing your first server.
+9. Visit `selfieproxy.<your domain>`, log in with the credentials from step 7, and set a
+   new password. The portal then walks you through connecting your first homelab and
+   exposing your first server.
 
-    > [!CAUTION]
-    > There's no "forgot password" flow. Losing this password locks you out of the portal.
+   > [!CAUTION]
+   > There's no "forgot password" flow. Losing this password locks you out of the portal.
+
+10. Enable port forwarding (optional). Port forwarding provides direct protocol access to the homelab. This comes with security risks and is therefore disabled by default. Only use port forwarding as a last resort, and only when you understand networking. You do not need port forwarding for SSH and Remote Desktop access to your homelab.
+
+    Port forwarding needs firewall rules and a change in the SSH configuration.
+
+    ### Firewall rules for port forwarding
+
+    Open the port with `sudo ufw allow <port>/tcp`.
+
+    ### SSH configuration for port forwarding
+
+    Port forwarding requires the server's SSH configuration to allow `GatewayPorts clientspecified`.
+    You can do this by adding a file to `/etc/ssh/sshd_config.d`, or by running the following convenience script:
+
+    ```bash
+    echo 'GatewayPorts clientspecified' | sudo tee /etc/ssh/sshd_config.d/00-selfieproxy.conf \
+      && sudo sshd -t && { sudo systemctl restart ssh 2>/dev/null || sudo systemctl restart sshd; }
+    sudo sshd -T | grep -i gatewayports
+    ```
+
+    To check the status:
+
+    ```bash
+    sudo sshd -T | grep -i gatewayports
+    ```
+
+    This should print `gatewayports clientspecified`.
 
 ## FAQ
 

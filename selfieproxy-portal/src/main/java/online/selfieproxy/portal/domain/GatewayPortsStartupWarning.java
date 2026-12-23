@@ -30,8 +30,8 @@ public class GatewayPortsStartupWarning {
 		}
 		log.warn("=================================================================");
 		log.warn(" WARNING: GatewayPorts is not configured in /etc/ssh/sshd_config.");
-		log.warn(" Port Forwarding will not work until this is fixed. See the");
-		log.warn(" README's Port Forwarding note for the one-line fix.");
+		log.warn(" Port forwarding will not work until this is fixed. See the");
+		log.warn(" README's port forwarding note for the one-line fix.");
 		log.warn("=================================================================");
 	}
 }

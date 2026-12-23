@@ -154,7 +154,7 @@ public class DashboardController {
 				issues.add("Domain not correctly configured.");
 			}
 			if (server.hasPortForwarding() && !gatewayPortsChecker.isConfigured()) {
-				issues.add("GatewayPorts is not configured in sshd_config -- Port Forwarding will not work.");
+				issues.add("GatewayPorts is not configured in sshd_config -- port forwarding will not work.");
 			}
 			TunnelDto webTunnel = server.hasWeb() ? tunnels.get(server.fqdn()) : null;
 			if (server.hasWeb() && webTunnel == null) {
