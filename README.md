@@ -12,7 +12,6 @@ Selfie Proxy provides a simplified, selfhosting solution for accessing home labs
 - Remote Desktop and SSH terminal access to your homelab machines, right in your browser —
   no VPN, no separate RDP/VNC/SSH client to install or configure.
 - Light and dark mode for its user interfaces.
-- Back up your configuration, or move it to another Selfie Proxy server.
 - Daily automatic backups of your configuration, kept safe in your own homelab.
 - Installed within 15 minutes through single Docker command.
 
@@ -164,10 +163,13 @@ A backup can also be made at any time, for example before a big change:
 2. Under **Export now**, choose what to include. Everything is selected by default.
 3. Click **Export Configuration** and keep the downloaded ZIP in a safe place.
 
-To use it, open Settings > Import configuration and upload the ZIP. Unlike the automatic
-backups, a manual backup doesn't contain the passwords and tokens stored for your servers, so
-enter those again after importing it on a new server. Homelabs that are new on that server get a
-new secret, which you then update on the homelab.
+To use it, open Settings > Import configuration and upload the ZIP.
+
+A manual backup leaves out the passwords and tokens that were filled in on the Servers page, such
+as the password of an SSH or Remote Desktop connection. After importing it on a new server, fill
+them in again there. The automatic backups do contain them, encrypted.
+
+Each homelab that is new on that server gets a new secret, which you then update on the homelab.
 
 ### Restore on a new server
 
@@ -210,8 +212,9 @@ forwarding through another reverse proxy breaks both.
 passwords of users are backed up too, so they can log in as before after a restore. The admin
 password and the homelab secrets are not backed up, for security reasons: you choose a new admin
 password when you install the new server, and each homelab gets a new secret, which you then
-update on that homelab. The passwords and tokens stored for your servers are only in the
-automatic backups, encrypted with a key that stays in your homelab.
+update on that homelab. The passwords and tokens that were filled in on the Servers page,
+such as the password of an SSH or Remote Desktop connection, are only in the automatic backups,
+encrypted with a key that stays in your homelab.
 
 **Are HTTPS certificates, including subdomains, handled automatically?** Yes. Every exposed
 server, static website, and the domain itself gets a free, auto-renewing Let's Encrypt
