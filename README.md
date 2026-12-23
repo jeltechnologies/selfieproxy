@@ -6,9 +6,8 @@ Selfie Proxy provides a simplified, selfhosting solution for accessing home labs
 
 - Admin portal to manage every exposed server and website.
 - Automatic, auto-renewing HTTPS certificates.
-- Built-in login (single sign on) protecting the admin portal and, optionally, individual exposed servers.
-- Simplified user management: one admin account runs the portal, plus any number of additional
-  Users who can only log in to the servers you've protected — nothing more.
+- Built-in login (single sign on) in 67 languages, protecting the admin portal and, optionally,
+  individual exposed servers.
 - Static website hosting under your own domain/subdomain.
 - Multiple homelabs (locations) can connect to one server.
 - Remote Desktop and SSH terminal access to your homelab machines, right in your browser —
@@ -39,41 +38,20 @@ Selfie Proxy deliberately lacks enterprise features that commercial alternatives
 
 If your business requires these features, use a commercial product instead!
 
-## Implementation
+## Installation instructions
 
-Selfie Proxy's reverse tunnel engine (`selfieproxy-reverseproxy`) is written in Go — lightweight
-and fast. The admin portal, identity provider, and every other service are a larger system built
-around that engine, all Selfie Proxy's own code.
+1. Purchase a domain name — cheap domains run around $10-15/year.
 
-Selfie Proxy includes:
-- An admin portal aimed at home users, not networking experts.
-- WebSocket support.
-- Per-server authentication for exposed servers.
-- Centralized agent ("client") management from the admin portal.
-- Built-in single sign on login for the portal.
-- Users management, so you can share login access to your servers without sharing the admin account.
-- Static website hosting.
-- Browser-based Remote Desktop and SSH terminal access to homelab machines.
-- Export/import configuration for every homelab, server, and static website.
-- Daily configuration backups stored by the homelab agents, for disaster recovery.
-- Ed25519 encryption between agent and server.
-- A one-command Docker install.
+2. Rent a small VPS with a public IPv4 address, Linux, and Docker (~$5/month tier is enough —
+   e.g. Hetzner, Vultr, DigitalOcean). On Ubuntu, install Docker with:
 
-## Requirements
+   ```bash
+   curl -fsSL https://get.docker.com | sh
+   ```
 
-- A domain name — cheap domains run around $10-15/year.
-- A small VPS with a public IPv4 address, Linux, and Docker (~$5/month tier is enough —
-  e.g. Hetzner, Vultr, DigitalOcean). On Ubuntu, install Docker with:
+3. Have a machine at home capable of running Docker, to connect as a homelab agent.
 
-  ```bash
-  curl -fsSL https://get.docker.com | sh
-  ```
-
-- A machine at home capable of running Docker, to connect as a homelab agent.
-
-## Installation
-
-1. Point DNS at your server — both the domain and a wildcard subdomain are required:
+4. Point DNS at your server — both the domain and a wildcard subdomain are required:
 
    ```
    example.com      A    <your server IP>
@@ -87,7 +65,7 @@ Selfie Proxy includes:
    *.homelab.example.com    A    <your server IP>
    ```
 
-2. Make sure ports 80, 443, and 22 are reachable — Let's Encrypt needs 80/443 reachable to
+5. Make sure ports 80, 443, and 22 are reachable — Let's Encrypt needs 80/443 reachable to
    issue certificates, and homelab agents dial 22 for their SSH tunnel. If the server has no
    firewall active, this is already true and there's nothing to do. If it does (e.g. `ufw`),
    allow these three ports through it — don't enable a firewall solely to do this, since that
@@ -99,7 +77,7 @@ Selfie Proxy includes:
    sudo ufw allow 22/tcp
    ```
 
-3. Enable Port Forwarding (optional). Port Forwarding provides direct protocol access to the homelab. This comes with security risks and is therefore disabled by default. Only use Port Forwarding as a last resort, and only when you understand networking. You do not need Port Forwarding for SSH and Remote Desktop access to your homelab.
+6. Enable Port Forwarding (optional). Port Forwarding provides direct protocol access to the homelab. This comes with security risks and is therefore disabled by default. Only use Port Forwarding as a last resort, and only when you understand networking. You do not need Port Forwarding for SSH and Remote Desktop access to your homelab.
 
    Port Forwarding needs firewall rules and a change in the SSH configuration.
 
@@ -126,7 +104,7 @@ Selfie Proxy includes:
 
    This should print `gatewayports clientspecified`.
 
-4. On the server, make a directory, then download the compose file and env template:
+7. On the server, make a directory, then download the compose file and env template:
 
    ```bash
    mkdir selfieproxy
@@ -135,7 +113,7 @@ Selfie Proxy includes:
    curl -o .env https://raw.githubusercontent.com/jeltechnologies/selfieproxy/main/.env.example
    ```
 
-5. Edit `.env`:
+8. Edit `.env`:
 
    ```
    PRIMARY_DOMAIN=example.com
@@ -146,7 +124,7 @@ Selfie Proxy includes:
    `ADMIN_PORTAL_BOOTSTRAP_PASSWORD` is a one-time seed — you're forced to change it on
    first login, after which it's no longer used.
 
-6. Start it:
+9. Start it:
 
    ```bash
    docker compose up -d
@@ -168,12 +146,12 @@ Selfie Proxy includes:
    It may take time before DNS changes are applied. Once the DNS records point to your
    server, run `docker compose up -d` again.
 
-7. Visit `selfieproxy.<your domain>`, log in with the credentials from step 5, and set a
-   new password. The portal then walks you through connecting your first homelab and
-   exposing your first server.
+10. Visit `selfieproxy.<your domain>`, log in with the credentials from step 8, and set a
+    new password. The portal then walks you through connecting your first homelab and
+    exposing your first server.
 
-   > [!CAUTION]
-   > There's no "forgot password" flow. Losing this password locks you out of the portal.
+    > [!CAUTION]
+    > There's no "forgot password" flow. Losing this password locks you out of the portal.
 
 ## FAQ
 
@@ -217,10 +195,28 @@ Proxy creates the tunnel and certificate for you and proxies every connection to
 
 **Does Selfie Proxy register my domain and point DNS at the server for me?** No. You buy and
 manage the domain with any registrar you like, then point it at the server yourself (see
-Installation, step 1). The admin portal's Domains page only tracks the domains you've added
+Installation instructions, step 4). The admin portal's Domains page only tracks the domains you've added
 and shows whether their DNS already resolves correctly — it doesn't create or change DNS
 records on your behalf.
-Proxy creates the tunnel and certificate for you and proxies every connection to that domain.
+
+## Implementation
+
+Selfie Proxy's reverse tunnel engine (`selfieproxy-reverseproxy`) is written in Go — lightweight
+and fast. The admin portal, identity provider, and every other service are a larger system built
+around that engine, all Selfie Proxy's own code.
+
+Selfie Proxy includes:
+- An admin portal aimed at home users, not networking experts.
+- WebSocket support.
+- Per-server authentication for exposed servers.
+- Centralized agent ("client") management from the admin portal.
+- Built-in single sign on login for the portal.
+- Static website hosting.
+- Browser-based Remote Desktop and SSH terminal access to homelab machines.
+- Export/import configuration for every homelab, server, and static website.
+- Daily configuration backups stored by the homelab agents, for disaster recovery.
+- Ed25519 encryption between agent and server.
+- A one-command Docker install.
 
 ## License
 
