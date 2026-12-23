@@ -1,7 +1,6 @@
 package online.selfieproxy.portal.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.Test;
@@ -46,6 +44,7 @@ import online.selfieproxy.portal.security.NetworkServiceCredentialCipher;
 import online.selfieproxy.portal.config.BackupProperties;
 import online.selfieproxy.portal.config.BoringProxyProperties;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
+import online.selfieproxy.portal.identityprovider.dto.LoginLanguageDto;
 import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
 import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
 import online.selfieproxy.portal.identityprovider.dto.UserGroupResultDto;
@@ -81,6 +80,8 @@ class BackupServiceTest {
 
 	private NetworkServiceCredentialCipher cipher;
 	private DomainStore domainStore;
+	private LoginPageStore loginPageStore;
+	private LoginLanguageStore loginLanguageStore;
 
 	private BackupService newService() {
 		BackupProperties backupProperties = new BackupProperties(tempDir.resolve("staging").toString());
@@ -90,12 +91,15 @@ class BackupServiceTest {
 		HiddenTunnelFqdnAssigner fqdnAssigner = new HiddenTunnelFqdnAssigner(boringProxyClient);
 		TerminalSettingsStore terminalSettingsStore =
 				new TerminalSettingsStore(tempDir.resolve("remote-console-settings.json").toString());
-		LoginScreenSettingsStore loginScreenSettingsStore =
-				new LoginScreenSettingsStore(tempDir.resolve("login-screen-settings.json").toString());
+		IdentityProviderClient languagesClient = org.mockito.Mockito.mock(IdentityProviderClient.class, org.mockito.Mockito.withSettings().strictness(org.mockito.quality.Strictness.LENIENT));
+		when(languagesClient.listLoginLanguages()).thenReturn(List.of(new LoginLanguageDto("English", List.of("en", "en-US"))));
+		BuiltInLanguages builtInLanguages = new BuiltInLanguages(languagesClient);
+		loginLanguageStore = new LoginLanguageStore(tempDir.resolve("login-languages.json").toString(), builtInLanguages);
+		loginPageStore = new LoginPageStore(tempDir.resolve("login-pages.json").toString());
 		return new BackupService(boringProxyClient, tunnelMapper, boringProxyProperties, serverStore,
 				fqdnAssigner, localWebsiteStore, staticSiteProvisioner, sitesWebserverProperties,
-				thisServerAgentProperties, terminalSettingsStore, loginScreenSettingsStore,
-				backupProperties, tempDir.resolve("login-screen").toString(), identityProviderClient,
+				thisServerAgentProperties, terminalSettingsStore, loginPageStore, loginLanguageStore, builtInLanguages,
+				backupProperties, new LoginPageImageStore(tempDir.resolve("login-pages").toString()), identityProviderClient,
 				cipher, new DomainService(domainStore, boringProxyProperties), domainStore);
 	}
 
@@ -122,32 +126,125 @@ class BackupServiceTest {
 		assertEquals("blogsite.example.com", manifest.localWebsites().get(0).fqdn());
 	}
 
-	@Test
-	void theLoginPageNameIsInTheExportAndTheFormerLoginScreenTitleIsIgnored() throws IOException {
-		when(serverStore.values()).thenReturn(List.of(new Server("blog", "example.com", "lab1", "127.0.0.1",
-				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, null, "Family archive"),
-				null, null, null)));
-		BackupService service = newService();
-		ByteArrayOutputStream exported = new ByteArrayOutputStream();
-		service.writeBackup(exported, ZoneOffset.UTC,
-				new RestoreSelection(List.of(), List.of("blog.example.com"), List.of(), Map.of()));
+	private static LoginLanguageText dutch(String welcome) {
+		return new LoginLanguageText(welcome, "Gebruikersnaam", "Wachtwoord", "Onthoud mij", "Inloggen", "Onjuist.", "Uitgeschakeld.",
+				"Te veel pogingen.", "Uitgelogd.", "Opnieuw inloggen", "Beschermd door");
+	}
 
-		ByteArrayOutputStream older = new ByteArrayOutputStream();
-		try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(exported.toByteArray()));
-				ZipOutputStream out = new ZipOutputStream(older)) {
-			for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
-				String content = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-				String withTitle = content.replaceFirst("\"logoEnabled\"", "\"title\" : \"My title\", \"logoEnabled\"");
-				assertNotEquals(content, withTitle);
-				out.putNextEntry(new ZipEntry(entry.getName()));
-				out.write(withTitle.getBytes(StandardCharsets.UTF_8));
+	private byte[] zip(Map<String, byte[]> entries) throws IOException {
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+			for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+				zip.putNextEntry(new ZipEntry(entry.getKey()));
+				zip.write(entry.getValue());
+				zip.closeEntry();
 			}
 		}
+		return bytes.toByteArray();
+	}
 
-		BackupManifest manifest = service.readStagedManifest(service.stageRestore(new ByteArrayInputStream(older.toByteArray())));
+	private Server withLoginPage(String subdomain, String loginPageId) {
+		return new Server(subdomain, "example.com", "lab1", "127.0.0.1",
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, null, loginPageId, "Name of " + subdomain), null, null, null);
+	}
 
-		assertEquals("Family archive", manifest.servers().get(0).web().loginPageName());
-		assertEquals(LoginScreenSettings.defaults(), manifest.loginScreenSettings());
+	private Map<String, String> savedLoginPageIds() {
+		ArgumentCaptor<Server> saved = ArgumentCaptor.forClass(Server.class);
+		verify(serverStore, atLeastOnce()).save(saved.capture());
+		Map<String, String> ids = new java.util.HashMap<>();
+		saved.getAllValues().forEach(server -> {
+			ids.put(server.subdomain(), server.web().loginPageId());
+			assertTrue(server.web().loginPageName().startsWith("Name of ") || server.web().loginPageName().equals("Family archive"));
+		});
+		return ids;
+	}
+
+	private void acceptTunnels() {
+		when(boringProxyClient.createTunnelCertInBackground(any())).thenAnswer(invocation -> {
+			CreateTunnelRequestDto request = invocation.getArgument(0);
+			return new TunnelDto(request.domain(), null, 0, null, null, 55555, null, "127.0.0.1",
+					request.clientPort(), false, request.tlsTermination(), false, false, "admin", "lab1", null, null, null, null);
+		});
+	}
+
+	@Test
+	void loginPagesAreExportedAndReplaceTheOneWithTheSameName() throws IOException {
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+		when(serverStore.values()).thenReturn(List.of(withLoginPage("a", "id1"), withLoginPage("b", "id2"), withLoginPage("c", "gone")));
+		acceptTunnels();
+		BackupService service = newService();
+		Path images = Files.createDirectories(tempDir.resolve("login-pages"));
+		Files.writeString(images.resolve("id1-light.png"), "from the export");
+		loginPageStore.save(new LoginPage("id1", "Family", false, true, "id1-light.png", null));
+		loginPageStore.save(new LoginPage("id2", "Work", true, false, null, null));
+		loginLanguageStore.save("nl", dutch("Welkom bij"));
+		RestoreSelection selection = new RestoreSelection(List.of(), List.of("a.example.com", "b.example.com", "c.example.com"), List.of(), Map.of());
+		ByteArrayOutputStream exported = new ByteArrayOutputStream();
+		service.writeBackup(exported, ZoneOffset.UTC, selection);
+
+		// The other server has its own Family, and no Work.
+		loginPageStore.delete("id1");
+		loginPageStore.delete("id2");
+		loginLanguageStore.save("nl", dutch("Hallo"));
+		loginLanguageStore.save("de", dutch("Willkommen bei"));
+		Files.delete(images.resolve("id1-light.png"));
+		Files.writeString(images.resolve("other-dark.gif"), "replaced");
+		loginPageStore.save(new LoginPage("other", "family", true, true, null, "other-dark.gif"));
+
+		RestoreResult result = service.applyRestore(service.stageRestore(new ByteArrayInputStream(exported.toByteArray())), selection);
+
+		assertEquals(List.of(), result.failures());
+		assertEquals(List.of(new LoginPage("other", "Family", false, true, "other-light.png", null),
+				new LoginPage("id2", "Work", true, false, null, null)), loginPageStore.list());
+		assertEquals("from the export", Files.readString(images.resolve("other-light.png")));
+		assertFalse(Files.exists(images.resolve("other-dark.gif")));
+		assertEquals(Map.of("nl", dutch("Welkom bij"), "de", dutch("Willkommen bei")), loginLanguageStore.list());
+		Map<String, String> ids = savedLoginPageIds();
+		assertEquals("other", ids.get("a"));
+		assertEquals("id2", ids.get("b"));
+		assertNull(ids.get("c"));
+	}
+
+	@Test
+	void anExportFromBeforeLoginPagesStillImports() throws IOException {
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+		acceptTunnels();
+		byte[] manifest = """
+				{"version": 5, "createdAt": "x", "sourcePrimaryDomain": "example.com", "homelabs": [], "localWebsites": [],
+				 "loginScreenSettings": {"title": "T", "logoEnabled": true, "slogan": "S"},
+				 "servers": [{"subdomain": "a", "domain": "example.com", "homelabName": "lab1", "host": "h",
+				   "web": {"protocol": "HTTP", "port": 80, "authMethod": "SSO", "loginPageName": "Family archive"}}]}
+				""".getBytes(StandardCharsets.UTF_8);
+		BackupService service = newService();
+		RestoreResult result = service.applyRestore(service.stageRestore(new ByteArrayInputStream(zip(Map.of("manifest.json", manifest)))),
+				new RestoreSelection(List.of(), List.of("a.example.com"), List.of(), Map.of()));
+		assertEquals(List.of(), result.failures());
+		assertEquals(List.of(), loginPageStore.list());
+		assertNull(savedLoginPageIds().get("a"));
+	}
+
+	@Test
+	void aLoginPageInAnExportCannotPointOutsideItsFolder() throws IOException {
+		BackupService service = newService();
+		Files.writeString(tempDir.resolve("secret.png"), "secret");
+		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, "x", "example.com", List.of(), List.of(), List.of(), null,
+				List.of(new LoginPage("../../evil", "Evil", true, true, "../../../secret.png", "../manifest.json"),
+						new LoginPage("id3", "default", true, true, null, null),
+						new LoginPage("id4", "", true, true, null, null)), null, null, null,
+				Map.of("tlh", dutch("x"), "en", dutch("Hi")));
+		byte[] zip = zip(Map.of("manifest.json", JsonMapper.builder().build().writeValueAsBytes(manifest)));
+
+		RestoreResult result = service.applyRestore(service.stageRestore(new ByteArrayInputStream(zip)),
+				new RestoreSelection(List.of(), List.of(), List.of(), Map.of()));
+
+		assertEquals(List.of("Login page default: This name is reserved.", "Login page : Enter a name for the login page.",
+				"Language tlh: Unknown language."), result.failures());
+		LoginPage page = loginPageStore.list().get(0);
+		assertEquals("Evil", page.name());
+		assertTrue(page.id().matches("[a-z0-9]+"), page.id());
+		assertNull(page.backgroundLightFilename());
+		assertNull(page.backgroundDarkFilename());
+		assertEquals("secret", Files.readString(tempDir.resolve("secret.png")));
 	}
 
 	@Test
@@ -643,7 +740,7 @@ class BackupServiceTest {
 	void userGroupsAreImportedWithTheUsersAndServersThatUseThem() throws IOException {
 		String hash = "$2a$10$abcdefghijklmnopqrstuuJ8VJ2y6Yk0QeN3m4yVwTnq8p8Gqk9qS";
 		Server server = new Server("blog", "example.com", "lab1", "127.0.0.1",
-				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, List.of("family", "work", "bad"), "Family archive"), null, null, null);
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, List.of("family", "work", "bad"), null, null), null, null, null);
 		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
 		when(serverStore.values()).thenReturn(List.of(server));
 		when(localWebsiteStore.list()).thenReturn(List.of());
@@ -680,7 +777,7 @@ class BackupServiceTest {
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.NONE, null, null, null, null, null), null, null, null);
 		BackupManifest manifest = new BackupManifest(BackupManifest.CURRENT_VERSION, Instant.now().toString(),
 				"example.com", List.of("lab1"), List.of(incoming), List.of(), new TerminalSettings(15, "dark", "default"),
-				null, List.of(), null, List.of(new BackupUserGroup("unused", "Unused")));
+				null, List.of(), null, List.of(new BackupUserGroup("unused", "Unused")), null);
 		ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
 			zip.putNextEntry(new ZipEntry("manifest.json"));
@@ -703,12 +800,16 @@ class BackupServiceTest {
 
 		BackupService service = newService();
 		domainStore.save(new SecondaryDomain("old.org"));
+		loginPageStore.save(new LoginPage("id1", "Old", true, true, null, null));
+		loginLanguageStore.save("nl", dutch("Welkom bij"));
 		String stagingId = service.stageRestore(new ByteArrayInputStream(zipBytes.toByteArray()));
 		RestoreResult result = service.replaceAll(stagingId);
 
 		assertTrue(result.failures().isEmpty(), "unexpected failures: " + result.failures());
 		assertEquals(1, result.serversRestored());
 		verify(serverStore).delete("old.example.com");
+		assertEquals(List.of(), loginPageStore.list());
+		assertEquals(Map.of(), loginLanguageStore.list());
 		verify(identityProviderClient).deleteUser("carol");
 		verify(identityProviderClient, never()).deleteUser("admin");
 		verify(identityProviderClient).deleteUserGroup("old-group");

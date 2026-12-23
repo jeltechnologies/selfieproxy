@@ -12,6 +12,7 @@ import org.springframework.web.client.RestClient;
 
 import online.selfieproxy.portal.identityprovider.dto.ApiErrorDto;
 import online.selfieproxy.portal.identityprovider.dto.CreateUserRequestDto;
+import online.selfieproxy.portal.identityprovider.dto.LoginLanguageDto;
 import online.selfieproxy.portal.identityprovider.dto.UpdateUserRequestDto;
 import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
 import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
@@ -111,6 +112,16 @@ public class IdentityProviderClient {
 				.body(request)
 				.retrieve()
 				.body(UserResultDto.class));
+	}
+
+	/** Those that are part of Selfie Proxy, by name. */
+	public List<LoginLanguageDto> listLoginLanguages() {
+		return withToken(token -> restClient.get()
+				.uri("/internal/login-languages")
+				.header(TOKEN_HEADER, token)
+				.retrieve()
+				.body(new ParameterizedTypeReference<List<LoginLanguageDto>>() {
+				}));
 	}
 
 	/** By name, without the built-in Administrators. */

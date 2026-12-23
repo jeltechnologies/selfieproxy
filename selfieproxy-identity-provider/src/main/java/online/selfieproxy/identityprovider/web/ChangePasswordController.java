@@ -17,7 +17,7 @@ import online.selfieproxy.identityprovider.domain.AdminUser;
 import online.selfieproxy.identityprovider.domain.AdminUserStore;
 import online.selfieproxy.identityprovider.domain.AuthorizationService;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
-import online.selfieproxy.identityprovider.domain.LoginPageNames;
+import online.selfieproxy.identityprovider.domain.LoginPages;
 import online.selfieproxy.identityprovider.domain.PasswordPolicy;
 
 /**
@@ -28,6 +28,8 @@ import online.selfieproxy.identityprovider.domain.PasswordPolicy;
  * change-password handler). A successful change completes the login, so it
  * also starts this IdP's own login session (IdpSessionService) -- see
  * LoginController.
+ *
+ * Always in English, since only the admin ever sees it.
  */
 @Controller
 public class ChangePasswordController {
@@ -37,29 +39,29 @@ public class ChangePasswordController {
 	private final PasswordEncoder passwordEncoder;
 	private final PasswordPolicy passwordPolicy;
 	private final IdpSessionService idpSessionService;
-	private final LoginPageNames loginPageNames;
+	private final LoginPages loginPages;
 
 	public ChangePasswordController(AuthorizationService authorizationService, AdminUserStore adminUserStore,
 			PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy, IdpSessionService idpSessionService,
-			LoginPageNames loginPageNames) {
+			LoginPages loginPages) {
 		this.authorizationService = authorizationService;
 		this.adminUserStore = adminUserStore;
 		this.passwordEncoder = passwordEncoder;
 		this.passwordPolicy = passwordPolicy;
 		this.idpSessionService = idpSessionService;
-		this.loginPageNames = loginPageNames;
+		this.loginPages = loginPages;
 	}
 
 	@GetMapping("/change-password")
 	public String changePasswordPage(@RequestParam("authz_id") String authzId,
 			@RequestParam(value = "remember_me", defaultValue = "false") boolean rememberMe, Model model,
-			HttpServletResponse response) throws IOException {
+			HttpServletRequest request, HttpServletResponse response) throws IOException {
 		if (authorizationService.get(authzId) == null) {
 			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or expired authorization request.");
 			return null;
 		}
 		model.addAttribute("authzId", authzId);
-		model.addAttribute("siteName", loginPageNames.forAuthorization(authorizationService.get(authzId)));
+		model.addAttribute("loginPage", loginPages.forAuthorization(authorizationService.get(authzId), null));
 		model.addAttribute("rememberMe", rememberMe);
 		model.addAttribute("username", adminUserStore.load().username());
 		return "change-password";
@@ -75,7 +77,7 @@ public class ChangePasswordController {
 			return null;
 		}
 		model.addAttribute("authzId", authzId);
-		model.addAttribute("siteName", loginPageNames.forAuthorization(authorizationService.get(authzId)));
+		model.addAttribute("loginPage", loginPages.forAuthorization(authorizationService.get(authzId), null));
 		model.addAttribute("rememberMe", rememberMe);
 
 		AdminUser adminUser = adminUserStore.load();

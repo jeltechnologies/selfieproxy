@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(title='Languages - Selfie Proxy')}"></head>
+<body>
+	<header th:replace="~{fragments/layout :: topbar(active='languages')}"></header>
+
+	<main class="page">
+		<section class="page-header">
+			<div>
+				<h1>Languages</h1>
+				<p class="page-subtitle">The languages of the login pages. Visitors see the first language their browser prefers that is in this list, or else English. You can add languages that aren't in it yet.</p>
+			</div>
+			<a class="button" th:href="@{/languages/new}">Add</a>
+		</section>
+
+		<th:block th:unless="${#lists.isEmpty(languages)}">
+			<h2>Added by you</h2>
+			<table class="list-table">
+				<thead>
+					<tr>
+						<th>Language</th>
+						<th>Locale</th>
+						<th></th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr th:each="l : ${languages}">
+						<td th:text="${l.name()}"></td>
+						<td th:text="${l.code()}"></td>
+						<td>
+							<a class="button-small" th:href="@{/languages/{code}/edit(code=${l.code()})}">Edit</a>
+						</td>
+					</tr>
+				</tbody>
+			</table>
+		</th:block>
+
+		<h2>Included with Selfie Proxy</h2>
+		<table class="list-table">
+			<thead>
+				<tr>
+					<th>Language</th>
+					<th>Locales</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr th:each="l : ${builtIn}">
+					<td th:text="${l.name()}"></td>
+					<td th:text="${#strings.listJoin(l.locales(), ', ')}"></td>
+				</tr>
+			</tbody>
+		</table>
+	</main>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

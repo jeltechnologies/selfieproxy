@@ -80,6 +80,10 @@ runtime config/volumes they use:
 │       │                            # sso-signing-key.pem (selfieproxy-identity-provider's self-provisioned RSA key),
 │       │                            # user-groups.json (UserGroupStore -- id and name only; users.json and servers.json
 │       │                            # refer to the ids),
+│       │                            # login-pages.json + login-pages/ (LoginPageStore, LoginPageImageStore -- the login pages
+│       │                            # the admin made and their background images, read by selfieproxy-identity-provider),
+│       │                            # login-languages.json (LoginLanguageStore -- only the languages the admin added,
+│       │                            # read by selfieproxy-identity-provider too),
 │       │                            # login-sessions.json (IdpSessionService -- current logins, token hashes only),
 │       │                            # remote-console-settings.json (TerminalSettingsStore -- SSH console
 │       │                            # font/theme settings, written by selfieproxy-remote-console's own

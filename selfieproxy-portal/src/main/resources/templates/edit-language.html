@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(title=${isNew} ? 'Add language - Selfie Proxy' : 'Edit language - Selfie Proxy')}"></head>
+<body>
+	<header th:replace="~{fragments/layout :: topbar(active='languages')}"></header>
+
+	<main class="page">
+		<h1 th:text="${isNew} ? 'Add language' : 'Edit ' + ${languageName}"></h1>
+
+		<ul class="errors" th:unless="${#lists.isEmpty(errors)}">
+			<li th:each="e : ${errors}" th:text="${e}"></li>
+		</ul>
+
+		<form id="language-form" method="post"
+			  th:action="${isNew} ? @{/languages/new} : @{/languages/{code}/edit(code=${code})}">
+			<div class="field" th:if="${isNew}">
+				<label for="language-button">Language</label>
+				<button type="button" id="language-button" class="language-button" aria-haspopup="dialog"
+						th:text="${languageName.isEmpty()} ? 'Choose a language' : ${languageName}"></button>
+				<input type="hidden" id="code" name="code" th:value="${code}">
+			</div>
+
+			<p class="muted">The name of the server is shown after "Welcome to", and "Selfie Proxy" after "Protected by". Don't type those names here.</p>
+
+			<div class="field" th:each="row : ${rows}">
+				<label th:for="${row.name()}" th:text="${row.label()}"></label>
+				<input type="text" dir="auto" th:id="${row.name()}" th:name="${row.name()}" th:value="${row.value()}"
+					   th:maxlength="${row.maxLength()}" required>
+				<p class="muted" th:if="${row.value() != row.english()}" th:text="'English: ' + ${row.english()}"></p>
+			</div>
+
+			<div class="button-panel">
+				<button type="submit" class="button">OK</button>
+				<button type="button" id="remove-button" class="button button-danger" th:if="${!isNew}">Remove</button>
+				<a class="button button-cancel" th:href="@{/languages}">Cancel</a>
+			</div>
+		</form>
+
+		<form id="delete-form" method="post" th:if="${!isNew}" th:action="@{/languages/{code}/delete(code=${code})}">
+		</form>
+	</main>
+
+	<div id="language-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="language-title" th:if="${isNew}">
+		<div class="overlay-card language-card">
+			<div class="language-header">
+				<h2 id="language-title">Add language</h2>
+				<input type="search" id="language-search" placeholder="Search languages" aria-label="Search languages" autocomplete="off">
+			</div>
+			<div id="language-list" class="language-list">
+				<button type="button" class="language-option" th:each="l : ${choices}" th:data-code="${l.code()}" th:text="${l.label()}"></button>
+				<p id="language-none" class="muted" hidden>No languages found.</p>
+			</div>
+			<div class="language-footer">
+				<button type="button" id="language-cancel" class="button button-cancel">Cancel</button>
+			</div>
+		</div>
+	</div>
+
+	<div id="confirm-overlay" class="overlay" th:if="${!isNew}">
+		<div class="overlay-card">
+			<p>Remove this language? Its texts are lost, and visitors who prefer it see another language. This cannot be undone.</p>
+			<button type="button" id="confirm-remove" class="button button-danger">Remove</button>
+			<button type="button" id="cancel-remove" class="button button-cancel">Cancel</button>
+		</div>
+	</div>
+
+	<script th:src="@{/js/users.js}"></script>
+	<script th:src="@{/js/edit-language.js}" th:if="${isNew}"></script>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

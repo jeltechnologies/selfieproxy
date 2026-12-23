@@ -22,8 +22,8 @@ import online.selfieproxy.portal.domain.WebAuthMethod;
  * Spring binds these from same-named, repeated &lt;input&gt;s in document order, so
  * portForwardingTargetPort.get(i)/portForwardingPublicPort.get(i)/portForwardingDescription.get(i)
  * are always the i-th entry. webGroups holds the ids of the user groups ticked; webGroupsShown tells
- * none being ticked apart from a page that couldn't show them. webLoginPageName is the name on the login
- * page, kept like the groups when another method is selected.
+ * none being ticked apart from a page that couldn't show them. webLoginPageId is empty for the Default
+ * login page, webLoginPageName for the server's address, and both are kept like the groups when another method is selected.
  */
 public record ServerForm(
 		String subdomain,
@@ -42,6 +42,7 @@ public record ServerForm(
 		List<String> webAuthExemptPaths,
 		List<String> webGroups,
 		Boolean webGroupsShown,
+		String webLoginPageId,
 		String webLoginPageName,
 		// Terminal row
 		Boolean terminalEnabled,

@@ -35,6 +35,7 @@ import online.selfieproxy.portal.domain.ServerStore;
 import online.selfieproxy.portal.domain.HiddenTunnelFqdnAssigner;
 import online.selfieproxy.portal.domain.LastUsedServerDefaults;
 import online.selfieproxy.portal.domain.LastUsedServerDefaultsStore;
+import online.selfieproxy.portal.domain.LoginPageStore;
 import online.selfieproxy.portal.domain.PortForwardingConfig;
 import online.selfieproxy.portal.domain.PortForwardingProtocol;
 import online.selfieproxy.portal.domain.Protocol;
@@ -78,13 +79,15 @@ public class ServerController {
 	private final GatewayPortsChecker gatewayPortsChecker;
 	private final TunnelRepairService tunnelRepairService;
 	private final IdentityProviderClient identityProviderClient;
+	private final LoginPageStore loginPageStore;
 
 	public ServerController(BoringProxyClient boringProxyClient, TunnelMapper tunnelMapper,
 			BoringProxyProperties properties, ServerStore serverStore, NetworkServiceCredentialCipher cipher,
 			ThisServerAgentProperties thisServerAgentProperties, DomainService domainService,
 			AgentStatusService agentStatusService, LastUsedServerDefaultsStore lastUsedServerDefaultsStore,
 			HiddenTunnelFqdnAssigner fqdnAssigner, GatewayPortsChecker gatewayPortsChecker,
-			TunnelRepairService tunnelRepairService, IdentityProviderClient identityProviderClient) {
+			TunnelRepairService tunnelRepairService, IdentityProviderClient identityProviderClient,
+			LoginPageStore loginPageStore) {
 		this.boringProxyClient = boringProxyClient;
 		this.tunnelMapper = tunnelMapper;
 		this.properties = properties;
@@ -98,6 +101,7 @@ public class ServerController {
 		this.gatewayPortsChecker = gatewayPortsChecker;
 		this.tunnelRepairService = tunnelRepairService;
 		this.identityProviderClient = identityProviderClient;
+		this.loginPageStore = loginPageStore;
 	}
 
 	@GetMapping("/servers/new")
@@ -119,7 +123,7 @@ public class ServerController {
 		model.addAttribute("homelabs", homelabs);
 		model.addAttribute("homelabOnline", agentStatusService.onlineByAgentName());
 		model.addAttribute("gatewayPortsConfigured", gatewayPortsChecker.isConfigured());
-		addUserGroups(model);
+		addLoginOptions(model);
 		return "edit-server";
 	}
 
@@ -138,7 +142,7 @@ public class ServerController {
 		model.addAttribute("homelabOnline", agentStatusService.onlineByAgentName());
 		model.addAttribute("certPending", certPending(server));
 		model.addAttribute("gatewayPortsConfigured", gatewayPortsChecker.isConfigured());
-		addUserGroups(model);
+		addLoginOptions(model);
 		return "edit-server";
 	}
 
@@ -156,7 +160,7 @@ public class ServerController {
 			model.addAttribute("homelabs", homelabs());
 			model.addAttribute("homelabOnline", agentStatusService.onlineByAgentName());
 			model.addAttribute("gatewayPortsConfigured", gatewayPortsChecker.isConfigured());
-			addUserGroups(model);
+			addLoginOptions(model);
 			return "edit-server";
 		}
 
@@ -176,8 +180,9 @@ public class ServerController {
 		}
 	}
 
-	private void addUserGroups(Model model) {
+	private void addLoginOptions(Model model) {
 		model.addAttribute("userGroups", userGroups());
+		model.addAttribute("loginPages", loginPageStore.list());
 	}
 
 	private List<String> userGroups(ServerForm form, WebConfig previousWeb) {
@@ -189,6 +194,11 @@ public class ServerController {
 		// One may have been removed while this page was open.
 		return known == null ? selected
 				: selected.stream().filter(id -> known.stream().anyMatch(group -> group.id().equals(id))).toList();
+	}
+
+	/** Null, the Default login page, if it was removed while this page was open. */
+	private String loginPageId(ServerForm form) {
+		return loginPageStore.find(form.webLoginPageId()) == null ? null : form.webLoginPageId();
 	}
 
 	private void rememberDefaults(Server server) {
@@ -211,7 +221,7 @@ public class ServerController {
 			model.addAttribute("homelabs", homelabs());
 			model.addAttribute("homelabOnline", agentStatusService.onlineByAgentName());
 			model.addAttribute("gatewayPortsConfigured", gatewayPortsChecker.isConfigured());
-			addUserGroups(model);
+			addLoginOptions(model);
 			return "edit-server";
 		}
 
@@ -388,7 +398,7 @@ public class ServerController {
 			web = new WebConfig(form.webProtocol() != null ? form.webProtocol() : Protocol.HTTPS,
 					form.webPort() != null ? form.webPort() : 0, authMethod,
 					basicUsername, basicPassword, tokenHeaderName, tokenValue, exemptPaths, userGroups(form, previousWeb),
-					form.webLoginPageName() == null ? null : blankToNull(form.webLoginPageName().trim()));
+					loginPageId(form), blankToNull(form.webLoginPageName()));
 		} else {
 			web = null;
 		}

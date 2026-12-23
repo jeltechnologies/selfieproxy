@@ -9,12 +9,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,7 +31,6 @@ import java.util.zip.ZipOutputStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import online.selfieproxy.portal.boringproxy.BoringProxyClient;
@@ -79,7 +78,7 @@ public class BackupService {
 	private static final String OWNER = "admin";
 	private static final String MANIFEST_ENTRY = "manifest.json";
 	private static final String LOCAL_WEBSITES_PREFIX = "local-websites/";
-	private static final String LOGIN_SCREEN_IMAGES_PREFIX = "login-screen/";
+	private static final String LOGIN_PAGE_IMAGES_PREFIX = "login-pages/";
 	/** boringproxy's certificate files (CertificateFiles JSON), age-encrypted to the agent key -- only in a homelab's automatic copy. */
 	private static final String CERTIFICATES_ENTRY = "certificates.age";
 	/** The same JSON in a staging directory, re-encrypted with this server's own key once the agent key unlocked it. */
@@ -114,8 +113,10 @@ public class BackupService {
 	private final SitesWebserverProperties sitesWebserverProperties;
 	private final ThisServerAgentProperties thisServerAgentProperties;
 	private final TerminalSettingsStore terminalSettingsStore;
-	private final LoginScreenSettingsStore loginScreenSettingsStore;
-	private final Path loginScreenImagesDir;
+	private final LoginPageStore loginPageStore;
+	private final LoginLanguageStore loginLanguageStore;
+	private final BuiltInLanguages builtInLanguages;
+	private final LoginPageImageStore loginPageImageStore;
 	private final Path stagingRoot;
 	private final IdentityProviderClient identityProviderClient;
 	private final NetworkServiceCredentialCipher credentialCipher;
@@ -127,9 +128,11 @@ public class BackupService {
 			HiddenTunnelFqdnAssigner fqdnAssigner, LocalWebsiteStore localWebsiteStore,
 			StaticSiteProvisioner staticSiteProvisioner, SitesWebserverProperties sitesWebserverProperties,
 			ThisServerAgentProperties thisServerAgentProperties,
-			TerminalSettingsStore terminalSettingsStore, LoginScreenSettingsStore loginScreenSettingsStore,
+			TerminalSettingsStore terminalSettingsStore, LoginPageStore loginPageStore,
+			LoginLanguageStore loginLanguageStore,
+			BuiltInLanguages builtInLanguages,
 			BackupProperties backupProperties,
-			@Value("${selfieproxy.login-screen-images-path}") String loginScreenImagesPath,
+			LoginPageImageStore loginPageImageStore,
 			IdentityProviderClient identityProviderClient,
 			NetworkServiceCredentialCipher credentialCipher, DomainService domainService, DomainStore domainStore) {
 		this.boringProxyClient = boringProxyClient;
@@ -142,8 +145,10 @@ public class BackupService {
 		this.sitesWebserverProperties = sitesWebserverProperties;
 		this.thisServerAgentProperties = thisServerAgentProperties;
 		this.terminalSettingsStore = terminalSettingsStore;
-		this.loginScreenSettingsStore = loginScreenSettingsStore;
-		this.loginScreenImagesDir = Path.of(loginScreenImagesPath);
+		this.loginPageStore = loginPageStore;
+		this.loginLanguageStore = loginLanguageStore;
+		this.builtInLanguages = builtInLanguages;
+		this.loginPageImageStore = loginPageImageStore;
 		this.stagingRoot = Path.of(backupProperties.restoreStagingPath());
 		this.identityProviderClient = identityProviderClient;
 		this.credentialCipher = credentialCipher;
@@ -181,7 +186,7 @@ public class BackupService {
 				.toList();
 		writeZip(out, new BackupManifest(stripped.version(), stripped.createdAt(), stripped.sourcePrimaryDomain(),
 				stripped.homelabs(), servers, stripped.localWebsites(), stripped.terminalSettings(),
-				stripped.loginScreenSettings(), stripped.users(), AgentKeyCrypto.keyId(recipient), stripped.userGroups()), includeLocalWebsiteFiles,
+				stripped.loginPages(), stripped.users(), AgentKeyCrypto.keyId(recipient), stripped.userGroups(), stripped.loginLanguages()), includeLocalWebsiteFiles,
 				encryptedCertificates(recipient));
 	}
 
@@ -223,30 +228,21 @@ public class BackupService {
 				}
 			}
 
-			writeLoginScreenImages(manifest.loginScreenSettings(), zip);
+			writeLoginPageImages(manifest, zip);
 		}
 	}
 
-	/** Embeds whichever background image files are actually configured, so a restore onto a different server doesn't end up with settings referencing files that were never copied over. */
-	private void writeLoginScreenImages(LoginScreenSettings settings, ZipOutputStream zip) throws IOException {
-		if (settings == null) {
-			return;
+	private void writeLoginPageImages(BackupManifest manifest, ZipOutputStream zip) throws IOException {
+		for (LoginPage page : manifest.loginPagesOrEmpty()) {
+			for (String filename : Arrays.asList(page.backgroundLightFilename(), page.backgroundDarkFilename())) {
+				Path file = loginPageImageStore.find(filename);
+				if (file != null) {
+					zip.putNextEntry(new ZipEntry(LOGIN_PAGE_IMAGES_PREFIX + filename));
+					Files.copy(file, zip);
+					zip.closeEntry();
+				}
+			}
 		}
-		writeLoginScreenImage(settings.backgroundLightFilename(), zip);
-		writeLoginScreenImage(settings.backgroundDarkFilename(), zip);
-	}
-
-	private void writeLoginScreenImage(String filename, ZipOutputStream zip) throws IOException {
-		if (filename == null) {
-			return;
-		}
-		Path file = loginScreenImagesDir.resolve(filename);
-		if (!Files.exists(file)) {
-			return;
-		}
-		zip.putNextEntry(new ZipEntry(LOGIN_SCREEN_IMAGES_PREFIX + filename));
-		Files.copy(file, zip);
-		zip.closeEntry();
 	}
 
 	/** Every Homelab except "This Server" -- same filter ServerController.homelabs()/DashboardController already apply. */
@@ -267,7 +263,7 @@ public class BackupService {
 		String createdAt = ZonedDateTime.now(zone).truncatedTo(ChronoUnit.MILLIS).toString();
 		return new BackupManifest(BackupManifest.CURRENT_VERSION, createdAt,
 				boringProxyProperties.primaryDomain(), homelabNames(), servers, localWebsiteStore.list(),
-				terminalSettingsStore.load(), loginScreenSettingsStore.load(), exportUsers(), null, exportUserGroups());
+				terminalSettingsStore.load(), loginPageStore.list(), exportUsers(), null, exportUserGroups(), loginLanguageStore.list());
 	}
 
 	private List<BackupUser> exportUsers() {
@@ -387,7 +383,7 @@ public class BackupService {
 	private static BackupManifest withServers(BackupManifest manifest, List<Server> servers) {
 		return new BackupManifest(manifest.version(), manifest.createdAt(), manifest.sourcePrimaryDomain(),
 				manifest.homelabs(), servers, manifest.localWebsites(), manifest.terminalSettings(),
-				manifest.loginScreenSettings(), manifest.users(), manifest.credentialsKeyId(), manifest.userGroups());
+				manifest.loginPages(), manifest.users(), manifest.credentialsKeyId(), manifest.userGroups(), manifest.loginLanguages());
 	}
 
 	/** Tries the key on the first encrypted credential before anything else, so a wrong key gives one clear error instead of a half-staged import. */
@@ -469,9 +465,9 @@ public class BackupService {
 				manifest.homelabs().stream().filter(homelabs::contains).toList(),
 				manifest.servers().stream().filter(server -> serverFqdns.contains(server.fqdn())).toList(),
 				manifest.localWebsites().stream().filter(site -> localWebsiteFqdns.contains(site.fqdn())).toList(),
-				manifest.terminalSettings(), manifest.loginScreenSettings(),
+				manifest.terminalSettings(), manifest.loginPages(),
 				manifest.usersOrEmpty().stream().filter(user -> users.contains(user.username())).toList(),
-				manifest.credentialsKeyId(), manifest.userGroups());
+				manifest.credentialsKeyId(), manifest.userGroups(), manifest.loginLanguages());
 	}
 
 	/**
@@ -548,6 +544,20 @@ public class BackupService {
 			identityProviderClient.listUserGroups().forEach(group -> identityProviderClient.deleteUserGroup(group.id()));
 		} catch (Exception e) {
 			failures.add("Removing users: " + e.getMessage());
+		}
+		try {
+			for (LoginPage page : loginPageStore.list()) {
+				loginPageStore.delete(page.id());
+				loginPageImageStore.remove(page.backgroundLightFilename());
+				loginPageImageStore.remove(page.backgroundDarkFilename());
+			}
+		} catch (Exception e) {
+			failures.add("Removing login pages: " + e.getMessage());
+		}
+		try {
+			loginLanguageStore.list().keySet().forEach(loginLanguageStore::delete);
+		} catch (Exception e) {
+			failures.add("Removing languages: " + e.getMessage());
 		}
 		Set<String> keep = new HashSet<>(manifest.homelabs());
 		keep.add(thisServerAgentProperties.agentName());
@@ -629,17 +639,12 @@ public class BackupService {
 				failures.add("SSH console settings: " + e.getMessage());
 			}
 		}
-		if (manifest.loginScreenSettings() != null) {
-			try {
-				restoreLoginScreenSettings(manifest.loginScreenSettings(), stagingDir);
-			} catch (Exception e) {
-				failures.add("Login screen settings: " + e.getMessage());
-			}
-		}
 
 		List<String> domainsAdded = addMissingDomains(manifest, selection, failures);
 
 		Map<String, String> groupIds = importUserGroups(manifest, selection, allUserGroups, failures);
+		Map<String, String> loginPageIds = importLoginPages(manifest, stagingDir, failures);
+		importLoginLanguages(manifest, failures);
 
 		int usersRestored = 0;
 		Map<String, BackupUser> usersByName = manifest.usersOrEmpty().stream()
@@ -700,6 +705,9 @@ public class BackupService {
 				Server server = rebuildForDomain(original, targetDomain);
 				if (server.hasWeb() && server.web().groups() != null) {
 					server = server.withUserGroups(translate(server.web().groupsOrEmpty(), groupIds));
+				}
+				if (server.hasWeb()) {
+					server = server.withLoginPage(loginPageIds.get(server.web().loginPageId()));
 				}
 				serverStore.save(server);
 				importedServers.add(server);
@@ -956,23 +964,60 @@ public class BackupService {
 				null);
 	}
 
-	/** Copies whichever background image files the staged export actually carried (see writeLoginScreenImages) back into the live login-screen images directory before persisting the settings that reference them. */
-	private void restoreLoginScreenSettings(LoginScreenSettings settings, Path stagingDir) throws IOException {
-		copyLoginScreenImage(stagingDir, settings.backgroundLightFilename());
-		copyLoginScreenImage(stagingDir, settings.backgroundDarkFilename());
-		loginScreenSettingsStore.save(settings);
+	/**
+	 * Adds the login pages of the export. One with the name, or else the id, of an existing login page replaces
+	 * that. Returns the id each has on this server; a server whose login page isn't in it gets the Default one.
+	 */
+	private Map<String, String> importLoginPages(BackupManifest manifest, Path stagingDir, List<String> failures) {
+		Map<String, String> ids = new HashMap<>();
+		Path images = stagingDir.resolve(LOGIN_PAGE_IMAGES_PREFIX);
+		for (LoginPage page : manifest.loginPagesOrEmpty()) {
+			try {
+				List<String> errors = new ArrayList<>(page.validate());
+				if (LoginPage.DEFAULT_NAME.equalsIgnoreCase(page.name())) {
+					errors.add("This name is reserved.");
+				}
+				if (!errors.isEmpty()) {
+					failures.add("Login page " + page.name() + ": " + String.join(" ", errors));
+					continue;
+				}
+				LoginPage existing = loginPageStore.findByName(page.name());
+				if (existing == null) {
+					existing = loginPageStore.find(page.id());
+				}
+				String id = existing != null ? existing.id()
+						: page.id() != null && page.id().matches("[A-Za-z0-9]{1,64}") ? page.id() : LoginPageStore.newId();
+				String light = loginPageImageStore.importFrom(images, page.backgroundLightFilename(), id, "light",
+						existing == null ? null : existing.backgroundLightFilename());
+				String dark = loginPageImageStore.importFrom(images, page.backgroundDarkFilename(), id, "dark",
+						existing == null ? null : existing.backgroundDarkFilename());
+				loginPageStore.save(page.withId(id, light, dark));
+				ids.put(page.id(), id);
+			} catch (Exception e) {
+				failures.add("Login page " + page.name() + ": " + e.getMessage());
+			}
+		}
+		return ids;
 	}
 
-	private void copyLoginScreenImage(Path stagingDir, String filename) throws IOException {
-		if (filename == null) {
-			return;
-		}
-		Path source = stagingDir.resolve("login-screen").resolve(filename);
-		if (!Files.exists(source)) {
-			return;
-		}
-		Files.createDirectories(loginScreenImagesDir);
-		Files.copy(source, loginScreenImagesDir.resolve(filename), StandardCopyOption.REPLACE_EXISTING);
+	/** Those that are part of Selfie Proxy aren't in an export, except in an older one, where they are ignored. */
+	private void importLoginLanguages(BackupManifest manifest, List<String> failures) {
+		manifest.loginLanguagesOrEmpty().forEach((code, text) -> {
+			try {
+				if (builtInLanguages.contains(code)) {
+					return;
+				}
+				List<String> errors = !LoginLanguages.isKnown(code) ? List.of("Unknown language.")
+						: text == null ? List.of("It has no texts.") : text.validate();
+				if (errors.isEmpty()) {
+					loginLanguageStore.save(code, text);
+				} else {
+					failures.add("Language " + LoginLanguages.label(code) + ": " + String.join(" ", errors));
+				}
+			} catch (Exception e) {
+				failures.add("Language " + LoginLanguages.label(code) + ": " + e.getMessage());
+			}
+		});
 	}
 
 	/** Re-zips the staged local-websites/&lt;fqdn&gt;/ directory in memory and feeds it through StaticSiteProvisioner's existing atomic-swap upload path -- local sites are small enough that the extra round trip isn't worth a Path-based overload. */

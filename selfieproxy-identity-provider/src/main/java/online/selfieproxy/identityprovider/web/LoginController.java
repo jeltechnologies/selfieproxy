@@ -2,7 +2,9 @@ package online.selfieproxy.identityprovider.web;
 
 import java.io.IOException;
 import java.util.Optional;
+import java.util.function.Function;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -20,7 +22,9 @@ import online.selfieproxy.identityprovider.domain.AuthorizationService;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
 import online.selfieproxy.identityprovider.domain.LegacyPasswordVerifier;
 import online.selfieproxy.identityprovider.domain.LoginAttemptTracker;
-import online.selfieproxy.identityprovider.domain.LoginPageNames;
+import online.selfieproxy.identityprovider.domain.LoginPageView;
+import online.selfieproxy.identityprovider.domain.LoginPages;
+import online.selfieproxy.identityprovider.domain.LoginText;
 import online.selfieproxy.identityprovider.domain.User;
 import online.selfieproxy.identityprovider.domain.UserStore;
 
@@ -64,12 +68,12 @@ public class LoginController {
 	private final LoginAttemptTracker loginAttemptTracker;
 	private final SsoProperties ssoProperties;
 	private final LegacyPasswordVerifier legacyPasswordVerifier;
-	private final LoginPageNames loginPageNames;
+	private final LoginPages loginPages;
 
 	public LoginController(AuthorizationService authorizationService, AdminUserStore adminUserStore,
 			UserStore userStore, PasswordEncoder passwordEncoder, IdpSessionService idpSessionService,
 			LoginAttemptTracker loginAttemptTracker, SsoProperties ssoProperties,
-			LegacyPasswordVerifier legacyPasswordVerifier, LoginPageNames loginPageNames) {
+			LegacyPasswordVerifier legacyPasswordVerifier, LoginPages loginPages) {
 		this.authorizationService = authorizationService;
 		this.adminUserStore = adminUserStore;
 		this.userStore = userStore;
@@ -78,24 +82,27 @@ public class LoginController {
 		this.loginAttemptTracker = loginAttemptTracker;
 		this.ssoProperties = ssoProperties;
 		this.legacyPasswordVerifier = legacyPasswordVerifier;
-		this.loginPageNames = loginPageNames;
+		this.loginPages = loginPages;
 	}
 
 	@GetMapping("/login")
-	public String loginPage(@RequestParam("authz_id") String authzId, Model model, HttpServletResponse response) throws IOException {
+	public String loginPage(@RequestParam("authz_id") String authzId, Model model, HttpServletRequest request,
+			HttpServletResponse response) throws IOException {
 		if (authorizationService.get(authzId) == null) {
 			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or expired authorization request.");
 			return null;
 		}
-		return loginForm(authzId, false, null, model);
+		return loginForm(authzId, false, text -> null, model, request);
 	}
 
-	private String loginForm(String authzId, boolean rememberMe, String error, Model model) {
+	private String loginForm(String authzId, boolean rememberMe, Function<LoginText, String> error, Model model,
+			HttpServletRequest request) {
 		model.addAttribute("authzId", authzId);
-		model.addAttribute("siteName", loginPageNames.forAuthorization(authorizationService.get(authzId)));
+		LoginPageView loginPage = loginPages.forAuthorization(authorizationService.get(authzId), request.getHeader(HttpHeaders.ACCEPT_LANGUAGE));
+		model.addAttribute("loginPage", loginPage);
 		model.addAttribute("rememberMeOffered", ssoProperties.rememberMeDays() > 0);
 		model.addAttribute("rememberMe", rememberMe);
-		model.addAttribute("error", error);
+		model.addAttribute("error", error.apply(loginPage.text()));
 		return "login";
 	}
 
@@ -116,7 +123,7 @@ public class LoginController {
 		String username = user.map(User::username).orElse(login);
 
 		if (loginAttemptTracker.secondsUntilNextAttempt(username) > 0) {
-			return loginForm(authzId, rememberMe, "Too many failed attempts. Try again later.", model);
+			return loginForm(authzId, rememberMe, LoginText::tooManyAttempts, model, request);
 		}
 
 		if (adminUsername && passwordEncoder.matches(password, adminUser.passwordHash())) {
@@ -132,13 +139,13 @@ public class LoginController {
 		if (user.isPresent() && passwordMatches(password, user.get())) {
 			loginAttemptTracker.recordSuccess(username);
 			if (user.get().disabled()) {
-				return loginForm(authzId, rememberMe, "This account is disabled.", model);
+				return loginForm(authzId, rememberMe, LoginText::accountDisabled, model, request);
 			}
 			String passwordHash = user.get().passwordHash();
 			if (user.get().hasLegacyPassword()) {
 				Optional<String> migrated = userStore.migrateLegacyToBcrypt(username, passwordEncoder.encode(password));
 				if (migrated.isEmpty()) {
-					return loginForm(authzId, rememberMe, "Invalid user name or password.", model);
+					return loginForm(authzId, rememberMe, LoginText::invalidLogin, model, request);
 				}
 				passwordHash = migrated.get();
 			}
@@ -148,7 +155,7 @@ public class LoginController {
 		}
 
 		loginAttemptTracker.recordFailure(username);
-		return loginForm(authzId, rememberMe, "Invalid user name or password.", model);
+		return loginForm(authzId, rememberMe, LoginText::invalidLogin, model, request);
 	}
 
 	private boolean passwordMatches(String password, User user) {

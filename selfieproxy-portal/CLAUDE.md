@@ -43,7 +43,7 @@ every homelab-management redirect target it directly, not `/`).
 - Light/Dark follows the browser's own `prefers-color-scheme` (the OS setting), with no setting of
   its own: `style.css` in both this module and `selfieproxy-identity-provider` puts the dark colors
   under `@media (prefers-color-scheme: dark)`, so the login/change-password/logged-out pages follow
-  it too. The login screen's light/dark background images are both handed to the page as
+  it too. A login page's light/dark background images are both handed to the page as
   `--login-bg-light`/`--login-bg-dark` on `<body>` and the CSS picks one. (Until 2026-12 this was a
   manual toggle in the Settings menu persisted to `theme.json` -- removed; an old configuration
   export's `theme` field is ignored on import, `@JsonIgnoreProperties` on `BackupManifest`.) This
@@ -52,7 +52,7 @@ every homelab-management redirect target it directly, not `/`).
 - The topbar's user menu ("▾ Settings", `fragments/layout.html`) lists, in a fixed order (not alphabetical) --
   "Domains" (`/domains`, `web/DomainsController.java` -- see "Domains" below, always shown, no hide
   condition), "Users" (`/users`, `web/UsersController.java` -- add/edit/remove non-admin Users and
-  change any user's password), "Export configuration"
+  change any user's password), "User groups", "Login pages" (`/login-pages`) and "Languages" (`/languages`, see "Login pages and languages" below), "Export configuration"
   (`/export-configuration`), "Import configuration" (`/import-configuration`) -- with "Log out"
   always pinned last regardless of alphabetical order, since it's a destructive/session-ending
   action, not a settings page, and shouldn't be interleaved with the rest. The Users page shares
@@ -141,6 +141,43 @@ rename changes one record and a new group with an old name doesn't inherit its a
 - Removing a group takes it off all users and servers and ends its members' sessions. The live tunnels keep the
   id until they are next recreated, which is harmless: nobody has it any more.
 - An already open WebSocket or download isn't cut off when access is taken away.
+
+### Login pages and languages
+
+What the identity provider shows comes from three places in the portal: how it looks from a login page, the texts
+from a language, the name from the Server.
+
+**Login pages** (Settings > Login pages, `LoginPagesController`), one chosen per Server on its edit page:
+
+- **Default** is built in, can't be edited or removed, and isn't stored: it is what every Server without a (still
+  existing) login page gets, and always the portal and the console.
+- A `LoginPage` has a unique name (only shown in the portal), a light and a dark background image, and the logo and
+  the footer on/off. Stored in `data/selfieproxy/login-pages.json` (`LoginPageStore`) and
+  `login-pages/<id>-light|dark.<ext>` (`LoginPageImageStore`).
+- Removing one gives its Servers the Default one (`ServerStore.removeLoginPage`).
+
+**Languages** (Settings > Languages, `LanguagesController`), used by every login page, Default included:
+
+- Most languages are part of Selfie Proxy: `login-languages.json` in the identity provider's JAR (name, locales and
+  texts; written by Claude, not checked by native speakers), read into memory at startup. They can't be changed or
+  removed and are never in an export. The portal only knows their names and locales, from `GET /internal/login-languages`
+  (`BuiltInLanguages`, asked for once). An entry per wording, so Traditional Chinese, European Portuguese and Nynorsk have
+  their own.
+- The admin can add others, one locale each: a `LoginLanguageText` has all texts of the login and logged-out pages,
+  errors included, and none may be empty. Stored by language code in `data/selfieproxy/login-languages.json`
+  (`LoginLanguageStore`). A locale that is part of Selfie Proxy can't be added, and is ignored if it is in that file
+  or in an import anyway.
+- `LoginLanguages`, the languages that can be added, is Chrome's own list minus the ones above. The picker is an
+  overlay with a search box (`edit-language.js`).
+- The name of the server always follows "Welcome to", and the fixed name "Selfie Proxy" always follows "Protected
+  by" in the footer, which also links to GitHub. Neither name is part of a text.
+- The change-password page (only the admin sees it), the error page and the portal itself are English only.
+
+**The identity provider** (`LoginPages`, `LoginLanguages`) picks the login page and name by domain -- boringproxy only
+says which domain is being opened (`login_domain`), so nobody can put their own text on the login page with a link.
+The portal and the console are named "Selfie Proxy". The language is the first of the browser's preferences that
+exists, each tried exactly and then in general (`nl-SR`, then `nl`), or else English; a User's `locale` attribute is
+ignored on purpose. Unreadable files cost the login page or the language, never the login.
 
 ### Enabling and disabling a User
 
@@ -387,13 +424,9 @@ An exclusive four-way radio group (`WebAuthMethod`), in this fixed order, defaul
 for a new Server (`ServerController.newServer`):
 
 1. **Protected by Selfie Proxy login (recommended)** (`SSO`) -- boringproxy's single sign on gate, with
-   the user groups that get in (see "User groups") and an optional "Name on the login page"
-   (`WebConfig.loginPageName`, max 100 characters), shown there as "Welcome to <name>"; without one the
-   Server's address is shown, and the portal and console show "Selfie Proxy". It replaced the one title for
-   all servers on Settings > Login screen (2026-12; an old export's `title` is ignored on import). boringproxy
-   only tells the IdP which domain is being opened (`login_domain`); the IdP looks the name up in
-   `servers.json` itself (`LoginPageNames`), so nobody can put their own text on the login page with a
-   link, and a new name never recreates the tunnel.
+   the user groups that get in (see "User groups"), the Server's login page (`WebConfig.loginPageId`, null = Default)
+   and its name on it (`WebConfig.loginPageName`, null = the server's address); see "Login pages and languages".
+   Neither is ever sent to boringproxy, so changing them never recreates the tunnel.
 2. **Protected with basic authentication** (`BASIC`) -- Username + Password.
 3. **Protected with token header** (`TOKEN`) -- Header name + Token.
 4. **Not protected** (`NONE`).
@@ -688,7 +721,12 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
   since a single global setting has no "pick some, not others" selection concept: the
   SSH console's font size/font family/color theme (`selfieproxy-remote-console`'s `TerminalSettingsStore`, mirrored
   read/write here as `domain/TerminalSettings.java`/`TerminalSettingsStore.java`,
-  `manifest.terminalSettings`) -- restoring it overwrites the target server's current setting.
+  `manifest.terminalSettings`) -- restoring it overwrites the target server's current setting. All login pages
+  (`manifest.loginPages`, images under `login-pages/`) are always included and imported too: one with the name, or
+  else the id, of an existing login page replaces it, and the ids in the imported servers are translated
+  (`BackupService.importLoginPages`). "Replace all" removes the current ones first.
+  So are the languages the admin added (`manifest.loginLanguages`, `BackupService.importLoginLanguages`), one that
+  exists being overwritten. Those that are part of Selfie Proxy are never in an export and ignored in an import.
 - **What's deliberately excluded, always**: a Homelab's secret (its boringproxy access token) is
   never exported. Importing a Homelab that doesn't already exist on the target server always mints
   it a **brand-new** secret -- the import wizard's Homelabs step warns about this per item (only

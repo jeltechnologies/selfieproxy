@@ -1,0 +1,1192 @@
+[
+  {
+    "name": "Amharic",
+    "locales": ["am"],
+    "text": {
+      "welcome": "እንኳን በደህና መጡ ወደ",
+      "usernameLabel": "የተጠቃሚ ስም ወይም ኢሜይል",
+      "passwordLabel": "የይለፍ ቃል",
+      "rememberMeLabel": "አስታውሰኝ",
+      "loginButtonLabel": "ግባ",
+      "invalidLogin": "የተጠቃሚ ስም ወይም የይለፍ ቃል ትክክል አይደለም።",
+      "accountDisabled": "ይህ መለያ ተሰናክሏል።",
+      "tooManyAttempts": "በጣም ብዙ ያልተሳኩ ሙከራዎች። ቆይተው እንደገና ይሞክሩ።",
+      "loggedOut": "ዘግተው ወጥተዋል።",
+      "loginAgainLabel": "እንደገና ግባ",
+      "protectedBy": "ጥበቃ የሚደረገው በ"
+    }
+  },
+  {
+    "name": "Arabic",
+    "locales": ["ar", "ar-EG", "ar-SD", "ar-LB", "ar-JO", "ar-SY", "ar-DZ", "ar-MA", "ar-SA", "ar-AE"],
+    "text": {
+      "welcome": "مرحبًا بك في",
+      "usernameLabel": "اسم المستخدم أو البريد الإلكتروني",
+      "passwordLabel": "كلمة المرور",
+      "rememberMeLabel": "تذكّرني",
+      "loginButtonLabel": "تسجيل الدخول",
+      "invalidLogin": "اسم المستخدم أو كلمة المرور غير صحيحة.",
+      "accountDisabled": "هذا الحساب معطّل.",
+      "tooManyAttempts": "محاولات فاشلة كثيرة جدًا. حاول مرة أخرى لاحقًا.",
+      "loggedOut": "تم تسجيل خروجك.",
+      "loginAgainLabel": "تسجيل الدخول مرة أخرى",
+      "protectedBy": "محمي بواسطة"
+    }
+  },
+  {
+    "name": "Basque",
+    "locales": ["eu"],
+    "text": {
+      "welcome": "Ongi etorri:",
+      "usernameLabel": "Erabiltzaile-izena edo helbide elektronikoa",
+      "passwordLabel": "Pasahitza",
+      "rememberMeLabel": "Gogora nazazu",
+      "loginButtonLabel": "Hasi saioa",
+      "invalidLogin": "Erabiltzaile-izena edo pasahitza ez da zuzena.",
+      "accountDisabled": "Kontu hau desgaituta dago.",
+      "tooManyAttempts": "Huts egindako saiakera gehiegi. Saiatu berriro geroago.",
+      "loggedOut": "Saioa itxi duzu.",
+      "loginAgainLabel": "Hasi saioa berriro",
+      "protectedBy": "Babesa:"
+    }
+  },
+  {
+    "name": "Bengali",
+    "locales": ["bn"],
+    "text": {
+      "welcome": "স্বাগতম:",
+      "usernameLabel": "ব্যবহারকারীর নাম বা ইমেল",
+      "passwordLabel": "পাসওয়ার্ড",
+      "rememberMeLabel": "আমাকে মনে রাখুন",
+      "loginButtonLabel": "লগ ইন করুন",
+      "invalidLogin": "ব্যবহারকারীর নাম বা পাসওয়ার্ড ভুল।",
+      "accountDisabled": "এই অ্যাকাউন্টটি নিষ্ক্রিয় করা হয়েছে।",
+      "tooManyAttempts": "অনেকবার ব্যর্থ চেষ্টা হয়েছে। পরে আবার চেষ্টা করুন।",
+      "loggedOut": "আপনি লগ আউট হয়েছেন।",
+      "loginAgainLabel": "আবার লগ ইন করুন",
+      "protectedBy": "সুরক্ষা:"
+    }
+  },
+  {
+    "name": "Breton",
+    "locales": ["br"],
+    "text": {
+      "welcome": "Degemer mat war",
+      "usernameLabel": "Anv implijer pe postel",
+      "passwordLabel": "Ger-tremen",
+      "rememberMeLabel": "Derc'hel soñj ac'hanon",
+      "loginButtonLabel": "Kevreañ",
+      "invalidLogin": "Anv implijer pe ger-tremen direizh.",
+      "accountDisabled": "Diweredekaet eo ar gont-mañ.",
+      "tooManyAttempts": "Re a daolioù-esae c'hwitet. Klaskit en-dro diwezhatoc'h.",
+      "loggedOut": "Digevreet oc'h.",
+      "loginAgainLabel": "Kevreañ en-dro",
+      "protectedBy": "Gwarezet gant"
+    }
+  },
+  {
+    "name": "Bulgarian",
+    "locales": ["bg"],
+    "text": {
+      "welcome": "Добре дошли в",
+      "usernameLabel": "Потребителско име или имейл",
+      "passwordLabel": "Парола",
+      "rememberMeLabel": "Запомни ме",
+      "loginButtonLabel": "Вход",
+      "invalidLogin": "Невалидно потребителско име или парола.",
+      "accountDisabled": "Този акаунт е деактивиран.",
+      "tooManyAttempts": "Твърде много неуспешни опити. Опитайте отново по-късно.",
+      "loggedOut": "Излязохте от профила си.",
+      "loginAgainLabel": "Влезте отново",
+      "protectedBy": "Защитено от"
+    }
+  },
+  {
+    "name": "Burmese",
+    "locales": ["my"],
+    "text": {
+      "welcome": "ကြိုဆိုပါသည်-",
+      "usernameLabel": "အသုံးပြုသူအမည် သို့မဟုတ် အီးမေးလ်",
+      "passwordLabel": "စကားဝှက်",
+      "rememberMeLabel": "ကျွန်ုပ်ကို မှတ်ထားပါ",
+      "loginButtonLabel": "အကောင့်ဝင်ရန်",
+      "invalidLogin": "အသုံးပြုသူအမည် သို့မဟုတ် စကားဝှက် မှားနေပါသည်။",
+      "accountDisabled": "ဤအကောင့်ကို ပိတ်ထားပါသည်။",
+      "tooManyAttempts": "မအောင်မြင်သော ကြိုးပမ်းမှု များလွန်းနေပါသည်။ နောက်မှ ထပ်ကြိုးစားပါ။",
+      "loggedOut": "သင် အကောင့်မှ ထွက်ပြီးပါပြီ။",
+      "loginAgainLabel": "ထပ်မံ အကောင့်ဝင်ရန်",
+      "protectedBy": "ကာကွယ်ပေးသူ-"
+    }
+  },
+  {
+    "name": "Catalan",
+    "locales": ["ca"],
+    "text": {
+      "welcome": "Us donem la benvinguda a",
+      "usernameLabel": "Nom d'usuari o correu electrònic",
+      "passwordLabel": "Contrasenya",
+      "rememberMeLabel": "Recorda'm",
+      "loginButtonLabel": "Inicia la sessió",
+      "invalidLogin": "El nom d'usuari o la contrasenya no són correctes.",
+      "accountDisabled": "Aquest compte està desactivat.",
+      "tooManyAttempts": "Massa intents fallits. Torneu-ho a provar més tard.",
+      "loggedOut": "Heu tancat la sessió.",
+      "loginAgainLabel": "Torna a iniciar la sessió",
+      "protectedBy": "Protegit per"
+    }
+  },
+  {
+    "name": "Chinese",
+    "locales": ["zh", "zh-CN"],
+    "text": {
+      "welcome": "欢迎访问",
+      "usernameLabel": "用户名或电子邮件",
+      "passwordLabel": "密码",
+      "rememberMeLabel": "记住我",
+      "loginButtonLabel": "登录",
+      "invalidLogin": "用户名或密码不正确。",
+      "accountDisabled": "此账户已停用。",
+      "tooManyAttempts": "失败次数过多，请稍后再试。",
+      "loggedOut": "您已退出登录。",
+      "loginAgainLabel": "重新登录",
+      "protectedBy": "安全保护："
+    }
+  },
+  {
+    "name": "Chinese (Traditional)",
+    "locales": ["zh-TW", "zh-HK"],
+    "text": {
+      "welcome": "歡迎使用",
+      "usernameLabel": "使用者名稱或電子郵件",
+      "passwordLabel": "密碼",
+      "rememberMeLabel": "記住我",
+      "loginButtonLabel": "登入",
+      "invalidLogin": "使用者名稱或密碼不正確。",
+      "accountDisabled": "此帳戶已停用。",
+      "tooManyAttempts": "失敗次數過多，請稍後再試。",
+      "loggedOut": "您已登出。",
+      "loginAgainLabel": "重新登入",
+      "protectedBy": "安全防護："
+    }
+  },
+  {
+    "name": "Corsican",
+    "locales": ["co"],
+    "text": {
+      "welcome": "Benvenuti in",
+      "usernameLabel": "Nome d'utilizatore o indirizzu elettronicu",
+      "passwordLabel": "Parolla d'intrata",
+      "rememberMeLabel": "Ricurdassi di mè",
+      "loginButtonLabel": "Cunnettesi",
+      "invalidLogin": "Nome d'utilizatore o parolla d'intrata sbagliati.",
+      "accountDisabled": "Stu contu hè disattivatu.",
+      "tooManyAttempts": "Troppu tentativi falliti. Pruvate torna più tardi.",
+      "loggedOut": "Site scunnessu.",
+      "loginAgainLabel": "Cunnettesi torna",
+      "protectedBy": "Prutettu da"
+    }
+  },
+  {
+    "name": "Croatian",
+    "locales": ["hr"],
+    "text": {
+      "welcome": "Dobro došli na",
+      "usernameLabel": "Korisničko ime ili e-pošta",
+      "passwordLabel": "Lozinka",
+      "rememberMeLabel": "Zapamti me",
+      "loginButtonLabel": "Prijava",
+      "invalidLogin": "Neispravno korisničko ime ili lozinka.",
+      "accountDisabled": "Ovaj je račun onemogućen.",
+      "tooManyAttempts": "Previše neuspjelih pokušaja. Pokušajte ponovno kasnije.",
+      "loggedOut": "Odjavljeni ste.",
+      "loginAgainLabel": "Ponovna prijava",
+      "protectedBy": "Zaštitu pruža"
+    }
+  },
+  {
+    "name": "Czech",
+    "locales": ["cs"],
+    "text": {
+      "welcome": "Vítejte na",
+      "usernameLabel": "Uživatelské jméno nebo e-mail",
+      "passwordLabel": "Heslo",
+      "rememberMeLabel": "Zapamatovat si mě",
+      "loginButtonLabel": "Přihlásit se",
+      "invalidLogin": "Neplatné uživatelské jméno nebo heslo.",
+      "accountDisabled": "Tento účet je zablokován.",
+      "tooManyAttempts": "Příliš mnoho neúspěšných pokusů. Zkuste to znovu později.",
+      "loggedOut": "Byli jste odhlášeni.",
+      "loginAgainLabel": "Znovu se přihlásit",
+      "protectedBy": "Chrání"
+    }
+  },
+  {
+    "name": "Danish",
+    "locales": ["da"],
+    "text": {
+      "welcome": "Velkommen til",
+      "usernameLabel": "Brugernavn eller e-mail",
+      "passwordLabel": "Adgangskode",
+      "rememberMeLabel": "Husk mig",
+      "loginButtonLabel": "Log ind",
+      "invalidLogin": "Forkert brugernavn eller adgangskode.",
+      "accountDisabled": "Denne konto er deaktiveret.",
+      "tooManyAttempts": "For mange mislykkede forsøg. Prøv igen senere.",
+      "loggedOut": "Du er blevet logget ud.",
+      "loginAgainLabel": "Log ind igen",
+      "protectedBy": "Beskyttet af"
+    }
+  },
+  {
+    "name": "Dutch",
+    "locales": ["nl", "nl-BE", "nl-NL"],
+    "text": {
+      "welcome": "Welkom bij",
+      "usernameLabel": "Gebruikersnaam of e-mailadres",
+      "passwordLabel": "Wachtwoord",
+      "rememberMeLabel": "Aangemeld blijven",
+      "loginButtonLabel": "Inloggen",
+      "invalidLogin": "Onjuiste gebruikersnaam of onjuist wachtwoord.",
+      "accountDisabled": "Dit account is uitgeschakeld.",
+      "tooManyAttempts": "Te veel mislukte pogingen. Probeer het later opnieuw.",
+      "loggedOut": "Je bent uitgelogd.",
+      "loginAgainLabel": "Opnieuw inloggen",
+      "protectedBy": "Beschermd door"
+    }
+  },
+  {
+    "name": "English",
+    "locales": ["en", "en-US", "en-GB", "en-AU", "en-CA", "en-IN", "en-IE", "en-NZ", "en-ZA"],
+    "text": {
+      "welcome": "Welcome to",
+      "usernameLabel": "User name or email",
+      "passwordLabel": "Password",
+      "rememberMeLabel": "Remember me",
+      "loginButtonLabel": "Log in",
+      "invalidLogin": "Invalid user name or password.",
+      "accountDisabled": "This account is disabled.",
+      "tooManyAttempts": "Too many failed attempts. Try again later.",
+      "loggedOut": "You have been logged out.",
+      "loginAgainLabel": "Log in again",
+      "protectedBy": "Protected by"
+    }
+  },
+  {
+    "name": "Estonian",
+    "locales": ["et"],
+    "text": {
+      "welcome": "Tere tulemast:",
+      "usernameLabel": "Kasutajanimi või e-posti aadress",
+      "passwordLabel": "Parool",
+      "rememberMeLabel": "Jäta mind meelde",
+      "loginButtonLabel": "Logi sisse",
+      "invalidLogin": "Vale kasutajanimi või parool.",
+      "accountDisabled": "See konto on keelatud.",
+      "tooManyAttempts": "Liiga palju ebaõnnestunud katseid. Proovige hiljem uuesti.",
+      "loggedOut": "Olete välja logitud.",
+      "loginAgainLabel": "Logi uuesti sisse",
+      "protectedBy": "Kaitseb"
+    }
+  },
+  {
+    "name": "Filipino",
+    "locales": ["fil"],
+    "text": {
+      "welcome": "Maligayang pagdating sa",
+      "usernameLabel": "Username o email",
+      "passwordLabel": "Password",
+      "rememberMeLabel": "Tandaan ako",
+      "loginButtonLabel": "Mag-log in",
+      "invalidLogin": "Mali ang username o password.",
+      "accountDisabled": "Naka-disable ang account na ito.",
+      "tooManyAttempts": "Masyadong maraming nabigong pagsubok. Subukan ulit mamaya.",
+      "loggedOut": "Naka-log out ka na.",
+      "loginAgainLabel": "Mag-log in ulit",
+      "protectedBy": "Pinoprotektahan ng"
+    }
+  },
+  {
+    "name": "Finnish",
+    "locales": ["fi"],
+    "text": {
+      "welcome": "Tervetuloa:",
+      "usernameLabel": "Käyttäjätunnus tai sähköposti",
+      "passwordLabel": "Salasana",
+      "rememberMeLabel": "Muista minut",
+      "loginButtonLabel": "Kirjaudu sisään",
+      "invalidLogin": "Virheellinen käyttäjätunnus tai salasana.",
+      "accountDisabled": "Tämä tili on poistettu käytöstä.",
+      "tooManyAttempts": "Liian monta epäonnistunutta yritystä. Yritä myöhemmin uudelleen.",
+      "loggedOut": "Sinut on kirjattu ulos.",
+      "loginAgainLabel": "Kirjaudu uudelleen sisään",
+      "protectedBy": "Suojaus:"
+    }
+  },
+  {
+    "name": "French",
+    "locales": ["fr", "fr-FR", "fr-CA", "fr-BE", "fr-CH"],
+    "text": {
+      "welcome": "Bienvenue sur",
+      "usernameLabel": "Nom d'utilisateur ou e-mail",
+      "passwordLabel": "Mot de passe",
+      "rememberMeLabel": "Se souvenir de moi",
+      "loginButtonLabel": "Se connecter",
+      "invalidLogin": "Nom d'utilisateur ou mot de passe incorrect.",
+      "accountDisabled": "Ce compte est désactivé.",
+      "tooManyAttempts": "Trop de tentatives infructueuses. Réessayez plus tard.",
+      "loggedOut": "Vous avez été déconnecté.",
+      "loginAgainLabel": "Se reconnecter",
+      "protectedBy": "Protégé par"
+    }
+  },
+  {
+    "name": "Galician",
+    "locales": ["gl"],
+    "text": {
+      "welcome": "Benvida a",
+      "usernameLabel": "Nome de usuario ou correo electrónico",
+      "passwordLabel": "Contrasinal",
+      "rememberMeLabel": "Lembrarme",
+      "loginButtonLabel": "Iniciar sesión",
+      "invalidLogin": "O nome de usuario ou o contrasinal non son correctos.",
+      "accountDisabled": "Esta conta está desactivada.",
+      "tooManyAttempts": "Demasiados intentos errados. Téntao de novo máis tarde.",
+      "loggedOut": "Pechaches a sesión.",
+      "loginAgainLabel": "Iniciar sesión de novo",
+      "protectedBy": "Protexido por"
+    }
+  },
+  {
+    "name": "German",
+    "locales": ["de", "de-DE", "de-AT", "de-CH", "de-LI"],
+    "text": {
+      "welcome": "Willkommen bei",
+      "usernameLabel": "Benutzername oder E-Mail",
+      "passwordLabel": "Passwort",
+      "rememberMeLabel": "Angemeldet bleiben",
+      "loginButtonLabel": "Anmelden",
+      "invalidLogin": "Benutzername oder Passwort ist falsch.",
+      "accountDisabled": "Dieses Konto ist deaktiviert.",
+      "tooManyAttempts": "Zu viele fehlgeschlagene Versuche. Bitte später erneut versuchen.",
+      "loggedOut": "Sie wurden abgemeldet.",
+      "loginAgainLabel": "Erneut anmelden",
+      "protectedBy": "Geschützt durch"
+    }
+  },
+  {
+    "name": "Greek",
+    "locales": ["el"],
+    "text": {
+      "welcome": "Καλώς ήρθατε:",
+      "usernameLabel": "Όνομα χρήστη ή email",
+      "passwordLabel": "Κωδικός πρόσβασης",
+      "rememberMeLabel": "Να με θυμάσαι",
+      "loginButtonLabel": "Σύνδεση",
+      "invalidLogin": "Μη έγκυρο όνομα χρήστη ή κωδικός πρόσβασης.",
+      "accountDisabled": "Αυτός ο λογαριασμός είναι απενεργοποιημένος.",
+      "tooManyAttempts": "Πάρα πολλές αποτυχημένες προσπάθειες. Δοκιμάστε ξανά αργότερα.",
+      "loggedOut": "Έχετε αποσυνδεθεί.",
+      "loginAgainLabel": "Σύνδεση ξανά",
+      "protectedBy": "Προστατεύεται από:"
+    }
+  },
+  {
+    "name": "Gujarati",
+    "locales": ["gu"],
+    "text": {
+      "welcome": "સ્વાગત છે:",
+      "usernameLabel": "વપરાશકર્તા નામ અથવા ઇમેઇલ",
+      "passwordLabel": "પાસવર્ડ",
+      "rememberMeLabel": "મને યાદ રાખો",
+      "loginButtonLabel": "લૉગ ઇન કરો",
+      "invalidLogin": "વપરાશકર્તા નામ અથવા પાસવર્ડ ખોટો છે.",
+      "accountDisabled": "આ એકાઉન્ટ અક્ષમ કરેલું છે.",
+      "tooManyAttempts": "ઘણા બધા નિષ્ફળ પ્રયાસો. પછીથી ફરી પ્રયાસ કરો.",
+      "loggedOut": "તમે લૉગ આઉટ થયા છો.",
+      "loginAgainLabel": "ફરી લૉગ ઇન કરો",
+      "protectedBy": "સુરક્ષા:"
+    }
+  },
+  {
+    "name": "Hausa",
+    "locales": ["ha"],
+    "text": {
+      "welcome": "Barka da zuwa",
+      "usernameLabel": "Sunan mai amfani ko imel",
+      "passwordLabel": "Kalmar sirri",
+      "rememberMeLabel": "Tuna da ni",
+      "loginButtonLabel": "Shiga",
+      "invalidLogin": "Sunan mai amfani ko kalmar sirri ba daidai ba ne.",
+      "accountDisabled": "An kashe wannan asusun.",
+      "tooManyAttempts": "An yi ƙoƙari da yawa ba tare da nasara ba. Sake gwadawa daga baya.",
+      "loggedOut": "An fitar da ku.",
+      "loginAgainLabel": "Sake shiga",
+      "protectedBy": "Mai ba da kariya:"
+    }
+  },
+  {
+    "name": "Hindi",
+    "locales": ["hi"],
+    "text": {
+      "welcome": "स्वागत है:",
+      "usernameLabel": "उपयोगकर्ता नाम या ईमेल",
+      "passwordLabel": "पासवर्ड",
+      "rememberMeLabel": "मुझे याद रखें",
+      "loginButtonLabel": "लॉग इन करें",
+      "invalidLogin": "उपयोगकर्ता नाम या पासवर्ड गलत है।",
+      "accountDisabled": "यह खाता अक्षम है।",
+      "tooManyAttempts": "बहुत अधिक असफल प्रयास। बाद में फिर कोशिश करें।",
+      "loggedOut": "आप लॉग आउट हो गए हैं।",
+      "loginAgainLabel": "फिर से लॉग इन करें",
+      "protectedBy": "सुरक्षा:"
+    }
+  },
+  {
+    "name": "Hungarian",
+    "locales": ["hu"],
+    "text": {
+      "welcome": "Üdvözöljük:",
+      "usernameLabel": "Felhasználónév vagy e-mail-cím",
+      "passwordLabel": "Jelszó",
+      "rememberMeLabel": "Emlékezzen rám",
+      "loginButtonLabel": "Bejelentkezés",
+      "invalidLogin": "Érvénytelen felhasználónév vagy jelszó.",
+      "accountDisabled": "Ez a fiók le van tiltva.",
+      "tooManyAttempts": "Túl sok sikertelen próbálkozás. Próbálja újra később.",
+      "loggedOut": "Kijelentkezett.",
+      "loginAgainLabel": "Újbóli bejelentkezés",
+      "protectedBy": "Védelem:"
+    }
+  },
+  {
+    "name": "Igbo",
+    "locales": ["ig"],
+    "text": {
+      "welcome": "Nnọọ na",
+      "usernameLabel": "Aha njirimara ma ọ bụ email",
+      "passwordLabel": "Okwuntughe",
+      "rememberMeLabel": "Cheta m",
+      "loginButtonLabel": "Banye",
+      "invalidLogin": "Aha njirimara ma ọ bụ okwuntughe ezighi ezi.",
+      "accountDisabled": "Agbanyụrụ akaụntụ a.",
+      "tooManyAttempts": "Ọnwụnwa dara ada karịrị akarị. Nwaa ọzọ ma e mechaa.",
+      "loggedOut": "Ị pụọla.",
+      "loginAgainLabel": "Banye ọzọ",
+      "protectedBy": "Onye na-echekwa ya:"
+    }
+  },
+  {
+    "name": "Indonesian",
+    "locales": ["id"],
+    "text": {
+      "welcome": "Selamat datang di",
+      "usernameLabel": "Nama pengguna atau email",
+      "passwordLabel": "Kata sandi",
+      "rememberMeLabel": "Ingat saya",
+      "loginButtonLabel": "Masuk",
+      "invalidLogin": "Nama pengguna atau kata sandi salah.",
+      "accountDisabled": "Akun ini dinonaktifkan.",
+      "tooManyAttempts": "Terlalu banyak percobaan gagal. Coba lagi nanti.",
+      "loggedOut": "Anda telah keluar.",
+      "loginAgainLabel": "Masuk lagi",
+      "protectedBy": "Dilindungi oleh"
+    }
+  },
+  {
+    "name": "Irish",
+    "locales": ["ga"],
+    "text": {
+      "welcome": "Fáilte go",
+      "usernameLabel": "Ainm úsáideora nó ríomhphost",
+      "passwordLabel": "Pasfhocal",
+      "rememberMeLabel": "Cuimhnigh orm",
+      "loginButtonLabel": "Logáil isteach",
+      "invalidLogin": "Ainm úsáideora nó pasfhocal mícheart.",
+      "accountDisabled": "Tá an cuntas seo díchumasaithe.",
+      "tooManyAttempts": "An iomarca iarrachtaí teipthe. Bain triail eile as ar ball.",
+      "loggedOut": "Tá tú logáilte amach.",
+      "loginAgainLabel": "Logáil isteach arís",
+      "protectedBy": "Cosanta ag"
+    }
+  },
+  {
+    "name": "Italian",
+    "locales": ["it", "it-IT", "it-CH"],
+    "text": {
+      "welcome": "Benvenuto su",
+      "usernameLabel": "Nome utente o e-mail",
+      "passwordLabel": "Password",
+      "rememberMeLabel": "Ricordami",
+      "loginButtonLabel": "Accedi",
+      "invalidLogin": "Nome utente o password non validi.",
+      "accountDisabled": "Questo account è disattivato.",
+      "tooManyAttempts": "Troppi tentativi non riusciti. Riprova più tardi.",
+      "loggedOut": "Hai effettuato la disconnessione.",
+      "loginAgainLabel": "Accedi di nuovo",
+      "protectedBy": "Protetto da"
+    }
+  },
+  {
+    "name": "Japanese",
+    "locales": ["ja"],
+    "text": {
+      "welcome": "ようこそ：",
+      "usernameLabel": "ユーザー名またはメールアドレス",
+      "passwordLabel": "パスワード",
+      "rememberMeLabel": "ログイン状態を保持する",
+      "loginButtonLabel": "ログイン",
+      "invalidLogin": "ユーザー名またはパスワードが正しくありません。",
+      "accountDisabled": "このアカウントは無効になっています。",
+      "tooManyAttempts": "ログインの失敗回数が多すぎます。しばらくしてからもう一度お試しください。",
+      "loggedOut": "ログアウトしました。",
+      "loginAgainLabel": "再度ログイン",
+      "protectedBy": "保護："
+    }
+  },
+  {
+    "name": "Javanese",
+    "locales": ["jv"],
+    "text": {
+      "welcome": "Sugeng rawuh ing",
+      "usernameLabel": "Jeneng pangguna utawa email",
+      "passwordLabel": "Tembung sandhi",
+      "rememberMeLabel": "Eling aku",
+      "loginButtonLabel": "Mlebu",
+      "invalidLogin": "Jeneng pangguna utawa tembung sandhi salah.",
+      "accountDisabled": "Akun iki dipateni.",
+      "tooManyAttempts": "Kakehan upaya sing gagal. Coba maneh mengko.",
+      "loggedOut": "Sampeyan wis metu.",
+      "loginAgainLabel": "Mlebu maneh",
+      "protectedBy": "Direksa dening"
+    }
+  },
+  {
+    "name": "Kannada",
+    "locales": ["kn"],
+    "text": {
+      "welcome": "ಸ್ವಾಗತ:",
+      "usernameLabel": "ಬಳಕೆದಾರ ಹೆಸರು ಅಥವಾ ಇಮೇಲ್",
+      "passwordLabel": "ಪಾಸ್‌ವರ್ಡ್",
+      "rememberMeLabel": "ನನ್ನನ್ನು ನೆನಪಿಡಿ",
+      "loginButtonLabel": "ಲಾಗಿನ್ ಮಾಡಿ",
+      "invalidLogin": "ಬಳಕೆದಾರ ಹೆಸರು ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ.",
+      "accountDisabled": "ಈ ಖಾತೆಯನ್ನು ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ.",
+      "tooManyAttempts": "ಹಲವಾರು ವಿಫಲ ಪ್ರಯತ್ನಗಳು. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+      "loggedOut": "ನೀವು ಲಾಗ್ ಔಟ್ ಆಗಿದ್ದೀರಿ.",
+      "loginAgainLabel": "ಮತ್ತೆ ಲಾಗಿನ್ ಮಾಡಿ",
+      "protectedBy": "ರಕ್ಷಣೆ:"
+    }
+  },
+  {
+    "name": "Korean",
+    "locales": ["ko"],
+    "text": {
+      "welcome": "환영합니다:",
+      "usernameLabel": "사용자 이름 또는 이메일",
+      "passwordLabel": "비밀번호",
+      "rememberMeLabel": "로그인 상태 유지",
+      "loginButtonLabel": "로그인",
+      "invalidLogin": "사용자 이름 또는 비밀번호가 올바르지 않습니다.",
+      "accountDisabled": "비활성화된 계정입니다.",
+      "tooManyAttempts": "로그인 시도 실패 횟수가 너무 많습니다. 나중에 다시 시도하세요.",
+      "loggedOut": "로그아웃되었습니다.",
+      "loginAgainLabel": "다시 로그인",
+      "protectedBy": "보호:"
+    }
+  },
+  {
+    "name": "Latvian",
+    "locales": ["lv"],
+    "text": {
+      "welcome": "Laipni lūdzam:",
+      "usernameLabel": "Lietotājvārds vai e-pasts",
+      "passwordLabel": "Parole",
+      "rememberMeLabel": "Atcerēties mani",
+      "loginButtonLabel": "Pieteikties",
+      "invalidLogin": "Nepareizs lietotājvārds vai parole.",
+      "accountDisabled": "Šis konts ir atspējots.",
+      "tooManyAttempts": "Pārāk daudz neveiksmīgu mēģinājumu. Vēlāk mēģiniet vēlreiz.",
+      "loggedOut": "Jūs esat izrakstījies.",
+      "loginAgainLabel": "Pieteikties vēlreiz",
+      "protectedBy": "Aizsargā"
+    }
+  },
+  {
+    "name": "Lithuanian",
+    "locales": ["lt"],
+    "text": {
+      "welcome": "Sveiki atvykę į",
+      "usernameLabel": "Naudotojo vardas arba el. paštas",
+      "passwordLabel": "Slaptažodis",
+      "rememberMeLabel": "Prisiminti mane",
+      "loginButtonLabel": "Prisijungti",
+      "invalidLogin": "Neteisingas naudotojo vardas arba slaptažodis.",
+      "accountDisabled": "Ši paskyra išjungta.",
+      "tooManyAttempts": "Per daug nesėkmingų bandymų. Bandykite dar kartą vėliau.",
+      "loggedOut": "Jūs atsijungėte.",
+      "loginAgainLabel": "Prisijungti dar kartą",
+      "protectedBy": "Saugo"
+    }
+  },
+  {
+    "name": "Luxembourgish",
+    "locales": ["lb"],
+    "text": {
+      "welcome": "Wëllkomm bei",
+      "usernameLabel": "Benotzernumm oder E-Mail",
+      "passwordLabel": "Passwuert",
+      "rememberMeLabel": "Ugemellt bleiwen",
+      "loginButtonLabel": "Umellen",
+      "invalidLogin": "Benotzernumm oder Passwuert ass falsch.",
+      "accountDisabled": "Dëse Kont ass desaktivéiert.",
+      "tooManyAttempts": "Ze vill feelgeschloe Versich. Probéiert et méi spéit nach eng Kéier.",
+      "loggedOut": "Dir sidd ofgemellt.",
+      "loginAgainLabel": "Nei umellen",
+      "protectedBy": "Geschützt duerch"
+    }
+  },
+  {
+    "name": "Malayalam",
+    "locales": ["ml"],
+    "text": {
+      "welcome": "സ്വാഗതം:",
+      "usernameLabel": "ഉപയോക്തൃനാമം അല്ലെങ്കിൽ ഇമെയിൽ",
+      "passwordLabel": "പാസ്‌വേഡ്",
+      "rememberMeLabel": "എന്നെ ഓർമ്മിക്കുക",
+      "loginButtonLabel": "ലോഗിൻ ചെയ്യുക",
+      "invalidLogin": "ഉപയോക്തൃനാമമോ പാസ്‌വേഡോ തെറ്റാണ്.",
+      "accountDisabled": "ഈ അക്കൗണ്ട് പ്രവർത്തനരഹിതമാക്കിയിരിക്കുന്നു.",
+      "tooManyAttempts": "പരാജയപ്പെട്ട ശ്രമങ്ങൾ വളരെ കൂടുതലാണ്. പിന്നീട് വീണ്ടും ശ്രമിക്കുക.",
+      "loggedOut": "നിങ്ങൾ ലോഗൗട്ട് ചെയ്തു.",
+      "loginAgainLabel": "വീണ്ടും ലോഗിൻ ചെയ്യുക",
+      "protectedBy": "സംരക്ഷണം:"
+    }
+  },
+  {
+    "name": "Maltese",
+    "locales": ["mt"],
+    "text": {
+      "welcome": "Merħba għal",
+      "usernameLabel": "Isem tal-utent jew email",
+      "passwordLabel": "Password",
+      "rememberMeLabel": "Ftakar fija",
+      "loginButtonLabel": "Idħol",
+      "invalidLogin": "Isem tal-utent jew password mhux validi.",
+      "accountDisabled": "Dan il-kont huwa diżattivat.",
+      "tooManyAttempts": "Wisq tentattivi li fallew. Erġa' pprova aktar tard.",
+      "loggedOut": "Ħriġt mill-kont.",
+      "loginAgainLabel": "Erġa' idħol",
+      "protectedBy": "Protett minn"
+    }
+  },
+  {
+    "name": "Marathi",
+    "locales": ["mr"],
+    "text": {
+      "welcome": "स्वागत आहे:",
+      "usernameLabel": "वापरकर्तानाव किंवा ईमेल",
+      "passwordLabel": "पासवर्ड",
+      "rememberMeLabel": "मला लक्षात ठेवा",
+      "loginButtonLabel": "लॉग इन करा",
+      "invalidLogin": "वापरकर्तानाव किंवा पासवर्ड चुकीचा आहे.",
+      "accountDisabled": "हे खाते अक्षम केले आहे.",
+      "tooManyAttempts": "खूप जास्त अयशस्वी प्रयत्न. नंतर पुन्हा प्रयत्न करा.",
+      "loggedOut": "तुम्ही लॉग आउट झाला आहात.",
+      "loginAgainLabel": "पुन्हा लॉग इन करा",
+      "protectedBy": "संरक्षण:"
+    }
+  },
+  {
+    "name": "Norwegian",
+    "locales": ["no", "no-NO", "nb", "nb-NO"],
+    "text": {
+      "welcome": "Velkommen til",
+      "usernameLabel": "Brukernavn eller e-post",
+      "passwordLabel": "Passord",
+      "rememberMeLabel": "Husk meg",
+      "loginButtonLabel": "Logg inn",
+      "invalidLogin": "Feil brukernavn eller passord.",
+      "accountDisabled": "Denne kontoen er deaktivert.",
+      "tooManyAttempts": "For mange mislykkede forsøk. Prøv igjen senere.",
+      "loggedOut": "Du er logget ut.",
+      "loginAgainLabel": "Logg inn igjen",
+      "protectedBy": "Beskyttet av"
+    }
+  },
+  {
+    "name": "Norwegian (Nynorsk)",
+    "locales": ["nn", "nn-NO"],
+    "text": {
+      "welcome": "Velkomen til",
+      "usernameLabel": "Brukarnamn eller e-post",
+      "passwordLabel": "Passord",
+      "rememberMeLabel": "Hugs meg",
+      "loginButtonLabel": "Logg inn",
+      "invalidLogin": "Feil brukarnamn eller passord.",
+      "accountDisabled": "Denne kontoen er deaktivert.",
+      "tooManyAttempts": "For mange mislukka forsøk. Prøv igjen seinare.",
+      "loggedOut": "Du er logga ut.",
+      "loginAgainLabel": "Logg inn igjen",
+      "protectedBy": "Verna av"
+    }
+  },
+  {
+    "name": "Occitan",
+    "locales": ["oc"],
+    "text": {
+      "welcome": "Benvenguda sus",
+      "usernameLabel": "Nom d'utilizaire o adreça electronica",
+      "passwordLabel": "Senhal",
+      "rememberMeLabel": "Se remembrar de ieu",
+      "loginButtonLabel": "Se connectar",
+      "invalidLogin": "Nom d'utilizaire o senhal incorrècte.",
+      "accountDisabled": "Aqueste compte es desactivat.",
+      "tooManyAttempts": "Tròp de temptativas fracassadas. Tornatz ensajar mai tard.",
+      "loggedOut": "Sètz desconnectat.",
+      "loginAgainLabel": "Se tornar connectar",
+      "protectedBy": "Protegit per"
+    }
+  },
+  {
+    "name": "Odia",
+    "locales": ["or"],
+    "text": {
+      "welcome": "ସ୍ୱାଗତ:",
+      "usernameLabel": "ଉପଯୋଗକର୍ତ୍ତା ନାମ କିମ୍ବା ଇମେଲ୍",
+      "passwordLabel": "ପାସୱାର୍ଡ",
+      "rememberMeLabel": "ମୋତେ ମନେରଖନ୍ତୁ",
+      "loginButtonLabel": "ଲଗ୍ ଇନ୍ କରନ୍ତୁ",
+      "invalidLogin": "ଉପଯୋଗକର୍ତ୍ତା ନାମ କିମ୍ବା ପାସୱାର୍ଡ ଭୁଲ ଅଛି।",
+      "accountDisabled": "ଏହି ଖାତାଟି ଅକ୍ଷମ କରାଯାଇଛି।",
+      "tooManyAttempts": "ବହୁତ ଅଧିକ ବିଫଳ ପ୍ରୟାସ। ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
+      "loggedOut": "ଆପଣ ଲଗ୍ ଆଉଟ୍ ହୋଇଛନ୍ତି।",
+      "loginAgainLabel": "ପୁଣି ଲଗ୍ ଇନ୍ କରନ୍ତୁ",
+      "protectedBy": "ସୁରକ୍ଷା:"
+    }
+  },
+  {
+    "name": "Persian",
+    "locales": ["fa"],
+    "text": {
+      "welcome": "خوش آمدید به",
+      "usernameLabel": "نام کاربری یا ایمیل",
+      "passwordLabel": "گذرواژه",
+      "rememberMeLabel": "مرا به خاطر بسپار",
+      "loginButtonLabel": "ورود",
+      "invalidLogin": "نام کاربری یا گذرواژه نادرست است.",
+      "accountDisabled": "این حساب غیرفعال است.",
+      "tooManyAttempts": "تلاش‌های ناموفق بیش از حد. بعداً دوباره امتحان کنید.",
+      "loggedOut": "از حساب خود خارج شدید.",
+      "loginAgainLabel": "ورود دوباره",
+      "protectedBy": "محافظت‌شده توسط"
+    }
+  },
+  {
+    "name": "Polish",
+    "locales": ["pl"],
+    "text": {
+      "welcome": "Witamy w",
+      "usernameLabel": "Nazwa użytkownika lub e-mail",
+      "passwordLabel": "Hasło",
+      "rememberMeLabel": "Zapamiętaj mnie",
+      "loginButtonLabel": "Zaloguj się",
+      "invalidLogin": "Nieprawidłowa nazwa użytkownika lub hasło.",
+      "accountDisabled": "To konto jest wyłączone.",
+      "tooManyAttempts": "Zbyt wiele nieudanych prób. Spróbuj ponownie później.",
+      "loggedOut": "Wylogowano.",
+      "loginAgainLabel": "Zaloguj się ponownie",
+      "protectedBy": "Chronione przez"
+    }
+  },
+  {
+    "name": "Portuguese",
+    "locales": ["pt", "pt-BR"],
+    "text": {
+      "welcome": "Boas-vindas a",
+      "usernameLabel": "Nome de usuário ou e-mail",
+      "passwordLabel": "Senha",
+      "rememberMeLabel": "Lembrar de mim",
+      "loginButtonLabel": "Entrar",
+      "invalidLogin": "Nome de usuário ou senha inválidos.",
+      "accountDisabled": "Esta conta está desativada.",
+      "tooManyAttempts": "Muitas tentativas malsucedidas. Tente novamente mais tarde.",
+      "loggedOut": "Você saiu da sua conta.",
+      "loginAgainLabel": "Entrar novamente",
+      "protectedBy": "Protegido por"
+    }
+  },
+  {
+    "name": "Portuguese (Portugal)",
+    "locales": ["pt-PT"],
+    "text": {
+      "welcome": "Boas-vindas a",
+      "usernameLabel": "Nome de utilizador ou e-mail",
+      "passwordLabel": "Palavra-passe",
+      "rememberMeLabel": "Memorizar-me",
+      "loginButtonLabel": "Iniciar sessão",
+      "invalidLogin": "Nome de utilizador ou palavra-passe inválidos.",
+      "accountDisabled": "Esta conta está desativada.",
+      "tooManyAttempts": "Demasiadas tentativas falhadas. Tente novamente mais tarde.",
+      "loggedOut": "A sua sessão foi terminada.",
+      "loginAgainLabel": "Iniciar sessão novamente",
+      "protectedBy": "Protegido por"
+    }
+  },
+  {
+    "name": "Punjabi",
+    "locales": ["pa"],
+    "text": {
+      "welcome": "ਜੀ ਆਇਆਂ ਨੂੰ:",
+      "usernameLabel": "ਵਰਤੋਂਕਾਰ ਨਾਂ ਜਾਂ ਈਮੇਲ",
+      "passwordLabel": "ਪਾਸਵਰਡ",
+      "rememberMeLabel": "ਮੈਨੂੰ ਯਾਦ ਰੱਖੋ",
+      "loginButtonLabel": "ਲੌਗ ਇਨ ਕਰੋ",
+      "invalidLogin": "ਵਰਤੋਂਕਾਰ ਨਾਂ ਜਾਂ ਪਾਸਵਰਡ ਗਲਤ ਹੈ।",
+      "accountDisabled": "ਇਹ ਖਾਤਾ ਅਸਮਰੱਥ ਹੈ।",
+      "tooManyAttempts": "ਬਹੁਤ ਜ਼ਿਆਦਾ ਅਸਫਲ ਕੋਸ਼ਿਸ਼ਾਂ। ਬਾਅਦ ਵਿੱਚ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+      "loggedOut": "ਤੁਸੀਂ ਲੌਗ ਆਉਟ ਹੋ ਗਏ ਹੋ।",
+      "loginAgainLabel": "ਦੁਬਾਰਾ ਲੌਗ ਇਨ ਕਰੋ",
+      "protectedBy": "ਸੁਰੱਖਿਆ:"
+    }
+  },
+  {
+    "name": "Romanian",
+    "locales": ["ro", "ro-RO", "ro-MD"],
+    "text": {
+      "welcome": "Bun venit la",
+      "usernameLabel": "Nume de utilizator sau e-mail",
+      "passwordLabel": "Parolă",
+      "rememberMeLabel": "Ține-mă minte",
+      "loginButtonLabel": "Conectare",
+      "invalidLogin": "Nume de utilizator sau parolă incorectă.",
+      "accountDisabled": "Acest cont este dezactivat.",
+      "tooManyAttempts": "Prea multe încercări eșuate. Încercați din nou mai târziu.",
+      "loggedOut": "V-ați deconectat.",
+      "loginAgainLabel": "Conectați-vă din nou",
+      "protectedBy": "Protejat de"
+    }
+  },
+  {
+    "name": "Russian",
+    "locales": ["ru"],
+    "text": {
+      "welcome": "Добро пожаловать в",
+      "usernameLabel": "Имя пользователя или эл. почта",
+      "passwordLabel": "Пароль",
+      "rememberMeLabel": "Запомнить меня",
+      "loginButtonLabel": "Войти",
+      "invalidLogin": "Неверное имя пользователя или пароль.",
+      "accountDisabled": "Эта учётная запись отключена.",
+      "tooManyAttempts": "Слишком много неудачных попыток. Повторите попытку позже.",
+      "loggedOut": "Вы вышли из системы.",
+      "loginAgainLabel": "Войти снова",
+      "protectedBy": "Под защитой"
+    }
+  },
+  {
+    "name": "Sardinian",
+    "locales": ["sc"],
+    "text": {
+      "welcome": "Benènnidu a",
+      "usernameLabel": "Nòmine de utente o posta eletrònica",
+      "passwordLabel": "Crae de intrada",
+      "rememberMeLabel": "Ammenta·ti de mene",
+      "loginButtonLabel": "Intra",
+      "invalidLogin": "Nòmine de utente o crae de intrada non vàlidos.",
+      "accountDisabled": "Custu contu est disativadu.",
+      "tooManyAttempts": "Tropu tentativos fallidos. Torra a proare prus a tardu.",
+      "loggedOut": "Ses essidu dae su contu.",
+      "loginAgainLabel": "Torra a intrare",
+      "protectedBy": "Amparadu dae"
+    }
+  },
+  {
+    "name": "Sindhi",
+    "locales": ["sd"],
+    "text": {
+      "welcome": "ڀليڪار:",
+      "usernameLabel": "واپرائيندڙ جو نالو يا اي ميل",
+      "passwordLabel": "پاسورڊ",
+      "rememberMeLabel": "مون کي ياد رکو",
+      "loginButtonLabel": "لاگ ان ڪريو",
+      "invalidLogin": "واپرائيندڙ جو نالو يا پاسورڊ غلط آهي.",
+      "accountDisabled": "هي اڪائونٽ بند ٿيل آهي.",
+      "tooManyAttempts": "تمام گهڻيون ناڪام ڪوششون. بعد ۾ ٻيهر ڪوشش ڪريو.",
+      "loggedOut": "توهان لاگ آئوٽ ٿي ويا آهيو.",
+      "loginAgainLabel": "ٻيهر لاگ ان ڪريو",
+      "protectedBy": "تحفظ:"
+    }
+  },
+  {
+    "name": "Slovak",
+    "locales": ["sk"],
+    "text": {
+      "welcome": "Vitajte na",
+      "usernameLabel": "Používateľské meno alebo e-mail",
+      "passwordLabel": "Heslo",
+      "rememberMeLabel": "Zapamätať si ma",
+      "loginButtonLabel": "Prihlásiť sa",
+      "invalidLogin": "Neplatné používateľské meno alebo heslo.",
+      "accountDisabled": "Tento účet je zakázaný.",
+      "tooManyAttempts": "Príliš veľa neúspešných pokusov. Skúste to znova neskôr.",
+      "loggedOut": "Boli ste odhlásení.",
+      "loginAgainLabel": "Znova sa prihlásiť",
+      "protectedBy": "Chráni"
+    }
+  },
+  {
+    "name": "Slovenian",
+    "locales": ["sl"],
+    "text": {
+      "welcome": "Dobrodošli na",
+      "usernameLabel": "Uporabniško ime ali e-pošta",
+      "passwordLabel": "Geslo",
+      "rememberMeLabel": "Zapomni si me",
+      "loginButtonLabel": "Prijava",
+      "invalidLogin": "Napačno uporabniško ime ali geslo.",
+      "accountDisabled": "Ta račun je onemogočen.",
+      "tooManyAttempts": "Preveč neuspelih poskusov. Poskusite znova pozneje.",
+      "loggedOut": "Odjavljeni ste.",
+      "loginAgainLabel": "Ponovna prijava",
+      "protectedBy": "Ščiti"
+    }
+  },
+  {
+    "name": "Spanish",
+    "locales": ["es", "es-419", "es-ES", "es-MX", "es-AR", "es-CO", "es-US"],
+    "text": {
+      "welcome": "Te damos la bienvenida a",
+      "usernameLabel": "Nombre de usuario o correo electrónico",
+      "passwordLabel": "Contraseña",
+      "rememberMeLabel": "Recordarme",
+      "loginButtonLabel": "Iniciar sesión",
+      "invalidLogin": "Nombre de usuario o contraseña incorrectos.",
+      "accountDisabled": "Esta cuenta está desactivada.",
+      "tooManyAttempts": "Demasiados intentos fallidos. Inténtalo de nuevo más tarde.",
+      "loggedOut": "Has cerrado sesión.",
+      "loginAgainLabel": "Volver a iniciar sesión",
+      "protectedBy": "Protegido por"
+    }
+  },
+  {
+    "name": "Swahili",
+    "locales": ["sw"],
+    "text": {
+      "welcome": "Karibu kwenye",
+      "usernameLabel": "Jina la mtumiaji au barua pepe",
+      "passwordLabel": "Nenosiri",
+      "rememberMeLabel": "Nikumbuke",
+      "loginButtonLabel": "Ingia",
+      "invalidLogin": "Jina la mtumiaji au nenosiri si sahihi.",
+      "accountDisabled": "Akaunti hii imezimwa.",
+      "tooManyAttempts": "Majaribio mengi sana yameshindwa. Jaribu tena baadaye.",
+      "loggedOut": "Umeondoka kwenye akaunti.",
+      "loginAgainLabel": "Ingia tena",
+      "protectedBy": "Inalindwa na"
+    }
+  },
+  {
+    "name": "Swedish",
+    "locales": ["sv", "sv-SE", "sv-FI"],
+    "text": {
+      "welcome": "Välkommen till",
+      "usernameLabel": "Användarnamn eller e-post",
+      "passwordLabel": "Lösenord",
+      "rememberMeLabel": "Kom ihåg mig",
+      "loginButtonLabel": "Logga in",
+      "invalidLogin": "Felaktigt användarnamn eller lösenord.",
+      "accountDisabled": "Det här kontot är inaktiverat.",
+      "tooManyAttempts": "För många misslyckade försök. Försök igen senare.",
+      "loggedOut": "Du har loggats ut.",
+      "loginAgainLabel": "Logga in igen",
+      "protectedBy": "Skyddas av"
+    }
+  },
+  {
+    "name": "Tamil",
+    "locales": ["ta"],
+    "text": {
+      "welcome": "வரவேற்கிறோம்:",
+      "usernameLabel": "பயனர்பெயர் அல்லது மின்னஞ்சல்",
+      "passwordLabel": "கடவுச்சொல்",
+      "rememberMeLabel": "என்னை நினைவில் கொள்",
+      "loginButtonLabel": "உள்நுழைக",
+      "invalidLogin": "பயனர்பெயர் அல்லது கடவுச்சொல் தவறானது.",
+      "accountDisabled": "இந்தக் கணக்கு முடக்கப்பட்டுள்ளது.",
+      "tooManyAttempts": "பல முறை முயன்றும் தோல்வியடைந்தது. பின்னர் மீண்டும் முயலவும்.",
+      "loggedOut": "நீங்கள் வெளியேறிவிட்டீர்கள்.",
+      "loginAgainLabel": "மீண்டும் உள்நுழைக",
+      "protectedBy": "பாதுகாப்பு:"
+    }
+  },
+  {
+    "name": "Telugu",
+    "locales": ["te"],
+    "text": {
+      "welcome": "స్వాగతం:",
+      "usernameLabel": "వినియోగదారు పేరు లేదా ఇమెయిల్",
+      "passwordLabel": "పాస్‌వర్డ్",
+      "rememberMeLabel": "నన్ను గుర్తుంచుకో",
+      "loginButtonLabel": "లాగిన్ చేయండి",
+      "invalidLogin": "వినియోగదారు పేరు లేదా పాస్‌వర్డ్ తప్పు.",
+      "accountDisabled": "ఈ ఖాతా నిలిపివేయబడింది.",
+      "tooManyAttempts": "చాలా ఎక్కువ విఫల ప్రయత్నాలు జరిగాయి. తర్వాత మళ్లీ ప్రయత్నించండి.",
+      "loggedOut": "మీరు లాగ్ అవుట్ అయ్యారు.",
+      "loginAgainLabel": "మళ్లీ లాగిన్ చేయండి",
+      "protectedBy": "రక్షణ:"
+    }
+  },
+  {
+    "name": "Thai",
+    "locales": ["th"],
+    "text": {
+      "welcome": "ยินดีต้อนรับสู่",
+      "usernameLabel": "ชื่อผู้ใช้หรืออีเมล",
+      "passwordLabel": "รหัสผ่าน",
+      "rememberMeLabel": "จดจำฉันไว้",
+      "loginButtonLabel": "เข้าสู่ระบบ",
+      "invalidLogin": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
+      "accountDisabled": "บัญชีนี้ถูกปิดใช้งาน",
+      "tooManyAttempts": "พยายามเข้าสู่ระบบไม่สำเร็จหลายครั้งเกินไป โปรดลองอีกครั้งในภายหลัง",
+      "loggedOut": "คุณออกจากระบบแล้ว",
+      "loginAgainLabel": "เข้าสู่ระบบอีกครั้ง",
+      "protectedBy": "ปกป้องโดย"
+    }
+  },
+  {
+    "name": "Turkish",
+    "locales": ["tr"],
+    "text": {
+      "welcome": "Hoş geldiniz:",
+      "usernameLabel": "Kullanıcı adı veya e-posta",
+      "passwordLabel": "Parola",
+      "rememberMeLabel": "Beni hatırla",
+      "loginButtonLabel": "Oturum aç",
+      "invalidLogin": "Kullanıcı adı veya parola geçersiz.",
+      "accountDisabled": "Bu hesap devre dışı.",
+      "tooManyAttempts": "Çok fazla başarısız deneme. Daha sonra tekrar deneyin.",
+      "loggedOut": "Oturumunuz kapatıldı.",
+      "loginAgainLabel": "Yeniden oturum aç",
+      "protectedBy": "Koruma:"
+    }
+  },
+  {
+    "name": "Ukrainian",
+    "locales": ["uk"],
+    "text": {
+      "welcome": "Ласкаво просимо до",
+      "usernameLabel": "Ім'я користувача або ел. пошта",
+      "passwordLabel": "Пароль",
+      "rememberMeLabel": "Запам'ятати мене",
+      "loginButtonLabel": "Увійти",
+      "invalidLogin": "Неправильне ім'я користувача або пароль.",
+      "accountDisabled": "Цей обліковий запис вимкнено.",
+      "tooManyAttempts": "Забагато невдалих спроб. Спробуйте пізніше.",
+      "loggedOut": "Ви вийшли із системи.",
+      "loginAgainLabel": "Увійти знову",
+      "protectedBy": "Під захистом"
+    }
+  },
+  {
+    "name": "Urdu",
+    "locales": ["ur", "ur-PK", "ur-IN"],
+    "text": {
+      "welcome": "خوش آمدید:",
+      "usernameLabel": "صارف نام یا ای میل",
+      "passwordLabel": "پاس ورڈ",
+      "rememberMeLabel": "مجھے یاد رکھیں",
+      "loginButtonLabel": "لاگ ان کریں",
+      "invalidLogin": "صارف نام یا پاس ورڈ غلط ہے۔",
+      "accountDisabled": "یہ اکاؤنٹ غیر فعال ہے۔",
+      "tooManyAttempts": "بہت زیادہ ناکام کوششیں۔ بعد میں دوبارہ کوشش کریں۔",
+      "loggedOut": "آپ لاگ آؤٹ ہو چکے ہیں۔",
+      "loginAgainLabel": "دوبارہ لاگ ان کریں",
+      "protectedBy": "تحفظ:"
+    }
+  },
+  {
+    "name": "Uzbek",
+    "locales": ["uz"],
+    "text": {
+      "welcome": "Xush kelibsiz:",
+      "usernameLabel": "Foydalanuvchi nomi yoki email",
+      "passwordLabel": "Parol",
+      "rememberMeLabel": "Meni eslab qol",
+      "loginButtonLabel": "Kirish",
+      "invalidLogin": "Foydalanuvchi nomi yoki parol noto‘g‘ri.",
+      "accountDisabled": "Bu hisob o‘chirib qo‘yilgan.",
+      "tooManyAttempts": "Muvaffaqiyatsiz urinishlar juda ko‘p. Keyinroq qayta urinib ko‘ring.",
+      "loggedOut": "Siz tizimdan chiqdingiz.",
+      "loginAgainLabel": "Qayta kirish",
+      "protectedBy": "Himoya:"
+    }
+  },
+  {
+    "name": "Vietnamese",
+    "locales": ["vi"],
+    "text": {
+      "welcome": "Chào mừng đến với",
+      "usernameLabel": "Tên người dùng hoặc email",
+      "passwordLabel": "Mật khẩu",
+      "rememberMeLabel": "Ghi nhớ đăng nhập",
+      "loginButtonLabel": "Đăng nhập",
+      "invalidLogin": "Tên người dùng hoặc mật khẩu không đúng.",
+      "accountDisabled": "Tài khoản này đã bị vô hiệu hóa.",
+      "tooManyAttempts": "Quá nhiều lần thử không thành công. Hãy thử lại sau.",
+      "loggedOut": "Bạn đã đăng xuất.",
+      "loginAgainLabel": "Đăng nhập lại",
+      "protectedBy": "Được bảo vệ bởi"
+    }
+  },
+  {
+    "name": "Western Frisian",
+    "locales": ["fy"],
+    "text": {
+      "welcome": "Wolkom by",
+      "usernameLabel": "Brûkersnamme of e-mailadres",
+      "passwordLabel": "Wachtwurd",
+      "rememberMeLabel": "Oanmeld bliuwe",
+      "loginButtonLabel": "Oanmelde",
+      "invalidLogin": "Ferkearde brûkersnamme of ferkeard wachtwurd.",
+      "accountDisabled": "Dizze account is útskeakele.",
+      "tooManyAttempts": "Tefolle mislearre besykjen. Probearje it letter opnij.",
+      "loggedOut": "Jo binne ôfmeld.",
+      "loginAgainLabel": "Opnij oanmelde",
+      "protectedBy": "Beskerme troch"
+    }
+  },
+  {
+    "name": "Yiddish",
+    "locales": ["yi"],
+    "text": {
+      "welcome": "ברוכים הבאים צו",
+      "usernameLabel": "באַניצער־נאָמען אָדער בליצפּאָסט",
+      "passwordLabel": "פּאַראָל",
+      "rememberMeLabel": "געדענק מיך",
+      "loginButtonLabel": "אַרײַנלאָגירן",
+      "invalidLogin": "אומגילטיקער באַניצער־נאָמען אָדער פּאַראָל.",
+      "accountDisabled": "די דאָזיקע קאָנטע איז אויסגעשאַלטן.",
+      "tooManyAttempts": "צו פֿיל ניט־געראָטענע פּרוּוון. פּרוּווט נאָך אַ מאָל שפּעטער.",
+      "loggedOut": "איר האָט זיך אַרויסלאָגירט.",
+      "loginAgainLabel": "ווידער אַרײַנלאָגירן",
+      "protectedBy": "באַשיצט דורך"
+    }
+  },
+  {
+    "name": "Yoruba",
+    "locales": ["yo"],
+    "text": {
+      "welcome": "Káàbọ̀ sí",
+      "usernameLabel": "Orúkọ oníṣe tàbí ímeèlì",
+      "passwordLabel": "Ọ̀rọ̀ aṣínà",
+      "rememberMeLabel": "Rántí mi",
+      "loginButtonLabel": "Wọlé",
+      "invalidLogin": "Orúkọ oníṣe tàbí ọ̀rọ̀ aṣínà kò tọ̀nà.",
+      "accountDisabled": "A ti mú àkáǹtì yìí kúrò lẹ́nu iṣẹ́.",
+      "tooManyAttempts": "Ìgbìyànjú tó kùnà ti pọ̀ jù. Gbìyànjú lẹ́ẹ̀kan sí i nígbà tó bá yá.",
+      "loggedOut": "O ti jáde.",
+      "loginAgainLabel": "Wọlé lẹ́ẹ̀kan sí i",
+      "protectedBy": "Ààbò láti ọwọ́"
+    }
+  }
+]

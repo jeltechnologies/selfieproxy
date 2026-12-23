@@ -292,7 +292,7 @@ func (a *OidcAuthenticator) HandleAuthorize(w http.ResponseWriter, r *http.Reque
 	verifier := oauth2.GenerateVerifier()
 	options := []oauth2.AuthCodeOption{
 		oauth2.S256ChallengeOption(verifier),
-		// Lets the login page show the name of the server being opened.
+		// Decides which login page and name are shown, the admin chooses both per server.
 		oauth2.SetAuthURLParam("login_domain", domain),
 	}
 

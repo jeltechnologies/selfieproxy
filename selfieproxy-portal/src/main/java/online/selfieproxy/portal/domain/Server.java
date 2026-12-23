@@ -126,6 +126,12 @@ public record Server(
 				: new Server(subdomain, domain, homelabName, host, web.withGroups(groups), terminal, remoteDesktop, portForwarding);
 	}
 
+	/** Same record with the login page of Web replaced, null meaning the Default one; unchanged without Web. */
+	public Server withLoginPage(String loginPageId) {
+		return web == null ? this
+				: new Server(subdomain, domain, homelabName, host, web.withLoginPage(loginPageId), terminal, remoteDesktop, portForwarding);
+	}
+
 	/** Same record with every credential slot cleared -- used when building a configuration export (see BackupService). */
 	public Server withoutSecrets() {
 		return mapSecrets(secret -> null);

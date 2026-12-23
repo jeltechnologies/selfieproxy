@@ -223,6 +223,7 @@ label {
 
 input[type="text"],
 input[type="email"],
+input[type="search"],
 input[type="password"],
 input[type="number"],
 input[type="url"] {
@@ -607,6 +608,47 @@ legend { padding: 0 0.4rem; color: var(--muted); }
 .overlay-open { display: flex; }
 
 .overlay-card-wide { max-width: 560px; max-height: 80vh; overflow-y: auto; }
+
+/* The language picker of edit-language.html: only the list scrolls. */
+.language-card { display: flex; flex-direction: column; width: min(90vw, 600px); max-width: none; height: min(80vh, 600px); }
+.language-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin-bottom: 0.75rem; }
+.language-header h2 { margin: 0; }
+.language-header input { width: 16rem; max-width: 100%; margin: 0; }
+.language-list { flex: 1; min-height: 0; overflow-y: auto; }
+.language-option {
+	display: flex;
+	justify-content: space-between;
+	gap: 1rem;
+	width: 100%;
+	padding: 0.6rem 0.75rem;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.language-option[hidden] { display: none; }
+.language-option:hover, .language-option:focus-visible, .language-option.selected { background: var(--notice-bg); }
+.language-footer { display: flex; justify-content: flex-end; margin-top: 1rem; }
+
+/* Looks like the drop-down boxes, but opens the language picker. */
+.language-button {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	width: 100%;
+	padding: 0.5rem 0.6rem;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--card-bg);
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.language-button::after { content: "\25BE"; color: var(--muted); }
 
 .overlay-card .button { margin-right: 0.5rem; min-width: 6rem; text-align: center; }
 

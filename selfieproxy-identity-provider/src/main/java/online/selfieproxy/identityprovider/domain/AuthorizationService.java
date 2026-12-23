@@ -26,7 +26,7 @@ public class AuthorizationService {
 	private final Map<String, PendingAuthorization> pendingByAuthzId = new ConcurrentHashMap<>();
 	private final Map<String, IssuedCode> codesByCode = new ConcurrentHashMap<>();
 
-	/** Starts a new pending authorization request; caller must have already validated client_id/redirect_uri. loginDomain is the domain being opened, null if unknown -- it only picks the name on the login page. */
+	/** Starts a new pending authorization request; caller must have already validated client_id/redirect_uri. loginDomain is the domain being opened, null if unknown -- it only picks the login page. */
 	public String start(String redirectUri, String codeChallenge, String codeChallengeMethod, String state, String loginDomain) {
 		String authzId = randomToken();
 		pendingByAuthzId.put(authzId, new PendingAuthorization(redirectUri, codeChallenge, codeChallengeMethod, state, loginDomain, null));

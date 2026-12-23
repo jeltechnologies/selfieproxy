@@ -1,6 +1,7 @@
 package online.selfieproxy.portal.domain;
 
 import java.util.List;
+import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
@@ -22,12 +23,9 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * @param terminalSettings the SSH console's font size/font family/color theme (see TerminalSettingsStore) --
  *                       always included and always applied on restore, unconditionally: there's no
  *                       "pick some, not others" selection concept for a single global setting
- * @param loginScreenSettings the identity-provider login/change-password/logged-out pages' branding (see
- *                       LoginScreenSettingsStore) -- same unconditional treatment as terminalSettings above. Nullable
- *                       (rather than version-bumped) purely so an export taken before this field existed
- *                       still deserializes cleanly; BackupService only applies it on restore when non-null.
- *                       Its two background-image files (if any) travel alongside it in the backup ZIP
- *                       under login-screen/, not in this manifest -- see BackupService.writeBackup.
+ * @param loginPages     every login page the admin made, which WebConfig.loginPageId refers to by id. Like terminalSettings
+ *                       always included and always restored. Their background images are in the ZIP under login-pages/.
+ *                       Null in an export taken before this field existed.
  * @param users          non-admin Users (selfieproxy-identity-provider) with their bcrypt password hashes, so they
  *                       keep their passwords after an import. Never the admin account. Null in an export taken
  *                       before this field existed.
@@ -36,11 +34,14 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  *                       BackupService.writeAgentBackup); null in a browser export, which carries no credentials.
  * @param userGroups     every user group except the built-in Administrators, which BackupUser.groups and WebConfig.groups
  *                       refer to by id. Null in an export taken before this field existed.
+ * @param loginLanguages the texts of the languages the admin added, by language code, always included and always restored. Null in an
+ *                       export taken before this field existed.
  *
  * An export taken before the UI followed the browser's light/dark preference also carries a "theme" field;
- * it is ignored, so those exports still import.
+ * it is ignored, so those exports still import. So is "loginScreenSettings", the one login page there was
+ * before there could be several.
  */
-@JsonIgnoreProperties({"theme"})
+@JsonIgnoreProperties({"theme", "loginScreenSettings"})
 public record BackupManifest(
 		int version,
 		String createdAt,
@@ -49,20 +50,29 @@ public record BackupManifest(
 		List<Server> servers,
 		List<LocalWebsite> localWebsites,
 		TerminalSettings terminalSettings,
-		LoginScreenSettings loginScreenSettings,
+		List<LoginPage> loginPages,
 		List<BackupUser> users,
 		String credentialsKeyId,
-		List<BackupUserGroup> userGroups) {
+		List<BackupUserGroup> userGroups,
+		Map<String, LoginLanguageText> loginLanguages) {
 
 	public BackupManifest(int version, String createdAt, String sourcePrimaryDomain, List<String> homelabs, List<Server> servers,
-			List<LocalWebsite> localWebsites, TerminalSettings terminalSettings, LoginScreenSettings loginScreenSettings,
+			List<LocalWebsite> localWebsites, TerminalSettings terminalSettings, List<LoginPage> loginPages,
 			List<BackupUser> users, String credentialsKeyId) {
-		this(version, createdAt, sourcePrimaryDomain, homelabs, servers, localWebsites, terminalSettings, loginScreenSettings,
-				users, credentialsKeyId, null);
+		this(version, createdAt, sourcePrimaryDomain, homelabs, servers, localWebsites, terminalSettings, loginPages,
+				users, credentialsKeyId, null, null);
 	}
 
 	public List<BackupUserGroup> userGroupsOrEmpty() {
 		return userGroups == null ? List.of() : userGroups;
+	}
+
+	public Map<String, LoginLanguageText> loginLanguagesOrEmpty() {
+		return loginLanguages == null ? Map.of() : loginLanguages;
+	}
+
+	public List<LoginPage> loginPagesOrEmpty() {
+		return loginPages == null ? List.of() : loginPages;
 	}
 
 	public List<BackupUser> usersOrEmpty() {

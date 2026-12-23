@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(title='Login pages - Selfie Proxy')}"></head>
+<body>
+	<header th:replace="~{fragments/layout :: topbar(active='login-pages')}"></header>
+
+	<main class="page">
+		<section class="page-header">
+			<div>
+				<h1>Login pages</h1>
+				<p class="page-subtitle">Choose the login page of a server on the server's own page. Their texts are under <a th:href="@{/languages}">Languages</a>.</p>
+			</div>
+			<a class="button" th:href="@{/login-pages/new}">Add</a>
+		</section>
+
+		<table class="list-table">
+			<thead>
+				<tr>
+					<th>Name</th>
+					<th>Servers</th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr th:each="p : ${loginPages}">
+					<td th:text="${p.name()}"></td>
+					<td th:text="${p.servers()}"></td>
+					<td>
+						<a class="button-small" th:if="${p.id() != null}" th:href="@{/login-pages/{id}/edit(id=${p.id()})}">Edit</a>
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</main>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

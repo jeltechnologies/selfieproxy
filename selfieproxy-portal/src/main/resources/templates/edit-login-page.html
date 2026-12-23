@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(title=${isNew} ? 'Add login page - Selfie Proxy' : 'Edit login page - Selfie Proxy')}"></head>
+<body>
+	<header th:replace="~{fragments/layout :: topbar(active='login-pages')}"></header>
+
+	<main class="page">
+		<h1 th:text="${isNew} ? 'Add login page' : 'Edit ' + ${originalName}"></h1>
+
+		<ul class="errors" th:unless="${#lists.isEmpty(errors)}">
+			<li th:each="e : ${errors}" th:text="${e}"></li>
+		</ul>
+
+		<form method="post" enctype="multipart/form-data"
+			  th:action="${isNew} ? @{/login-pages/new} : @{/login-pages/{id}/edit(id=${loginPage.id()})}">
+			<div class="field">
+				<label for="name">Name of the login page</label>
+				<input type="text" id="name" name="name" th:value="${loginPage.name()}" required autofocus maxlength="100">
+				<p class="muted">Only shown here, in the portal.</p>
+			</div>
+
+			<h2>Background image</h2>
+			<p class="muted">Shown behind the login card, scaled to fit the screen without cropping. Light or dark follows the visitor's browser.</p>
+			<div class="field-row">
+				<div class="field">
+					<label for="backgroundLight">Light mode</label>
+					<th:block th:if="${loginPage.backgroundLightFilename() != null}">
+						<img th:src="@{/login-pages/{id}/background/light(id=${loginPage.id()})}" class="background-preview" alt="Light mode background preview">
+						<label><input type="checkbox" name="removeBackgroundLight" value="true"> Remove</label>
+					</th:block>
+					<input type="file" id="backgroundLight" name="backgroundLight" accept="image/png,image/jpeg,image/gif,image/webp">
+				</div>
+				<div class="field">
+					<label for="backgroundDark">Dark mode</label>
+					<th:block th:if="${loginPage.backgroundDarkFilename() != null}">
+						<img th:src="@{/login-pages/{id}/background/dark(id=${loginPage.id()})}" class="background-preview" alt="Dark mode background preview">
+						<label><input type="checkbox" name="removeBackgroundDark" value="true"> Remove</label>
+					</th:block>
+					<input type="file" id="backgroundDark" name="backgroundDark" accept="image/png,image/jpeg,image/gif,image/webp">
+				</div>
+			</div>
+
+			<div class="field">
+				<label>
+					<input type="checkbox" name="logoEnabled" value="true" th:checked="${loginPage.logoEnabled()}">
+					Show logo
+				</label>
+			</div>
+			<div class="field">
+				<label>
+					<input type="checkbox" name="footerEnabled" value="true" th:checked="${loginPage.footerEnabled()}">
+					Show "Protected by Selfie Proxy"
+				</label>
+			</div>
+
+			<div class="button-panel">
+				<button type="submit" class="button">OK</button>
+				<button type="button" id="remove-button" class="button button-danger" th:unless="${isNew}">Remove</button>
+				<a class="button button-cancel" th:href="@{/login-pages}">Cancel</a>
+			</div>
+		</form>
+
+		<form id="delete-form" method="post" th:unless="${isNew}" th:action="@{/login-pages/{id}/delete(id=${loginPage.id()})}">
+		</form>
+	</main>
+
+	<div id="confirm-overlay" class="overlay">
+		<div class="overlay-card">
+			<p>Remove this login page? Servers that use it will show the Default login page. This cannot be undone.</p>
+			<button type="button" id="confirm-remove" class="button button-danger">Remove</button>
+			<button type="button" id="cancel-remove" class="button button-cancel">Cancel</button>
+		</div>
+	</div>
+
+	<script th:src="@{/js/users.js}"></script>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

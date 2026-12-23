@@ -34,8 +34,8 @@ import online.selfieproxy.identityprovider.domain.Login;
  * carrying OIDC's max_age (boringproxy never sends one, an external client may): a password
  * entered longer ago than that shows the login form again.
  *
- * login_domain is boringproxy's own addition: the domain being opened, which decides the name on the
- * login page (LoginPageNames) and nothing else, so it needs no validation.
+ * login_domain is boringproxy's own addition: the domain being opened, which decides the
+ * login page shown (LoginPages) and nothing else, so it needs no validation.
  */
 @Controller
 public class AuthorizeController {

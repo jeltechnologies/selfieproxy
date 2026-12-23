@@ -136,6 +136,24 @@ public class ServerStore {
 		}
 	}
 
+	/** Gives every server that used a removed login page the Default one. */
+	public void removeLoginPage(String loginPageId) {
+		synchronized (lock) {
+			Map<String, Server> all = readAll();
+			boolean[] changed = {false};
+			all.replaceAll((fqdn, server) -> {
+				if (!server.hasWeb() || !loginPageId.equals(server.web().loginPageId())) {
+					return server;
+				}
+				changed[0] = true;
+				return server.withLoginPage(null);
+			});
+			if (changed[0]) {
+				writeAll(all);
+			}
+		}
+	}
+
 	/** The stored record for fqdn, or null if none exists. */
 	public Server find(String fqdn) {
 		synchronized (lock) {

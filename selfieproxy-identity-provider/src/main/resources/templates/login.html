@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${loginPage.language()}" th:dir="${loginPage.direction()}">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title th:text="'Welcome to ' + ${siteName}">Welcome to Selfie Proxy</title>
+	<title th:text="${loginPage.heading()}">Welcome to Selfie Proxy</title>
 	<link rel="stylesheet" th:href="@{/css/style.css}">
 
 	<link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
@@ -16,32 +16,33 @@
 	<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1f2023">
 </head>
 <body class="login-body"
-	  th:style="${(loginScreenBackgroundLightUrl != null ? '--login-bg-light:url(' + loginScreenBackgroundLightUrl + ');' : '') + (loginScreenBackgroundDarkUrl != null ? '--login-bg-dark:url(' + loginScreenBackgroundDarkUrl + ');' : '')}">
+	  th:style="${loginPage.backgroundStyle()}">
 	<main class="login-card">
-		<h1 th:style="'--title-length:' + ${#strings.length('Welcome to ' + siteName)}">
-			<svg th:if="${loginScreenSettings.logoEnabled()}" class="brand-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
+		<h1 th:style="'--title-length:' + ${#strings.length(loginPage.heading())}">
+			<svg th:if="${loginPage.logoEnabled()}" class="brand-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
 				<path d="M8 6.982C9.664 5.309 13.825 8.236 8 12 2.175 8.236 6.336 5.309 8 6.982"/>
 				<path d="M8.707 1.5a1 1 0 0 0-1.414 0L.646 8.146a.5.5 0 0 0 .708.707L2 8.207V13.5A1.5 1.5 0 0 0 3.5 15h9a1.5 1.5 0 0 0 1.5-1.5V8.207l.646.646a.5.5 0 0 0 .708-.707L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293zM13 7.207V13.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V7.207l5-5z"/>
 			</svg>
-			<span th:text="'Welcome to ' + ${siteName}">Welcome to Selfie Proxy</span>
+			<span th:text="${loginPage.heading()}">Welcome to Selfie Proxy</span>
 		</h1>
-		<p class="slogan muted" th:unless="${#strings.isEmpty(loginScreenSettings.slogan())}" th:text="${loginScreenSettings.slogan()}">Self host the homelab to the internet - simple and sweet</p>
 
 		<p class="error" th:if="${error != null}" th:text="${error}"></p>
 
 		<form method="post" th:action="@{/login}">
 			<input type="hidden" name="authz_id" th:value="${authzId}">
-			<label for="username" th:text="${loginScreenSettings.usernameLabel()}">User name or email</label>
+			<label for="username" th:text="${loginPage.text().usernameLabel()}">User name or email</label>
 			<input type="text" id="username" name="username" required autofocus>
-			<label for="password" th:text="${loginScreenSettings.passwordLabel()}">Password</label>
+			<label for="password" th:text="${loginPage.text().passwordLabel()}">Password</label>
 			<input type="password" id="password" name="password" required>
 			<label class="remember-me" th:if="${rememberMeOffered}">
 				<input type="checkbox" name="remember_me" value="true" th:checked="${rememberMe}">
-				<span th:text="${loginScreenSettings.rememberMeLabel()}">Remember me</span>
+				<span th:text="${loginPage.text().rememberMeLabel()}">Remember me</span>
 			</label>
-			<button type="submit" th:text="${loginScreenSettings.loginButtonLabel()}">Log in</button>
+			<button type="submit" th:text="${loginPage.text().loginButtonLabel()}">Log in</button>
 		</form>
 	</main>
-	<footer th:if="${loginScreenSettings.footerEnabled()}" class="login-footer muted">Protected by <a href="https://www.selfieproxy.net">Selfie Proxy</a> - MIT licensed</footer>
+	<th:block th:if="${loginPage.footerEnabled()}">
+		<footer th:replace="~{fragments/footer :: footer(${loginPage.text().protectedBy()})}"></footer>
+	</th:block>
 </body>
 </html>

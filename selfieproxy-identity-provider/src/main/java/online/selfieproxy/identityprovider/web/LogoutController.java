@@ -4,6 +4,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,7 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import online.selfieproxy.identityprovider.config.SsoProperties;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
-import online.selfieproxy.identityprovider.domain.LoginPageNames;
+import online.selfieproxy.identityprovider.domain.LoginPages;
 
 /**
  * Landing page boringproxy's /oidc/logout redirects to after clearing its
@@ -29,12 +30,12 @@ public class LogoutController {
 
 	private final IdpSessionService idpSessionService;
 	private final SsoProperties properties;
-	private final LoginPageNames loginPageNames;
+	private final LoginPages loginPages;
 
-	public LogoutController(IdpSessionService idpSessionService, SsoProperties properties, LoginPageNames loginPageNames) {
+	public LogoutController(IdpSessionService idpSessionService, SsoProperties properties, LoginPages loginPages) {
 		this.idpSessionService = idpSessionService;
 		this.properties = properties;
-		this.loginPageNames = loginPageNames;
+		this.loginPages = loginPages;
 	}
 
 	@GetMapping("/logged-out")
@@ -42,11 +43,11 @@ public class LogoutController {
 			HttpServletRequest request, HttpServletResponse response) {
 		idpSessionService.invalidate(request, response);
 		model.addAttribute("returnTo", sanitizeReturnTo(returnTo));
-		model.addAttribute("siteName", loginPageNames.forDomain(host(returnTo)));
+		model.addAttribute("loginPage", loginPages.forDomain(host(returnTo), request.getHeader(HttpHeaders.ACCEPT_LANGUAGE)));
 		return "logged-out";
 	}
 
-	/** Not limited to primaryDomain like sanitizeReturnTo: it only selects a name the admin entered, never a link. */
+	/** Not limited to primaryDomain like sanitizeReturnTo: it only selects one of the admin's login pages, never a link. */
 	private static String host(String returnTo) {
 		try {
 			return returnTo == null ? null : new URI(returnTo).getHost();

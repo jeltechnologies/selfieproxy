@@ -1,0 +1,137 @@
+package online.selfieproxy.identityprovider.domain;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
+import online.selfieproxy.identityprovider.domain.AuthorizationService.PendingAuthorization;
+
+/**
+ * Which login page a visitor gets, and the name in its heading. The admin chooses both per server in the
+ * portal, the name being the server's address if there is none. Everything else (the portal, the console, an
+ * unknown domain) is "Selfie Proxy" on the built-in Default login page, which is also shown if the chosen one
+ * no longer exists. The texts are in the visitor's language (LoginLanguages).
+ *
+ * Read-only view of servers.json and login-pages.json, which selfieproxy-portal writes, read again on every
+ * call so that a change shows immediately. Everything shown comes from those files, never from the request,
+ * which anyone can make up. A problem with them must never block a login, so it only costs the login page.
+ */
+@Component
+public class LoginPages {
+
+	private static final Logger log = LoggerFactory.getLogger(LoginPages.class);
+
+	private static final String DEFAULT_NAME = "Selfie Proxy";
+	private static final Pattern IMAGE_FILENAME = Pattern.compile("[A-Za-z0-9]+-(light|dark)\\.(png|jpg|gif|webp)");
+
+	private static final Page DEFAULT_PAGE = new Page(null, true, true, null, null);
+
+	private final LoginLanguages languages;
+	private final Path serversPath;
+	private final Path pagesPath;
+	private final Path imagesDir;
+	private final ObjectMapper objectMapper = JsonMapper.builder()
+			.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+			.disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+			.build();
+
+	public LoginPages(LoginLanguages languages, @Value("${selfieproxy.servers-path}") String serversPath,
+			@Value("${selfieproxy.login-pages-path}") String pagesPath,
+			@Value("${selfieproxy.login-page-images-path}") String imagesPath) {
+		this.languages = languages;
+		this.serversPath = Path.of(serversPath);
+		this.pagesPath = Path.of(pagesPath);
+		this.imagesDir = Path.of(imagesPath);
+	}
+
+	/** pending and acceptLanguage, the browser's header, may be null. */
+	public LoginPageView forAuthorization(PendingAuthorization pending, String acceptLanguage) {
+		return forDomain(pending == null ? null : pending.loginDomain(), acceptLanguage);
+	}
+
+	public LoginPageView forDomain(String domain, String acceptLanguage) {
+		Choice choice = choice(domain);
+		Page page = choice.page();
+		LoginLanguages.Language language = languages.choose(acceptLanguage);
+		return new LoginPageView(language.code(), language.direction(), page.logoEnabled(), page.footerEnabled(),
+				choice.name(), language.text(),
+				backgroundUrl(page.id(), "light", page.backgroundLightFilename()),
+				backgroundUrl(page.id(), "dark", page.backgroundDarkFilename()));
+	}
+
+	/** The image of a login page for mode "light" or "dark", null if there is none. */
+	public Path background(String id, String mode) {
+		try {
+			Page page = page(id);
+			String filename = "light".equals(mode) ? page.backgroundLightFilename()
+					: "dark".equals(mode) ? page.backgroundDarkFilename() : null;
+			if (filename == null || !IMAGE_FILENAME.matcher(filename).matches()) {
+				return null;
+			}
+			Path file = imagesDir.resolve(filename);
+			return Files.isRegularFile(file) ? file : null;
+		} catch (Exception e) {
+			log.warn("Could not read the background image of a login page", e);
+			return null;
+		}
+	}
+
+	private Choice choice(String domain) {
+		String name = DEFAULT_NAME;
+		try {
+			if (domain != null && Files.exists(serversPath)) {
+				Map<String, ServerEntry> servers = objectMapper.readValue(serversPath.toFile(), new TypeReference<>() {
+				});
+				for (Map.Entry<String, ServerEntry> entry : servers.entrySet()) {
+					WebEntry web = entry.getKey().equalsIgnoreCase(domain) ? entry.getValue().web() : null;
+					if (web != null && "SSO".equals(web.authMethod())) {
+						name = web.loginPageName() == null || web.loginPageName().isBlank() ? entry.getKey() : web.loginPageName();
+						return new Choice(name, page(web.loginPageId()));
+					}
+				}
+			}
+		} catch (Exception e) {
+			log.warn("Could not read the login page, showing the default one", e);
+		}
+		return new Choice(name, DEFAULT_PAGE);
+	}
+
+	private Page page(String id) {
+		if (id == null || !Files.exists(pagesPath)) {
+			return DEFAULT_PAGE;
+		}
+		List<Page> pages = objectMapper.readValue(pagesPath.toFile(), new TypeReference<>() {
+		});
+		return pages.stream().filter(page -> id.equals(page.id())).findFirst().orElse(DEFAULT_PAGE);
+	}
+
+	private static String backgroundUrl(String id, String mode, String filename) {
+		return id == null || filename == null || !IMAGE_FILENAME.matcher(filename).matches() ? null
+				: "/login-page/" + id + "/background/" + mode;
+	}
+
+	private record ServerEntry(WebEntry web) {
+	}
+
+	private record WebEntry(String authMethod, String loginPageId, String loginPageName) {
+	}
+
+	private record Choice(String name, Page page) {
+	}
+
+	private record Page(String id, boolean logoEnabled, boolean footerEnabled, String backgroundLightFilename,
+			String backgroundDarkFilename) {
+	}
+}
