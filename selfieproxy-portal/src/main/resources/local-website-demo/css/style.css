@@ -1043,6 +1043,14 @@ code,
   color: var(--text-faint);
 }
 
+.footer-brand a {
+  color: inherit;
+}
+
+.footer-brand a:hover {
+  color: var(--accent-text);
+}
+
 .footer-brand svg {
   color: var(--accent);
 }

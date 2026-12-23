@@ -29,7 +29,7 @@ p{margin:0.5rem 0}
 <main><h1>`
 
 const errorPageAfter = `</main>
-<footer class="app-footer">Powered by <a href="https://www.selfieproxy.net">Selfie Proxy</a> - MIT licensed</footer>
+<footer class="app-footer"><a href="https://www.selfieproxy.net">Selfie Proxy</a> - <a href="https://github.com/jeltechnologies/selfieproxy">MIT licensed</a></footer>
 </body></html>`
 
 // writeHtmlError renders one of this proxy's own error pages: statusCode as the real HTTP

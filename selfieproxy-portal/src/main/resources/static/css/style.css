@@ -322,6 +322,12 @@ select {
 .user-row input { height: 2.5rem; margin-bottom: 0; }
 .user-attributes { margin-top: 1.5rem; }
 
+/* The add/edit language page: the English text sits right under its field, with the space after it. */
+.language-choice { margin-bottom: 2rem; }
+.language-text { margin-bottom: 1.75rem; }
+.language-text input[type="text"] { margin-bottom: 0; }
+.language-text .language-english { margin: 0.2rem 0 0; font-size: 0.75rem; }
+
 .result-text { margin: 0; word-break: break-all; }
 
 fieldset {

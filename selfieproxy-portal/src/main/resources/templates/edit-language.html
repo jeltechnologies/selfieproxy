@@ -13,20 +13,18 @@
 
 		<form id="language-form" method="post"
 			  th:action="${isNew} ? @{/languages/new} : @{/languages/{code}/edit(code=${code})}">
-			<div class="field" th:if="${isNew}">
+			<div class="field language-choice" th:if="${isNew}">
 				<label for="language-button">Language</label>
 				<button type="button" id="language-button" class="language-button" aria-haspopup="dialog"
 						th:text="${languageName.isEmpty()} ? 'Choose a language' : ${languageName}"></button>
 				<input type="hidden" id="code" name="code" th:value="${code}">
 			</div>
 
-			<p class="muted">The name of the server is shown after "Welcome to", and "Selfie Proxy" after "Protected by". Don't type those names here.</p>
-
-			<div class="field" th:each="row : ${rows}">
+			<div class="field language-text" th:each="row : ${rows}">
 				<label th:for="${row.name()}" th:text="${row.label()}"></label>
 				<input type="text" dir="auto" th:id="${row.name()}" th:name="${row.name()}" th:value="${row.value()}"
 					   th:maxlength="${row.maxLength()}" required>
-				<p class="muted" th:if="${row.value() != row.english()}" th:text="'English: ' + ${row.english()}"></p>
+				<p class="muted language-english" th:if="${row.value() != row.english()}" th:text="'English: ' + ${row.english()}"></p>
 			</div>
 
 			<div class="button-panel">

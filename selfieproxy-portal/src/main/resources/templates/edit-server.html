@@ -79,19 +79,20 @@
 								Protected by Selfie Proxy login (recommended)
 							</label>
 							<div class="auth-method-fields" id="web-auth-sso-fields">
-								<div class="field">
-									<label for="webLoginPageName">Name on the login page</label>
-									<input type="text" id="webLoginPageName" name="webLoginPageName" maxlength="100"
-										   th:value="${server.hasWeb() ? server.web().loginPageName() : null}">
-									<p class="muted">Shown as "Welcome to ...". Leave empty to show the address of the server.</p>
-								</div>
-								<div class="field">
-									<label for="webLoginPageId">Login page</label>
-									<select id="webLoginPageId" name="webLoginPageId">
-										<option value="">Default</option>
-										<option th:each="p : ${loginPages}" th:value="${p.id()}" th:text="${p.name()}"
-												th:selected="${server.hasWeb() and p.id() == server.web().loginPageId()}"></option>
-									</select>
+								<div class="field-row">
+									<div class="field">
+										<label for="webLoginPageId">Login page</label>
+										<select id="webLoginPageId" name="webLoginPageId">
+											<option value="">Default</option>
+											<option th:each="p : ${loginPages}" th:value="${p.id()}" th:text="${p.name()}"
+													th:selected="${server.hasWeb() and p.id() == server.web().loginPageId()}"></option>
+										</select>
+									</div>
+									<div class="field">
+										<label for="webLoginPageName">Name on the login page</label>
+										<input type="text" id="webLoginPageName" name="webLoginPageName" maxlength="100"
+											   th:value="${server.hasWeb() ? server.web().loginPageName() : null}">
+									</div>
 								</div>
 								<input type="hidden" name="webGroupsShown" value="true" th:if="${userGroups != null}">
 								<fieldset class="user-groups" th:unless="${#lists.isEmpty(userGroups)}">

@@ -8,13 +8,13 @@
 		<section class="page-header">
 			<div>
 				<h1>Languages</h1>
-				<p class="page-subtitle">The languages of the login pages. Visitors see the first language their browser prefers that is in this list, or else English. You can add languages that aren't in it yet.</p>
+				<p class="page-subtitle">The languages of the login pages. Visitors see the first language their browser prefers that is in this list, or else English. Additional languages can be added.</p>
 			</div>
 			<a class="button" th:href="@{/languages/new}">Add</a>
 		</section>
 
 		<th:block th:unless="${#lists.isEmpty(languages)}">
-			<h2>Added by you</h2>
+			<h2>Added languages</h2>
 			<table class="list-table">
 				<thead>
 					<tr>
