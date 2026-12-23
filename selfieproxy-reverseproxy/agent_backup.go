@@ -28,7 +28,7 @@ import (
 // configuration export of the server into its /backups folder (a bind mount next to the
 // homelab's docker-compose.yaml), so the configuration survives the server becoming
 // unreachable. Every stored password and token in the export is encrypted to this agent's own
-// age key, kept in the same folder -- see config_copies.go for the server side and RESTORE.md
+// age key, kept in the same folder -- see config_copies.go for the server side and README.md
 // for how a copy is used.
 
 const (

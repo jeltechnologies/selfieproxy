@@ -12,10 +12,8 @@ Selfie Proxy provides a simplified, selfhosting solution for accessing home labs
 - Remote Desktop and SSH terminal access to your homelab machines, right in your browser —
   no VPN, no separate RDP/VNC/SSH client to install or configure.
 - Light and dark mode for its user interfaces.
-- Back up your configuration, or move it to another Selfie Proxy server — everything at once,
-  with the exception of passwords.
-- Daily automatic backups of your configuration, kept safe in your own homelab, so you can restore
-  Selfie Proxy on a new server if yours ever stops working (see [RESTORE.md](RESTORE.md)).
+- Back up your configuration, or move it to another Selfie Proxy server.
+- Daily automatic backups of your configuration, kept safe in your own homelab.
 - Installed within 15 minutes through single Docker command.
 
 ## Why
@@ -151,6 +149,25 @@ If your business requires these features, use a commercial product instead!
     ```
 
     This should print `gatewayports clientspecified`.
+
+## Backup and restore
+
+Backups are made automatically. Every day, each homelab agent saves a complete copy of your
+Selfie Proxy configuration in your own homelab, in the `selfieproxy-backups` folder next to the
+agent's `docker-compose.yaml`.
+
+If your Selfie Proxy server stops working, restore it on a new server:
+
+1. **Get the backup files.** In your homelab's `selfieproxy-backups` folder, copy the newest
+   `backup-configuration-...zip` and `selfieproxy-agent.key`.
+2. **Turn off the old server**, if it still runs.
+3. **Point your domains to the new server.** Update the DNS of `PRIMARY_DOMAIN`,
+   `*.PRIMARY_DOMAIN` and any other domain you used.
+4. **Install Selfie Proxy on the new server** with the same `PRIMARY_DOMAIN`, and log in.
+5. **Reconnect each homelab.** On the Homelabs page, add each homelab with the same name as
+   before. Put its new secret in the homelab's `docker-compose.yaml` and restart the agent.
+6. **Import.** Open Settings > Import configuration. Choose **Restore from backup**, upload the
+   ZIP, then choose `selfieproxy-agent.key` and click Restore.
 
 ## FAQ
 

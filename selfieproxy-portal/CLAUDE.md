@@ -867,7 +867,7 @@ Local Websites wizard steps' per-item domain picker below. `BackupService` does 
 
 ### Automatic copies in homelabs
 
-The disaster-recovery path (operator procedure: root `RESTORE.md`). Every external homelab agent
+The disaster-recovery path (operator procedure: root `README.md`, "Backup and restore"). Every external homelab agent
 started with `-daily-backup-time` and a `/backups` volume downloads the full export once a day at that time (UTC) through boringproxy, which forwards to
 `InternalBackupController`'s `GET /internal/configuration-export?recipient=<age1...>&agent=<name>`
 -- authenticated by the `X-Selfieproxy-Internal-Token` header (the same ephemeral internal REST

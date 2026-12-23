@@ -412,7 +412,7 @@ when it isn't set) and a `./selfieproxy-backups:/backups` bind mount -- both alw
 generated connect snippet, with `03:00` -- downloads the complete configuration export of this
 server once a day at that time (a copy time missed while the agent is down is simply skipped),
 so it can be restored on a new server if this one becomes unreachable -- the operator-facing
-procedure is `RESTORE.md` at this repo root. The copy includes users (password hashes) and every
+procedure is the "Backup and restore" chapter of `README.md`. The copy includes users (password hashes) and every
 Server's stored passwords/tokens, the latter encrypted with `age` to a key the agent generates and
 keeps beside the copies (`/backups/selfieproxy-agent.key`); the server never stores that key. The
 TLS certificates (with private keys) are in it too, encrypted to the same key, so a restore with

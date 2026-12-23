@@ -154,7 +154,7 @@ the agent sees, so the agent re-bores that one tunnel once -- same as after a re
 
 ### Automatic configuration copies (`config_copies.go`, `agent_backup.go`)
 
-Disaster recovery for the whole Selfie Proxy configuration (operator procedure: root `RESTORE.md`;
+Disaster recovery for the whole Selfie Proxy configuration (operator procedure: root `README.md`, "Backup and restore";
 the ZIP itself is built by selfieproxy-portal, see its CLAUDE.md's "Automatic copies in homelabs").
 
 - **Server.** `GET /api/configuration-export?recipient=age1...` accepts only an agent-scoped token
