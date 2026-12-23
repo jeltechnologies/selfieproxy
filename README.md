@@ -156,7 +156,22 @@ Backups are made automatically. Every day, each homelab agent saves a complete c
 Selfie Proxy configuration in your own homelab, in the `selfieproxy-backups` folder next to the
 agent's `docker-compose.yaml`.
 
-If your Selfie Proxy server stops working, restore it on a new server:
+### Manual backup
+
+A backup can also be made at any time, for example before a big change:
+
+1. In the admin portal, open Settings > Export configuration.
+2. Under **Export now**, choose what to include. Everything is selected by default.
+3. Click **Export Configuration** and keep the downloaded ZIP in a safe place.
+
+To use it, open Settings > Import configuration and upload the ZIP. Unlike the automatic
+backups, a manual backup doesn't contain the passwords and tokens stored for your servers, so
+enter those again after importing it on a new server. Homelabs that are new on that server get a
+new secret, which you then update on the homelab.
+
+### Restore on a new server
+
+If your Selfie Proxy server stops working, restore the newest automatic backup on a new server:
 
 1. **Get the backup files.** In your homelab's `selfieproxy-backups` folder, copy the newest
    `backup-configuration-...zip` and `selfieproxy-agent.key`.
