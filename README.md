@@ -163,13 +163,11 @@ A backup can also be made at any time, for example before a big change:
 2. Under **Export now**, choose what to include. Everything is selected by default.
 3. Click **Export Configuration** and keep the downloaded ZIP in a safe place.
 
-To use it, open Settings > Import configuration and upload the ZIP.
+To import the backup on a new server:
 
-A manual backup leaves out the passwords and tokens that were filled in on the Servers page, such
-as the password of an SSH or Remote Desktop connection. After importing it on a new server, fill
-them in again there. The automatic backups do contain them, encrypted.
-
-Each homelab that is new on that server gets a new secret, which you then update on the homelab.
+1. Open Settings > Import configuration and upload the ZIP.
+2. On the Servers page, fill in the passwords and tokens of your servers again.
+3. Put the new secret of each homelab in its `docker-compose.yaml` and restart the agent.
 
 ### Restore on a new server
 
