@@ -425,7 +425,7 @@ for a new Server (`ServerController.newServer`):
 
 1. **Protected by Selfie Proxy login (recommended)** (`SSO`) -- boringproxy's single sign on gate, with
    the user groups that get in (see "User groups"), the Server's login page (`WebConfig.loginPageId`, null = Default)
-   and its name on it (`WebConfig.loginPageName`, null = the server's address); see "Login pages and languages".
+   and its name on it (`WebConfig.loginPageName`, null = the server's subdomain, or its domain without one); see "Login pages and languages".
    Neither is ever sent to boringproxy, so changing them never recreates the tunnel.
 2. **Protected with basic authentication** (`BASIC`) -- Username + Password.
 3. **Protected with token header** (`TOKEN`) -- Header name + Token.

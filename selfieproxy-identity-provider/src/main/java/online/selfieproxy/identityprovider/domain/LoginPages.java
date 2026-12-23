@@ -97,7 +97,7 @@ public class LoginPages {
 				for (Map.Entry<String, ServerEntry> entry : servers.entrySet()) {
 					WebEntry web = entry.getKey().equalsIgnoreCase(domain) ? entry.getValue().web() : null;
 					if (web != null && "SSO".equals(web.authMethod())) {
-						name = web.loginPageName() == null || web.loginPageName().isBlank() ? entry.getKey() : web.loginPageName();
+						name = name(entry.getKey(), entry.getValue());
 						return new Choice(name, page(web.loginPageId()));
 					}
 				}
@@ -106,6 +106,15 @@ public class LoginPages {
 			log.warn("Could not read the login page, showing the default one", e);
 		}
 		return new Choice(name, DEFAULT_PAGE);
+	}
+
+	/** The name set by the admin, or else the subdomain, or the domain for a server without a subdomain. */
+	private static String name(String fqdn, ServerEntry server) {
+		String name = server.web().loginPageName();
+		if (name != null && !name.isBlank()) {
+			return name;
+		}
+		return server.subdomain() == null || server.subdomain().isBlank() ? fqdn : server.subdomain();
 	}
 
 	private Page page(String id) {
@@ -122,7 +131,7 @@ public class LoginPages {
 				: "/login-page/" + id + "/background/" + mode;
 	}
 
-	private record ServerEntry(WebEntry web) {
+	private record ServerEntry(String subdomain, WebEntry web) {
 	}
 
 	private record WebEntry(String authMethod, String loginPageId, String loginPageName) {

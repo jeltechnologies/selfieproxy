@@ -23,7 +23,7 @@ import online.selfieproxy.portal.domain.WebAuthMethod;
  * portForwardingTargetPort.get(i)/portForwardingPublicPort.get(i)/portForwardingDescription.get(i)
  * are always the i-th entry. webGroups holds the ids of the user groups ticked; webGroupsShown tells
  * none being ticked apart from a page that couldn't show them. webLoginPageId is empty for the Default
- * login page, webLoginPageName for the server's address, and both are kept like the groups when another method is selected.
+ * login page, webLoginPageName for the server's subdomain, and both are kept like the groups when another method is selected.
  */
 public record ServerForm(
 		String subdomain,

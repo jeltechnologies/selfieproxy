@@ -70,8 +70,9 @@ class LoginPagesTest {
 		Files.writeString(tempDir.resolve("servers.json"), """
 				{
 				  "archive.example.com": {"subdomain": "archive", "web": {"port": 80, "authMethod": "SSO", "loginPageId": "family", "loginPageName": "Family archive"}},
-				  "plain.example.com": {"web": {"authMethod": "SSO"}},
-				  "gone.example.com": {"web": {"authMethod": "SSO", "loginPageId": "gone"}},
+				  "plain.example.com": {"subdomain": "plain", "web": {"authMethod": "SSO"}},
+				  "example.com": {"subdomain": "", "web": {"authMethod": "SSO"}},
+				  "gone.example.com": {"subdomain": "gone", "web": {"authMethod": "SSO", "loginPageId": "gone"}},
 				  "html.example.com": {"web": {"authMethod": "SSO", "loginPageId": "html", "loginPageName": "<b>Bold</b>"}},
 				  "open.example.com": {"web": {"authMethod": "NONE", "loginPageId": "family", "loginPageName": "Open"}},
 				  "ssh.example.com": {"web": null}
@@ -140,8 +141,9 @@ class LoginPagesTest {
 	void everythingWithoutALoginPageGetsTheDefaultOne() throws Exception {
 		assertDefault("Selfie Proxy", null);
 		assertDefault("Selfie Proxy", "selfieproxy.example.com");
-		assertDefault("plain.example.com", "Plain.example.com");
-		assertDefault("gone.example.com", "gone.example.com");
+		assertDefault("plain", "Plain.example.com");
+		assertDefault("example.com", "example.com");
+		assertDefault("gone", "gone.example.com");
 		assertDefault("Selfie Proxy", "open.example.com");
 		assertDefault("Selfie Proxy", "ssh.example.com");
 	}
@@ -275,11 +277,11 @@ class LoginPagesTest {
 		String loginForm = authorize("plain.example.com");
 		String authzId = loginForm.substring(loginForm.indexOf('=') + 1);
 		String page = page("/change-password?authz_id=" + authzId, "nl");
-		assertHeading("plain.example.com", page);
+		assertHeading("plain", page);
 		assertTrue(page.contains("<span>Protected by</span>"), page);
 		String refused = mockMvc.perform(post("/change-password").param("username", "admin").param("newPassword", "a")
 				.param("confirmNewPassword", "b").param("authz_id", authzId)).andReturn().getResponse().getContentAsString();
-		assertHeading("plain.example.com", refused);
+		assertHeading("plain", refused);
 	}
 
 	@Test

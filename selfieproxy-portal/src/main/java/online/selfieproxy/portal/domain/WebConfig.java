@@ -18,7 +18,7 @@ import java.util.function.UnaryOperator;
  * @param authExemptPaths URL path patterns that bypass whichever gate is selected, null or empty meaning "no exceptions" -- see {@link #authExemptPathsOrEmpty()}
  * @param groups          ids of the user groups that may use this Server under {@link WebAuthMethod#SSO}, null or empty meaning only the admin -- see {@link #groupsOrEmpty()}
  * @param loginPageId     the LoginPage shown under {@link WebAuthMethod#SSO}, null or one that no longer exists meaning the Default login page -- read from servers.json by selfieproxy-identity-provider's LoginPages, never sent to boringproxy
- * @param loginPageName   the Server's name on the login page ("Welcome to ..."), null meaning its address -- used like loginPageId
+ * @param loginPageName   the Server's name on the login page ("Welcome to ..."), null meaning its subdomain (or its domain without one) -- used like loginPageId
  */
 public record WebConfig(
 		Protocol protocol,

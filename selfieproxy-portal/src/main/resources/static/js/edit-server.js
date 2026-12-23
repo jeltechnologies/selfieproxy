@@ -164,7 +164,7 @@
 		var domain = domainSelect.value;
 		var subdomain = subdomainInput.value;
 		resultInput.textContent = subdomain ? subdomain + "." + domain : domain;
-		document.getElementById("webLoginPageName").placeholder = resultInput.textContent;
+		document.getElementById("webLoginPageName").placeholder = subdomain || domain;
 	}
 
 	// Every protocol row shows the shared Host field's current value as a plain label between its
