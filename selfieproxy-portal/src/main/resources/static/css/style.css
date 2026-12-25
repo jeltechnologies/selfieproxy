@@ -304,7 +304,7 @@ select {
 .disclosure > div { margin-top: 0.75rem; }
 
 /* An authentication exception (edit-server.html): the address and its method on one line, the
-   settings of that method below. */
+   settings of that method below, then the button. */
 .auth-exception {
 	border: 1px solid var(--border);
 	border-radius: 8px;
@@ -315,7 +315,7 @@ select {
 .auth-exception-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; }
 .auth-exception-head .field { flex: 1 1 12rem; min-width: 0; margin-bottom: 0; }
 .auth-exception-head input, .auth-exception-head select { margin-bottom: 0; }
-.auth-exception-button { min-width: 4.5rem; text-align: center; }
+.auth-exception-button { display: block; margin-top: 0.75rem; min-width: 4.5rem; text-align: center; }
 .auth-exception .auth-method-fields { margin: 0.75rem 0 0; }
 .auth-exception .auth-method-fields .field { margin-bottom: 0; }
 .auth-exception .auth-method-fields .field input, .auth-exception .auth-method-fields .field select { margin-bottom: 0; }

@@ -88,11 +88,11 @@
 					<option value="NONE" th:selected="${method == 'NONE'}">Not protected</option>
 				</select>
 			</div>
-			<button type="button" class="button-small auth-exception-button" th:text="${auth != null ? 'Remove' : 'Add'}"></button>
 		</div>
 		<th:block th:replace="~{:: sso(${name}, ${auth})}"></th:block>
 		<th:block th:replace="~{:: basic(${name}, ${auth})}"></th:block>
 		<th:block th:replace="~{:: token(${name}, ${auth})}"></th:block>
+		<button type="button" class="button-small auth-exception-button" th:text="${auth != null ? 'Remove' : 'Add'}"></button>
 	</div>
 </body>
 </html>
