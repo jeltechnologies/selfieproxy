@@ -2,12 +2,18 @@ package online.selfieproxy.portal.domain;
 
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import org.springframework.stereotype.Component;
 
 import online.selfieproxy.portal.boringproxy.dto.CreateTunnelRequestDto;
 import online.selfieproxy.portal.security.NetworkServiceCredentialCipher;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Translates an Application's up-to-4 enabled protocols into their independent boringproxy
@@ -29,6 +35,7 @@ public class TunnelMapper {
 	private static final String HTTPS_PREFIX = "https://";
 
 	private final NetworkServiceCredentialCipher credentials;
+	private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
 	public TunnelMapper(NetworkServiceCredentialCipher credentials) {
 		this.credentials = credentials;
@@ -92,28 +99,49 @@ public class TunnelMapper {
 				token ? Boolean.TRUE : null,
 				token ? web.tokenHeaderName() : null,
 				token ? credentials.decrypt(web.tokenValue()) : null,
-				exemptPaths(web, authMethod),
-				null, null, userGroups(web, authMethod));
+				authExceptions(web),
+				null, null, userGroups(web));
 		return new ProtocolTunnel(server.fqdn(), request);
 	}
 
 	/**
-	 * The Advanced exceptions list, newline-separated for boringproxy (whose Tunnel keeps it as a
-	 * single string rather than a list, so its agents can still compare tunnels by value -- see
-	 * database.go). Sent as null under NONE: there is no gate left to make an exception to, and
-	 * storing a list boringproxy would never consult only invites someone to read the live tunnel
-	 * later and conclude the paths matter.
+	 * The exceptions as JSON text, null without any. boringproxy's Tunnel keeps them as a single string
+	 * so its agents can still compare tunnels by value -- see authException in its auth_exceptions.go.
+	 * Like for the Server itself, only what the selected method uses is sent.
 	 */
-	private String exemptPaths(WebConfig web, WebAuthMethod authMethod) {
-		if (authMethod == WebAuthMethod.NONE || web.authExemptPathsOrEmpty().isEmpty()) {
+	private String authExceptions(WebConfig web) {
+		if (web.authExceptionsOrEmpty().isEmpty()) {
 			return null;
 		}
-		return String.join("\n", web.authExemptPathsOrEmpty());
+		return objectMapper.writeValueAsString(web.authExceptionsOrEmpty().stream().map(this::tunnelException).toList());
 	}
 
-	/** One text with a line for each id, like the exceptions. Null means only the admin gets in. */
-	private String userGroups(WebConfig web, WebAuthMethod authMethod) {
-		return authMethod == WebAuthMethod.SSO && !web.groupsOrEmpty().isEmpty() ? String.join("\n", web.groupsOrEmpty()) : null;
+	private TunnelException tunnelException(AuthException exception) {
+		WebAuthMethod method = exception.authMethodOrDefault();
+		boolean basic = method == WebAuthMethod.BASIC;
+		boolean token = method == WebAuthMethod.TOKEN;
+		return new TunnelException(exception.path(), method.name().toLowerCase(Locale.ROOT), userGroups(exception),
+				basic ? exception.basicUsername() : null,
+				basic ? credentials.decrypt(exception.basicPassword()) : null,
+				token ? exception.tokenHeaderName() : null,
+				token ? credentials.decrypt(exception.tokenValue()) : null);
+	}
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private record TunnelException(
+			String path,
+			String method,
+			@JsonProperty("sso_groups") String ssoGroups,
+			String username,
+			String password,
+			@JsonProperty("token_header") String tokenHeader,
+			@JsonProperty("token_value") String tokenValue) {
+	}
+
+	/** One text with a line for each id. Null means only the admin gets in. */
+	private static String userGroups(WebAuth auth) {
+		return auth.authMethodOrDefault() == WebAuthMethod.SSO && !auth.groupsOrEmpty().isEmpty()
+				? String.join("\n", auth.groupsOrEmpty()) : null;
 	}
 
 	/** allowExternalTcp false binds the tunnel's listener to 127.0.0.1 on the server host -- never internet-reachable, only selfieproxy-remote-console (network_mode: host) can dial it. */

@@ -590,7 +590,10 @@ public class BackupService {
 				.forEach(user -> needed.addAll(user.groups()));
 		manifest.servers().stream()
 				.filter(server -> server.hasWeb() && selection.serverFqdns().contains(server.fqdn()))
-				.forEach(server -> needed.addAll(server.web().groupsOrEmpty()));
+				.forEach(server -> {
+					needed.addAll(server.web().groupsOrEmpty());
+					server.web().authExceptionsOrEmpty().forEach(exception -> needed.addAll(exception.groupsOrEmpty()));
+				});
 		for (BackupUserGroup group : manifest.userGroupsOrEmpty()) {
 			if (!all && !needed.contains(group.id())) {
 				continue;
@@ -703,12 +706,7 @@ public class BackupService {
 				ensureHomelab(original.homelabName(), existingAgents);
 				String targetDomain = selection.domainOverridesByFqdn().getOrDefault(fqdnKey, original.domain());
 				Server server = rebuildForDomain(original, targetDomain);
-				if (server.hasWeb() && server.web().groups() != null) {
-					server = server.withUserGroups(translate(server.web().groupsOrEmpty(), groupIds));
-				}
-				if (server.hasWeb()) {
-					server = server.withLoginPage(loginPageIds.get(server.web().loginPageId()));
-				}
+				server = server.mapUserGroups(groups -> translate(groups, groupIds)).mapLoginPages(loginPageIds::get);
 				serverStore.save(server);
 				importedServers.add(server);
 				serversRestored++;

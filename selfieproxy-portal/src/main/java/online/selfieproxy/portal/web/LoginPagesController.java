@@ -23,7 +23,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import online.selfieproxy.portal.domain.LoginPage;
 import online.selfieproxy.portal.domain.LoginPageImageStore;
 import online.selfieproxy.portal.domain.LoginPageStore;
+import online.selfieproxy.portal.domain.Server;
 import online.selfieproxy.portal.domain.ServerStore;
+import online.selfieproxy.portal.domain.WebAuth;
 
 /**
  * The "Login pages" Settings-menu page. They are shown by selfieproxy-identity-provider, to visitors of the
@@ -51,9 +53,11 @@ public class LoginPagesController {
 		List<LoginPage> pages = store.list();
 		// A server whose login page doesn't exist uses the Default one.
 		List<String> used = serverStore.values().stream()
-				.filter(server -> server.hasWeb() && server.web().isSsoProtected())
-				.map(server -> server.web().loginPageId())
-				.map(id -> pages.stream().anyMatch(page -> page.id().equals(id)) ? id : "")
+				.filter(Server::hasWeb)
+				.flatMap(server -> server.web().ssoLogins().stream()
+						.map(WebAuth::loginPageId)
+						.map(id -> pages.stream().anyMatch(page -> page.id().equals(id)) ? id : "")
+						.distinct())
 				.toList();
 		List<LoginPageRow> rows = new ArrayList<>();
 		rows.add(new LoginPageRow(null, LoginPage.DEFAULT_NAME, count(used, "")));

@@ -14,8 +14,8 @@ import online.selfieproxy.portal.security.NetworkServiceCredentialCipher;
 /**
  * The authentication exceptions have to arrive at boringproxy on the tunnel itself -- a list that
  * stops at the portal protects nothing and, worse, reads on the edit page as though it were in
- * force. boringproxy keeps them as one newline-separated string rather than a list, so its agents
- * can still compare tunnels by value (see database.go's Tunnel and agent.go's SyncTunnels).
+ * force. boringproxy keeps them as one JSON text rather than a list, so its agents can still
+ * compare tunnels by value (see database.go's Tunnel and agent.go's SyncTunnels).
  */
 class TunnelMapperTest {
 
@@ -23,28 +23,44 @@ class TunnelMapperTest {
 	private Path tempDir;
 
 	private TunnelMapper mapper() {
-		return new TunnelMapper(new NetworkServiceCredentialCipher(tempDir.resolve("key").toString()));
+		return new TunnelMapper(cipher());
 	}
 
-	private Server serverWith(WebAuthMethod method, List<String> exemptPaths) {
+	private NetworkServiceCredentialCipher cipher() {
+		return new NetworkServiceCredentialCipher(tempDir.resolve("key").toString());
+	}
+
+	private Server serverWith(WebAuthMethod method, List<AuthException> exceptions) {
 		return new Server("music", "example.com", "home", "127.0.0.1",
-				new WebConfig(Protocol.HTTPS, 443, method, null, null, null, null, exemptPaths),
+				new WebConfig(Protocol.HTTPS, 443, method, null, null, null, null, exceptions, List.of(), null, null),
 				null, null, null);
 	}
 
+	/** Also when the server itself isn't protected. */
 	@Test
-	void exemptPathsReachTheWebTunnelNewlineJoined() {
-		TunnelMapper.ProtocolTunnel plan = mapper()
-				.tunnelPlans(serverWith(WebAuthMethod.SSO, List.of("/login*.*", "/static/*")), "admin")
-				.get(ServerProtocol.WEB);
-
-		assertEquals("/login*.*\n/static/*", plan.request().authExemptPaths());
+	void exceptionsReachTheWebTunnelWithOnlyWhatTheirMethodUses() {
+		String secret = cipher().encrypt("s3cret");
+		List<AuthException> exceptions = List.of(
+				AuthException.open("/open/*"),
+				new AuthException("/sso/*", WebAuthMethod.SSO, "u", secret, "X-Key", secret, List.of("g1", "g2"), "page", "Name"),
+				new AuthException("/basic/*", WebAuthMethod.BASIC, "u", secret, "X-Key", secret, List.of("g1"), null, null),
+				new AuthException("/token/*", WebAuthMethod.TOKEN, "u", secret, "X-Key", secret, List.of("g1"), null, null),
+				new AuthException("/lost/*", WebAuthMethod.TOKEN, null, null, null, null, null, null, null));
+		for (WebAuthMethod method : List.of(WebAuthMethod.SSO, WebAuthMethod.NONE)) {
+			assertEquals("""
+					[{"path":"/open/*","method":"none"},\
+					{"path":"/sso/*","method":"sso","sso_groups":"g1\\ng2"},\
+					{"path":"/basic/*","method":"basic","username":"u","password":"s3cret"},\
+					{"path":"/token/*","method":"token","token_header":"X-Key","token_value":"s3cret"},\
+					{"path":"/lost/*","method":"token"}]""",
+					mapper().tunnelPlans(serverWith(method, exceptions), "admin").get(ServerProtocol.WEB).request().authExceptions());
+		}
 	}
 
 	@Test
 	void userGroupsReachBoringproxyOnlyWithTheSelfieProxyLogin() {
 		for (WebAuthMethod method : WebAuthMethod.values()) {
-			Server server = serverWith(method, null).withUserGroups(List.of("g1", "g2"));
+			Server server = serverWith(method, null).mapUserGroups(groups -> List.of("g1", "g2"));
 			String sent = mapper().tunnelPlans(server, "admin").get(ServerProtocol.WEB).request().ssoGroups();
 			assertEquals(method == WebAuthMethod.SSO ? "g1\ng2" : null, sent);
 			assertEquals(List.of("g1", "g2"), server.withoutSecrets().web().groups());
@@ -60,8 +76,8 @@ class TunnelMapperTest {
 				null, null, null);
 
 		assertEquals(mapper().tunnelPlans(serverWith(WebAuthMethod.SSO, null), "admin"), mapper().tunnelPlans(named, "admin"));
-		assertEquals("music1", named.withUserGroups(List.of("g1")).withoutSecrets().web().loginPageId());
-		assertEquals("Music", named.withUserGroups(List.of("g1")).withoutSecrets().web().loginPageName());
+		assertEquals("music1", named.mapUserGroups(groups -> List.of("g1")).withoutSecrets().web().loginPageId());
+		assertEquals("Music", named.mapUserGroups(groups -> List.of("g1")).withoutSecrets().web().loginPageName());
 	}
 
 	@Test
@@ -70,16 +86,6 @@ class TunnelMapperTest {
 				.tunnelPlans(serverWith(WebAuthMethod.SSO, List.of()), "admin")
 				.get(ServerProtocol.WEB);
 
-		assertNull(plan.request().authExemptPaths());
-	}
-
-	/** Nothing left to make an exception to, so boringproxy is never told about one. */
-	@Test
-	void anUnprotectedServerSendsNoExemptPathsEvenWhenSomeAreStored() {
-		TunnelMapper.ProtocolTunnel plan = mapper()
-				.tunnelPlans(serverWith(WebAuthMethod.NONE, List.of("/login*.*")), "admin")
-				.get(ServerProtocol.WEB);
-
-		assertNull(plan.request().authExemptPaths());
+		assertNull(plan.request().authExceptions());
 	}
 }

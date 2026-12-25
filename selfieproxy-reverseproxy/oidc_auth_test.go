@@ -63,7 +63,7 @@ func TestSessionLimits(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a := ssoTestAuthenticator()
 			r := sessionRequest(a, purposeSession, tc.loginAgo, tc.seenAgo)
-			if got := a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, ""); got != tc.want {
+			if got := a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "", ""); got != tc.want {
 				t.Fatalf("RequireAuth = %v, want %v", got, tc.want)
 			}
 		})
@@ -88,7 +88,7 @@ func TestActivityDoesNotMoveTheLoginTime(t *testing.T) {
 	before, _ := a.validSessionCookie(r, ssoTestDomain)
 
 	w := httptest.NewRecorder()
-	a.RequireAuth(w, r, ssoTestDomain, "")
+	a.RequireAuth(w, r, ssoTestDomain, "", "")
 	next := httptest.NewRequest(http.MethodGet, "https://"+ssoTestDomain+"/", nil)
 	next.AddCookie(w.Result().Cookies()[0])
 	after, ok := a.validSessionCookie(next, ssoTestDomain)
@@ -126,7 +126,7 @@ func TestStateTokenCannotBeUsedToLogIn(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	a.RequireAuth(w, httptest.NewRequest(http.MethodGet,
-		"https://"+ssoTestDomain+"/?sso_token="+url.QueryEscape(state), nil), ssoTestDomain, "")
+		"https://"+ssoTestDomain+"/?sso_token="+url.QueryEscape(state), nil), ssoTestDomain, "", "")
 	if len(w.Result().Cookies()) != 0 {
 		t.Fatal("a state token must never start a session")
 	}
@@ -139,7 +139,7 @@ func TestRelayTokenStartsASessionOnce(t *testing.T) {
 	for _, want := range []int{1, 0} {
 		w := httptest.NewRecorder()
 		a.RequireAuth(w, httptest.NewRequest(http.MethodGet,
-			"https://"+ssoTestDomain+"/?sso_token="+url.QueryEscape(relay), nil), ssoTestDomain, "")
+			"https://"+ssoTestDomain+"/?sso_token="+url.QueryEscape(relay), nil), ssoTestDomain, "", "")
 		if got := len(w.Result().Cookies()); got != want {
 			t.Fatalf("%d cookies, want %d", got, want)
 		}

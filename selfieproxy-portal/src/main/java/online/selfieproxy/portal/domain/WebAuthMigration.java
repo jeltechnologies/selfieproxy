@@ -1,11 +1,13 @@
 package online.selfieproxy.portal.domain;
 
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
  * One-way, idempotent migration of the {@code web} node in servers.json (and in a configuration
- * export's manifest.json) from the original {@code ssoProtected} boolean to {@link WebAuthMethod}.
+ * export's manifest.json) from the original {@code ssoProtected} boolean to {@link WebAuthMethod}, and
+ * from {@code authExemptPaths}, a list of open addresses, to {@link AuthException}.
  *
  * <p>This has to run against the raw tree <em>before</em> Jackson binds it, not as a fixup
  * afterwards: ServerStore's and BackupService's mappers both leave FAIL_ON_UNKNOWN_PROPERTIES
@@ -20,7 +22,7 @@ import tools.jackson.databind.node.ObjectNode;
  * non-browser client pointed at them (see selfieproxy-portal/CLAUDE.md's Servers section).
  *
  * <p>Idempotent by inspection rather than by marker file, unlike AgentBootstrap and
- * LocalWebsiteDemoBootstrap: an entry that already has {@code authMethod} is left alone, so a
+ * LocalWebsiteDemoBootstrap: an entry that already has the current properties is left alone, so a
  * migrated file is a no-op on every subsequent startup and a file containing a mix (a hand-edited
  * one, or a partial restore) converges correctly.
  */
@@ -55,8 +57,9 @@ final class WebAuthMigration {
 			return false;
 		}
 		ObjectNode webObject = (ObjectNode) web;
+		boolean changed = migrateExemptPaths(webObject);
 		if (webObject.has("authMethod")) {
-			return false;
+			return changed;
 		}
 		JsonNode ssoProtected = webObject.get("ssoProtected");
 		// A web node with neither property is a shape this code has never written; default it to
@@ -65,6 +68,21 @@ final class WebAuthMigration {
 		boolean sso = ssoProtected != null && ssoProtected.asBoolean(false);
 		webObject.put("authMethod", (sso ? WebAuthMethod.SSO : WebAuthMethod.NONE).name());
 		webObject.remove("ssoProtected");
+		return true;
+	}
+
+	/** Every exception used to be a bare path that was always open. */
+	private static boolean migrateExemptPaths(ObjectNode web) {
+		if (!web.has("authExemptPaths")) {
+			return false;
+		}
+		JsonNode paths = web.remove("authExemptPaths");
+		if (!web.has("authExceptions") && paths.isArray() && !paths.isEmpty()) {
+			ArrayNode exceptions = web.putArray("authExceptions");
+			for (JsonNode path : paths) {
+				exceptions.addObject().put("path", AuthExceptions.normalize(path.asString())).put("authMethod", WebAuthMethod.NONE.name());
+			}
+		}
 		return true;
 	}
 }

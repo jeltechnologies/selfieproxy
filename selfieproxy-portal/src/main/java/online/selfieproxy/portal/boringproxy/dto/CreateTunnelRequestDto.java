@@ -24,7 +24,7 @@ public record CreateTunnelRequestDto(
 		@JsonProperty("token-protect") Boolean tokenProtect,
 		@JsonProperty("token-header") String tokenHeader,
 		@JsonProperty("token-value") String tokenValue,
-		@JsonProperty("auth-exempt-paths") String authExemptPaths,
+		@JsonProperty("auth-exceptions") String authExceptions,
 		@JsonProperty("ssh-server-addr") String sshServerAddr,
 		@JsonProperty("ssh-server-port") Integer sshServerPort,
 		@JsonProperty("sso-groups") String ssoGroups) {
@@ -32,9 +32,9 @@ public record CreateTunnelRequestDto(
 	public CreateTunnelRequestDto(String domain, String owner, String agentName, Integer clientPort, String clientAddr,
 			Integer tunnelPort, Boolean allowExternalTcp, Boolean passwordProtect, String username, String password,
 			String tlsTermination, Boolean ssoProtect, Boolean tokenProtect, String tokenHeader, String tokenValue,
-			String authExemptPaths, String sshServerAddr, Integer sshServerPort) {
+			String authExceptions, String sshServerAddr, Integer sshServerPort) {
 		this(domain, owner, agentName, clientPort, clientAddr, tunnelPort, allowExternalTcp, passwordProtect, username,
-				password, tlsTermination, ssoProtect, tokenProtect, tokenHeader, tokenValue, authExemptPaths, sshServerAddr,
+				password, tlsTermination, ssoProtect, tokenProtect, tokenHeader, tokenValue, authExceptions, sshServerAddr,
 				sshServerPort, null);
 	}
 }

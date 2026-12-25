@@ -10,13 +10,13 @@
 
 	var webEnabledCheckbox = document.getElementById("webEnabled");
 	var webRowFields = document.getElementById("web-row-fields");
-	var webAuthRadios = document.querySelectorAll("input[name=\"webAuthMethod\"]");
-	var webAuthSsoFields = document.getElementById("web-auth-sso-fields");
-	var webAuthBasicFields = document.getElementById("web-auth-basic-fields");
-	var webAuthTokenFields = document.getElementById("web-auth-token-fields");
-	var webAuthExceptions = document.getElementById("web-auth-exceptions");
-	var exemptPathRows = document.getElementById("exempt-path-rows");
-	var MAX_EXEMPT_PATH_ENTRIES = 20;
+	var webAuthRadios = document.querySelectorAll("input[name=\"webAuth.method\"]");
+	var webAuthField = document.getElementById("web-auth-field");
+	var authExceptions = document.getElementById("auth-exceptions");
+	var authExceptionTemplate = document.getElementById("auth-exception-template");
+	var MAX_AUTH_EXCEPTIONS = 20;
+	// Never reused, so that a new row can't get the name of a removed one.
+	var nextAuthException = authExceptions.children.length;
 	var webProtocolSelect = document.getElementById("webProtocol");
 	var webPortInput = document.getElementById("webPort");
 
@@ -87,54 +87,48 @@
 	bindMirrored(terminalSecretInput, remoteDesktopSecretInput);
 
 	/**
-	 * Only the selected authentication method's credential fields are shown, and the hidden ones are
-	 * disabled as well -- display alone still submits them, and the server only ever reads the
-	 * selected method's pair, so leaving them enabled would post credentials that are silently
-	 * discarded. Uses display rather than the visibility+disabled pairing local-websites.js needs
-	 * for its own radios: these blocks sit stacked under their own option rather than side by side,
-	 * so there's no sibling row height to keep stable.
+	 * Only the selected authentication method's fields are shown, for the server and for each
+	 * exception. Hidden credentials are disabled as well: display alone still submits them, and the
+	 * server only ever reads the selected method's. Login page and user groups stay enabled, so that
+	 * the selection is kept.
 	 */
 	function updateWebAuthMethod() {
-		var selected = null;
-		webAuthRadios.forEach(function (radio) {
-			if (radio.checked) {
-				selected = radio.value;
+		// Gated on the Web row being enabled at all: a required field inside a display:none
+		// container makes the whole form unsubmittable, with the browser refusing to focus what it
+		// wants to complain about. That is why updateVisibility calls this too.
+		var webOn = webEnabledCheckbox.checked;
+		webAuthField.querySelectorAll(".auth-method-fields").forEach(function (fields) {
+			if (!authExceptions.contains(fields)) {
+				toggleAuthFields(fields, webOn && fields.dataset.method === serverAuthMethod(), true);
 			}
 		});
-		// Gated on the Web row being enabled at all, not just on the selected method: a required
-		// field inside a display:none container makes the whole form unsubmittable, with the
-		// browser refusing to focus what it wants to complain about. Unchecking Web therefore has
-		// to release these too, which is why updateVisibility calls back into this.
-		var webOn = webEnabledCheckbox.checked;
-		// Not toggleAuthFields: these stay enabled, so that the selection is kept, like the exceptions.
-		if (webAuthSsoFields) {
-			webAuthSsoFields.style.display = webOn && selected === "SSO" ? "" : "none";
-		}
-		toggleAuthFields(webAuthBasicFields, webOn && selected === "BASIC");
-		toggleAuthFields(webAuthTokenFields, webOn && selected === "TOKEN");
-		// There is nothing to make an exception to once "Not protected" is selected, so the
-		// whole disclosure goes away rather than sitting there inviting an entry that would do
-		// nothing. Whatever is already typed stays in the textarea and is still submitted and
-		// stored (see ServerController.toServer), so switching back to a real method brings the
-		// exceptions back with it.
-		if (webAuthExceptions) {
-			webAuthExceptions.style.display = webOn && selected !== "NONE" ? "" : "none";
-		}
+		authExceptions.querySelectorAll(".auth-exception").forEach(function (exception) {
+			var method = exception.querySelector(".auth-exception-method").value;
+			// A row without an address is left out when saving, so nothing in it is mandatory.
+			var used = exception.querySelector(".auth-exception-path").value.trim() !== "";
+			exception.querySelectorAll(".auth-method-fields").forEach(function (fields) {
+				toggleAuthFields(fields, webOn && fields.dataset.method === method, used);
+			});
+		});
 	}
 
-	function toggleAuthFields(container, active) {
-		if (!container) {
+	function serverAuthMethod() {
+		var selected = document.querySelector("input[name=\"webAuth.method\"]:checked");
+		return selected ? selected.value : null;
+	}
+
+	function toggleAuthFields(container, active, mandatory) {
+		container.style.display = active ? "" : "none";
+		if (container.dataset.method === "SSO") {
 			return;
 		}
-		container.style.display = active ? "" : "none";
 		container.querySelectorAll("input").forEach(function (input) {
 			input.disabled = !active;
-			// Both fields of the selected method are mandatory (mirrors
-			// ServerController.validateWebAuth, which stays the authoritative check) -- except a
-			// credential that is already stored. Those render blank behind a decoy placeholder,
-			// and blank means "keep the current one", so requiring a value there would make an
-			// edit that only changes the port unsubmittable.
-			input.required = active && input.dataset.stored !== "true";
+			// Mirrors ServerController.validateWebAuth, which stays the authoritative check --
+			// except a credential that is already stored. Those render blank behind a decoy
+			// placeholder, and blank means "keep the current one", so requiring a value there would
+			// make an edit that only changes the port unsubmittable.
+			input.required = active && mandatory && input.dataset.stored !== "true";
 		});
 	}
 
@@ -164,7 +158,9 @@
 		var domain = domainSelect.value;
 		var subdomain = subdomainInput.value;
 		resultInput.textContent = subdomain ? subdomain + "." + domain : domain;
-		document.getElementById("webLoginPageName").placeholder = subdomain || domain;
+		document.querySelectorAll(".login-page-name").forEach(function (input) {
+			input.placeholder = subdomain || domain;
+		});
 	}
 
 	// Every protocol row shows the shared Host field's current value as a plain label between its
@@ -264,51 +260,69 @@
 	}
 
 	/**
-	 * The authentication exceptions under "Exceptions" work exactly like the Port Forwarding rows
-	 * below, minus the numeric/uniqueness rules -- one row per address, a trailing blank row that is
-	 * directly submittable without ever clicking "Add", and no confirmation on Remove (the page's
-	 * own Cancel already covers "I didn't mean to change this"). Blank and duplicate entries are
-	 * dropped server-side (AuthExemptPaths.parse), so nothing here has to guard against them.
+	 * The authentication exceptions work like the Port Forwarding rows: a trailing blank row that is
+	 * directly submittable without ever clicking "Add", and no confirmation on Remove. Rows without
+	 * an address are dropped server-side.
 	 */
-	function makeBlankExemptPathRow() {
-		var row = document.createElement("tr");
-		row.className = "exempt-path-entry exempt-path-entry-blank";
-		row.innerHTML =
-			'<td><input type="text" name="webAuthExemptPaths" maxlength="200" spellcheck="false" placeholder="/login*.*"></td>' +
-			'<td><button type="button" class="button-small add-exempt-path-row">Add</button></td>';
-		return row;
+	function defaultExceptionMethod() {
+		return serverAuthMethod() === "NONE" ? "SSO" : "NONE";
 	}
 
-	function ensureTrailingBlankExemptPathRow() {
-		var hasBlankRow = exemptPathRows.querySelector(".exempt-path-entry-blank") !== null;
-		var count = exemptPathRows.querySelectorAll(".exempt-path-entry").length;
-		if (!hasBlankRow && count < MAX_EXEMPT_PATH_ENTRIES) {
-			exemptPathRows.appendChild(makeBlankExemptPathRow());
+	function blankAuthException() {
+		return authExceptions.querySelector(".auth-exception-blank");
+	}
+
+	function ensureTrailingBlankAuthException() {
+		if (!blankAuthException() && authExceptions.children.length < MAX_AUTH_EXCEPTIONS) {
+			var holder = document.createElement("div");
+			holder.innerHTML = authExceptionTemplate.innerHTML.replaceAll("INDEX", String(nextAuthException++));
+			var exception = holder.firstElementChild;
+			exception.classList.add("auth-exception-blank");
+			exception.querySelector(".auth-exception-method").value = defaultExceptionMethod();
+			authExceptions.appendChild(exception);
+			updateResult();
 		}
+		updateWebAuthMethod();
 	}
 
-	exemptPathRows.addEventListener("click", function (event) {
-		if (event.target.classList.contains("add-exempt-path-row")) {
-			var row = event.target.closest(".exempt-path-entry");
-			var input = row.querySelector("input");
-			// Nothing typed yet -- put the cursor where the admin has to type rather than adding an
-			// empty row that would only be thrown away on save.
-			if (input.value.trim() === "") {
-				input.focus();
-				return;
-			}
-			row.classList.remove("exempt-path-entry-blank");
-			event.target.textContent = "Remove";
-			event.target.classList.remove("add-exempt-path-row");
-			event.target.classList.add("remove-exempt-path-row");
-			ensureTrailingBlankExemptPathRow();
-			var blankRow = exemptPathRows.querySelector(".exempt-path-entry-blank");
-			if (blankRow) {
-				blankRow.querySelector("input").focus();
-			}
-		} else if (event.target.classList.contains("remove-exempt-path-row")) {
-			event.target.closest(".exempt-path-entry").remove();
-			ensureTrailingBlankExemptPathRow();
+	authExceptions.addEventListener("click", function (event) {
+		if (!event.target.classList.contains("auth-exception-button")) {
+			return;
+		}
+		var exception = event.target.closest(".auth-exception");
+		if (!exception.classList.contains("auth-exception-blank")) {
+			exception.remove();
+			ensureTrailingBlankAuthException();
+			return;
+		}
+		// Nothing typed yet -- put the cursor where the admin has to type rather than adding an
+		// empty row that would only be thrown away on save.
+		var path = exception.querySelector(".auth-exception-path");
+		if (path.value.trim() === "") {
+			path.focus();
+			return;
+		}
+		var invalid = exception.querySelector("input:invalid");
+		if (invalid) {
+			invalid.reportValidity();
+			return;
+		}
+		exception.classList.remove("auth-exception-blank");
+		event.target.textContent = "Remove";
+		ensureTrailingBlankAuthException();
+		if (blankAuthException()) {
+			blankAuthException().querySelector(".auth-exception-path").focus();
+		}
+	});
+	authExceptions.addEventListener("change", function (event) {
+		if (event.target.classList.contains("auth-exception-method")) {
+			event.target.dataset.touched = "true";
+			updateWebAuthMethod();
+		}
+	});
+	authExceptions.addEventListener("input", function (event) {
+		if (event.target.classList.contains("auth-exception-path")) {
+			updateWebAuthMethod();
 		}
 	});
 
@@ -374,7 +388,14 @@
 
 	webEnabledCheckbox.addEventListener("change", updateVisibility);
 	webAuthRadios.forEach(function (radio) {
-		radio.addEventListener("change", updateWebAuthMethod);
+		radio.addEventListener("change", function () {
+			var blank = blankAuthException();
+			var method = blank && blank.querySelector(".auth-exception-method");
+			if (method && !method.dataset.touched && blank.querySelector(".auth-exception-path").value.trim() === "") {
+				method.value = defaultExceptionMethod();
+			}
+			updateWebAuthMethod();
+		});
 	});
 	terminalEnabledCheckbox.addEventListener("change", updateVisibility);
 	remoteDesktopEnabledCheckbox.addEventListener("change", updateVisibility);
@@ -405,6 +426,7 @@
 		updatingOverlay.style.display = "flex";
 	});
 
+	ensureTrailingBlankAuthException();
 	updateVisibility();
 	updateResult();
 	updateHostEchoes();

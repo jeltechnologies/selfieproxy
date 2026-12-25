@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,7 @@ import online.selfieproxy.portal.domain.GatewayPortsChecker;
 import online.selfieproxy.portal.domain.HiddenTunnelFqdnAssigner;
 import online.selfieproxy.portal.domain.LastUsedServerDefaultsStore;
 import online.selfieproxy.portal.domain.BuiltInLanguages;
+import online.selfieproxy.portal.domain.AuthException;
 import online.selfieproxy.portal.domain.LoginLanguageStore;
 import online.selfieproxy.portal.domain.LoginLanguageText;
 import online.selfieproxy.portal.domain.LoginPage;
@@ -41,6 +43,7 @@ import online.selfieproxy.portal.domain.WebAuthMethod;
 import online.selfieproxy.portal.domain.WebConfig;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
 import online.selfieproxy.portal.identityprovider.dto.LoginLanguageDto;
+import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
 import online.selfieproxy.portal.security.NetworkServiceCredentialCipher;
 
 /** The pages that show login pages, as HTML. */
@@ -161,5 +164,82 @@ class LoginPageTemplatesTest {
 		assertTrue(page.matches("(?s).*<option value=\"family1\"\\s+selected=\"selected\">The &quot;family&quot;</option>.*"), page);
 		assertTrue(page.contains("value=\"A &amp; B\""), page);
 		assertFalse(page("/servers/new").contains("value=\"family1\" selected"));
+	}
+
+	@Test
+	void exceptionsAreShownWithTheirOwnSettings() throws Exception {
+		when(identityProviderClient.listUserGroups()).thenReturn(List.of(new UserGroupDto("g1", "Family", 1), new UserGroupDto("g2", "Work", 1)));
+		when(serverStore.find(any())).thenReturn(new Server("a", "example.com", "home", "127.0.0.1",
+				new WebConfig(Protocol.HTTP, 80, WebAuthMethod.NONE, null, null, null, null, List.of(
+						new AuthException("/admin/*", WebAuthMethod.BASIC, "alice", "stored-cipher", null, null, null, null, null),
+						new AuthException("/family/*", WebAuthMethod.SSO, null, null, null, null, List.of("g2"), "family1", "Family part"))),
+				null, null, null));
+		String page = page("/servers/a.example.com/edit");
+		assertFalse(page.contains("stored-cipher"), page);
+		assertTrue(page.matches("(?s).*originalPath\"\\s+value=\"/admin/\\*\".*"), page);
+		assertTrue(page.matches("(?s).*name=\"webAuthExceptions\\[0]\\.basicPassword\"[^>]*data-stored=\"true\".*"), page);
+		assertTrue(page.contains("value=\"Family part\""), page);
+		assertTrue(page.contains("name=\"webAuthExceptions[INDEX].path\""), page);
+		assertTrue(page.matches("(?s).*name=\"webAuthExceptions\\[1]\\.groups\"[^>]*value=\"g2\"[^>]*checked.*"), page);
+		assertTrue(page.contains("name=\"webAuth.basicUsername\""), page);
+		write("rendered.server", page);
+	}
+
+	private static void write(String property, String page) throws Exception {
+		if (System.getProperty(property) != null) {
+			java.nio.file.Files.writeString(java.nio.file.Path.of(System.getProperty(property)), page);
+		}
+	}
+
+	private Server submit(String url, String... params) throws Exception {
+		when(cipher.encrypt(any())).thenAnswer(invocation -> "encrypted " + invocation.getArgument(0));
+		when(domainService.exists("example.com")).thenReturn(true);
+		when(tunnelMapper.fqdn(any())).thenReturn("a.example.com");
+		var request = post(url).header("X-Selfieproxy-Sso-Verified", "true").param("subdomain", "a").param("domain", "example.com")
+				.param("homelabName", "home").param("host", "127.0.0.1").param("webEnabled", "true").param("webPort", "80");
+		for (int i = 0; i < params.length; i += 2) {
+			request.param(params[i], params[i + 1]);
+		}
+		var response = mockMvc.perform(request).andReturn().getResponse();
+		if (response.getStatus() != 302) {
+			throw new AssertionError(response.getContentAsString());
+		}
+		var saved = org.mockito.ArgumentCaptor.forClass(Server.class);
+		org.mockito.Mockito.verify(serverStore, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
+		return saved.getValue();
+	}
+
+	@Test
+	void exceptionsAreSavedAndKeepTheirPasswordWhenTheAddressChanges() throws Exception {
+		when(identityProviderClient.listUserGroups()).thenReturn(List.of(new UserGroupDto("g1", "Family", 1), new UserGroupDto("g2", "Work", 1)));
+		when(serverStore.find(any())).thenReturn(new Server("a", "example.com", "home", "127.0.0.1",
+				new WebConfig(Protocol.HTTP, 80, WebAuthMethod.NONE, null, null, null, null, List.of(
+						new AuthException("/old/*", WebAuthMethod.BASIC, "alice", "stored", null, null, null, null, null))),
+				null, null, null));
+		// 1 was removed from the page, 4 is the blank row at the end.
+		Server saved = submit("/servers/a.example.com", "webGroupsShown", "true", "webAuth.method", "NONE",
+				"webAuthExceptions[0].path", "/new/**", "webAuthExceptions[0].originalPath", "/old/*",
+				"webAuthExceptions[0].method", "BASIC", "webAuthExceptions[0].basicUsername", "bob", "webAuthExceptions[0].basicPassword", "",
+				"webAuthExceptions[2].path", "/api/*", "webAuthExceptions[2].method", "TOKEN",
+				"webAuthExceptions[2].tokenHeaderName", "X-Key", "webAuthExceptions[2].tokenValue", "t",
+				"webAuthExceptions[3].path", "/family/*", "webAuthExceptions[3].method", "SSO", "webAuthExceptions[3].loginPageId", "family1",
+				"webAuthExceptions[3].groups", "g1", "webAuthExceptions[3].groups", "gone", "webAuthExceptions[3].groups", "g2",
+				"webAuthExceptions[4].path", "", "webAuthExceptions[4].method", "SSO");
+
+		assertEquals(WebAuthMethod.NONE, saved.web().authMethod());
+		assertEquals(List.of(
+				new AuthException("/new/*", WebAuthMethod.BASIC, "bob", "stored", null, null, List.of(), null, null),
+				new AuthException("/api/*", WebAuthMethod.TOKEN, null, null, "X-Key", "encrypted t", List.of(), null, null),
+				new AuthException("/family/*", WebAuthMethod.SSO, null, null, null, null, List.of("g1", "g2"), "family1", null)),
+				saved.web().authExceptions());
+	}
+
+	@Test
+	void anExceptionNeedsItsCredentials() throws Exception {
+		var error = org.junit.jupiter.api.Assertions.assertThrows(AssertionError.class, () -> submit("/servers", "webAuth.method", "NONE",
+				"webAuthExceptions[0].path", "/admin/*", "webAuthExceptions[0].originalPath", "/was/*", "webAuthExceptions[0].method", "BASIC"));
+		String page = error.getMessage();
+		assertTrue(page.contains("Enter a password for basic authentication for &quot;/admin/*&quot;."), page);
+		assertTrue(page.matches("(?s).*originalPath\"\\s+value=\"/was/\\*\".*"), page);
 	}
 }

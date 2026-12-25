@@ -58,11 +58,16 @@ public class LoginPages {
 
 	/** pending and acceptLanguage, the browser's header, may be null. */
 	public LoginPageView forAuthorization(PendingAuthorization pending, String acceptLanguage) {
-		return forDomain(pending == null ? null : pending.loginDomain(), acceptLanguage);
+		return pending == null ? forDomain(null, acceptLanguage)
+				: view(pending.loginDomain(), pending.loginException(), acceptLanguage);
 	}
 
 	public LoginPageView forDomain(String domain, String acceptLanguage) {
-		Choice choice = choice(domain);
+		return view(domain, null, acceptLanguage);
+	}
+
+	private LoginPageView view(String domain, String exception, String acceptLanguage) {
+		Choice choice = choice(domain, exception);
 		Page page = choice.page();
 		LoginLanguages.Language language = languages.choose(acceptLanguage);
 		return new LoginPageView(language.code(), language.direction(), page.logoEnabled(), page.footerEnabled(),
@@ -88,7 +93,7 @@ public class LoginPages {
 		}
 	}
 
-	private Choice choice(String domain) {
+	private Choice choice(String domain, String exception) {
 		String name = DEFAULT_NAME;
 		try {
 			if (domain != null && Files.exists(serversPath)) {
@@ -96,9 +101,10 @@ public class LoginPages {
 				});
 				for (Map.Entry<String, ServerEntry> entry : servers.entrySet()) {
 					WebEntry web = entry.getKey().equalsIgnoreCase(domain) ? entry.getValue().web() : null;
-					if (web != null && "SSO".equals(web.authMethod())) {
-						name = name(entry.getKey(), entry.getValue());
-						return new Choice(name, page(web.loginPageId()));
+					Login login = web == null ? null : web.login(exception);
+					if (login != null) {
+						name = name(entry.getKey(), entry.getValue(), login);
+						return new Choice(name, page(login.loginPageId()));
 					}
 				}
 			}
@@ -109,8 +115,8 @@ public class LoginPages {
 	}
 
 	/** The name set by the admin, or else the subdomain, or the domain for a server without a subdomain. */
-	private static String name(String fqdn, ServerEntry server) {
-		String name = server.web().loginPageName();
+	private static String name(String fqdn, ServerEntry server, Login login) {
+		String name = login.loginPageName();
 		if (name != null && !name.isBlank()) {
 			return name;
 		}
@@ -134,7 +140,31 @@ public class LoginPages {
 	private record ServerEntry(String subdomain, WebEntry web) {
 	}
 
-	private record WebEntry(String authMethod, String loginPageId, String loginPageName) {
+	private record WebEntry(String authMethod, String loginPageId, String loginPageName, List<ExceptionEntry> authExceptions) {
+
+		/**
+		 * That of the exception, or else the server's own. Without either, eg. on the logout page of a
+		 * server that is only partly protected, that of the first exception with a login. Null if there is no login.
+		 */
+		Login login(String exception) {
+			List<ExceptionEntry> logins = authExceptions == null ? List.of()
+					: authExceptions.stream().filter(entry -> "SSO".equals(entry.authMethod())).toList();
+			for (ExceptionEntry entry : logins) {
+				if (entry.path() != null && entry.path().equals(exception)) {
+					return new Login(entry.loginPageId(), entry.loginPageName());
+				}
+			}
+			if ("SSO".equals(authMethod)) {
+				return new Login(loginPageId, loginPageName);
+			}
+			return logins.isEmpty() ? null : new Login(logins.getFirst().loginPageId(), logins.getFirst().loginPageName());
+		}
+	}
+
+	private record ExceptionEntry(String path, String authMethod, String loginPageId, String loginPageName) {
+	}
+
+	private record Login(String loginPageId, String loginPageName) {
 	}
 
 	private record Choice(String name, Page page) {

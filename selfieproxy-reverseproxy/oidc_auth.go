@@ -209,7 +209,7 @@ func requireSsoIfNeeded(w http.ResponseWriter, r *http.Request, tunnel Tunnel, p
 		return false
 	}
 
-	return oidcAuth.RequireAuth(w, r, tunnel.Domain, tunnel.SsoGroups)
+	return oidcAuth.RequireAuth(w, r, tunnel.Domain, tunnel.SsoGroups, tunnel.matchedException)
 }
 
 // RequireAuth is the single sign on check: a valid session cookie for this
@@ -220,8 +220,9 @@ func requireSsoIfNeeded(w http.ResponseWriter, r *http.Request, tunnel Tunnel, p
 // the URL; anything else starts a fresh authorization round trip via the admin
 // domain. A user who is logged in but in none of groups (Tunnel.SsoGroups) gets an
 // error page and keeps the session: sending them to the IdP would only bring them
-// straight back here.
-func (a *OidcAuthenticator) RequireAuth(w http.ResponseWriter, r *http.Request, domain, groups string) bool {
+// straight back here. exception is the authentication exception (Tunnel.AuthExceptions) that
+// applies, if any: the IdP shows its login page.
+func (a *OidcAuthenticator) RequireAuth(w http.ResponseWriter, r *http.Request, domain, groups, exception string) bool {
 	if claims, ok := a.validSessionCookie(r, domain); ok && a.stillLoggedIn(claims.SessionId) {
 		// Read after the check, which may just have updated the user's groups.
 		if session, exists := a.sessions.get(claims.SessionId); exists {
@@ -262,6 +263,9 @@ func (a *OidcAuthenticator) RequireAuth(w http.ResponseWriter, r *http.Request, 
 	returnTo := fmt.Sprintf("https://%s%s", r.Host, returnUrl.RequestURI())
 	authorizeUrl := fmt.Sprintf("https://%s/oidc/authorize?domain=%s&return_to=%s",
 		a.adminDomain, url.QueryEscape(domain), url.QueryEscape(returnTo))
+	if exception != "" {
+		authorizeUrl += "&exception=" + url.QueryEscape(exception)
+	}
 	http.Redirect(w, r, authorizeUrl, http.StatusFound)
 	return false
 }
@@ -294,6 +298,9 @@ func (a *OidcAuthenticator) HandleAuthorize(w http.ResponseWriter, r *http.Reque
 		oauth2.S256ChallengeOption(verifier),
 		// Decides which login page and name are shown, the admin chooses both per server.
 		oauth2.SetAuthURLParam("login_domain", domain),
+	}
+	if exception := r.URL.Query().Get("exception"); exception != "" {
+		options = append(options, oauth2.SetAuthURLParam("login_exception", exception))
 	}
 
 	state := a.signToken(purposeState, ssoStateClaims{

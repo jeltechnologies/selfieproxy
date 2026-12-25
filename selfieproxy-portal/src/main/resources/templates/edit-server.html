@@ -69,130 +69,6 @@
 				</label>
 				<div id="web-row-fields">
 					<p class="muted">Expose your homelab server as a website, or a REST/SOAP web service.</p>
-					<div class="field" id="web-auth-field">
-						<label class="auth-method-legend">Authentication methods</label>
-
-						<div class="field">
-							<label class="auth-method-option">
-								<input type="radio" name="webAuthMethod" id="webAuthSso" value="SSO"
-									   th:checked="${!server.hasWeb() or server.web().authMethodOrDefault().name() == 'SSO'}">
-								Protected by Selfie Proxy login (recommended)
-							</label>
-							<div class="auth-method-fields" id="web-auth-sso-fields">
-								<div class="field-row">
-									<div class="field">
-										<label for="webLoginPageId">Login page</label>
-										<select id="webLoginPageId" name="webLoginPageId">
-											<option value="">Default</option>
-											<option th:each="p : ${loginPages}" th:value="${p.id()}" th:text="${p.name()}"
-													th:selected="${server.hasWeb() and p.id() == server.web().loginPageId()}"></option>
-										</select>
-									</div>
-									<div class="field">
-										<label for="webLoginPageName">Name on the login page</label>
-										<input type="text" id="webLoginPageName" name="webLoginPageName" maxlength="100"
-											   th:value="${server.hasWeb() ? server.web().loginPageName() : null}">
-									</div>
-								</div>
-								<input type="hidden" name="webGroupsShown" value="true" th:if="${userGroups != null}">
-								<fieldset class="user-groups" th:unless="${#lists.isEmpty(userGroups)}">
-									<legend>User groups with access</legend>
-									<label class="auth-method-option" th:each="g : ${userGroups}">
-										<input type="checkbox" name="webGroups" th:value="${g.id()}"
-											   th:checked="${server.hasWeb() and server.web().groupsOrEmpty().contains(g.id())}">
-										<span th:text="${g.name()}"></span>
-									</label>
-								</fieldset>
-							</div>
-						</div>
-
-						<div class="field">
-							<label class="auth-method-option">
-								<input type="radio" name="webAuthMethod" id="webAuthBasic" value="BASIC"
-									   th:checked="${server.hasWeb() and server.web().authMethodOrDefault().name() == 'BASIC'}">
-								Protected with basic authentication
-							</label>
-							<div class="auth-method-fields" id="web-auth-basic-fields">
-								<div class="field-row">
-									<div class="field">
-										<label for="webBasicUsername">User name</label>
-										<input type="text" id="webBasicUsername" name="webBasicUsername"
-											   th:value="${server.hasWeb() ? server.web().basicUsername() : null}">
-									</div>
-									<div class="field">
-										<label for="webBasicPassword">Password</label>
-										<input type="password" id="webBasicPassword" name="webBasicPassword"
-											   th:attr="data-stored=${server.hasWeb() and server.web().basicPassword() != null} ? 'true' : 'false'"
-											   th:placeholder="${server.hasWeb() and server.web().basicPassword() != null} ? '••••••••'">
-									</div>
-								</div>
-							</div>
-						</div>
-
-						<div class="field">
-							<label class="auth-method-option">
-								<input type="radio" name="webAuthMethod" id="webAuthToken" value="TOKEN"
-									   th:checked="${server.hasWeb() and server.web().authMethodOrDefault().name() == 'TOKEN'}">
-								Protected with token header
-							</label>
-							<div class="auth-method-fields" id="web-auth-token-fields">
-								<p class="muted">
-									The client sends this token on every request. Either the token on its own or
-									the <code>Bearer &lt;token&gt;</code> form is accepted, so it works with clients
-									that add the prefix themselves and with those that don't.
-								</p>
-								<div class="field-row">
-									<div class="field">
-										<label for="webTokenHeaderName">Header name</label>
-										<input type="text" id="webTokenHeaderName" name="webTokenHeaderName"
-											   th:value="${server.hasWeb() and server.web().tokenHeaderName() != null ? server.web().tokenHeaderName() : 'Authorization'}">
-									</div>
-									<div class="field">
-										<label for="webTokenValue">Token</label>
-										<input type="password" id="webTokenValue" name="webTokenValue"
-											   th:attr="data-stored=${server.hasWeb() and server.web().tokenValue() != null} ? 'true' : 'false'"
-											   th:placeholder="${server.hasWeb() and server.web().tokenValue() != null} ? '••••••••'">
-									</div>
-								</div>
-							</div>
-						</div>
-
-						<div class="field">
-							<label class="auth-method-option">
-								<input type="radio" name="webAuthMethod" id="webAuthNone" value="NONE"
-									   th:checked="${server.hasWeb() and server.web().authMethodOrDefault().name() == 'NONE'}">
-								Not protected
-							</label>
-						</div>
-
-						<details class="disclosure" id="web-auth-exceptions"
-								 th:attr="open=${server.hasWeb() and !server.web().authExemptPathsOrEmpty().isEmpty()} ? 'open' : null">
-							<summary>Exceptions</summary>
-							<div class="field">
-								<table class="editable-row-table">
-									<thead>
-										<tr>
-											<th>Always allow these addresses without authentication</th>
-											<th></th>
-										</tr>
-									</thead>
-									<tbody id="exempt-path-rows">
-										<tr class="exempt-path-entry"
-											th:each="pattern : ${server.hasWeb()} ? ${server.web().authExemptPathsOrEmpty()} : null">
-											<td><input type="text" name="webAuthExemptPaths" th:value="${pattern}"
-													   maxlength="200" spellcheck="false"></td>
-											<td><button type="button" class="button-small remove-exempt-path-row">Remove</button></td>
-										</tr>
-										<tr class="exempt-path-entry exempt-path-entry-blank">
-											<td><input type="text" name="webAuthExemptPaths" maxlength="200"
-													   spellcheck="false" placeholder="/login*.*"></td>
-											<td><button type="button" class="button-small add-exempt-path-row">Add</button></td>
-										</tr>
-									</tbody>
-								</table>
-							</div>
-						</details>
-					</div>
 					<div class="field-row">
 						<div class="field">
 							<label for="webProtocol">Protocol</label>
@@ -210,6 +86,58 @@
 							<input type="number" id="webPort" name="webPort" th:value="${server.hasWeb() ? server.web().port() : 443}"
 								   min="1" max="65535" step="1">
 						</div>
+					</div>
+					<div class="field" id="web-auth-field" th:with="auth=${server.web()}">
+						<label class="auth-method-legend">Security</label>
+
+						<div class="field">
+							<input type="hidden" name="webGroupsShown" value="true" th:if="${userGroups != null}">
+							<label class="auth-method-option">
+								<input type="radio" name="webAuth.method" id="webAuthSso" value="SSO"
+									   th:checked="${!server.hasWeb() or auth.authMethodOrDefault().name() == 'SSO'}">
+								Protected by Selfie Proxy login (recommended)
+							</label>
+							<th:block th:replace="~{fragments/web-auth :: sso('webAuth.', ${auth})}"></th:block>
+						</div>
+
+						<div class="field">
+							<label class="auth-method-option">
+								<input type="radio" name="webAuth.method" id="webAuthBasic" value="BASIC"
+									   th:checked="${server.hasWeb() and auth.authMethodOrDefault().name() == 'BASIC'}">
+								Protected with basic authentication
+							</label>
+							<th:block th:replace="~{fragments/web-auth :: basic('webAuth.', ${auth})}"></th:block>
+						</div>
+
+						<div class="field">
+							<label class="auth-method-option">
+								<input type="radio" name="webAuth.method" id="webAuthToken" value="TOKEN"
+									   th:checked="${server.hasWeb() and auth.authMethodOrDefault().name() == 'TOKEN'}">
+								Protected with token header
+							</label>
+							<th:block th:replace="~{fragments/web-auth :: token('webAuth.', ${auth})}"></th:block>
+						</div>
+
+						<div class="field">
+							<label class="auth-method-option">
+								<input type="radio" name="webAuth.method" id="webAuthNone" value="NONE"
+									   th:checked="${server.hasWeb() and auth.authMethodOrDefault().name() == 'NONE'}">
+								Not protected
+							</label>
+						</div>
+
+						<details class="disclosure" id="web-auth-exceptions"
+								 th:attr="open=${server.hasWeb() and !auth.authExceptionsOrEmpty().isEmpty()} ? 'open' : null">
+							<summary>Exceptions</summary>
+							<div id="auth-exceptions">
+								<th:block th:if="${server.hasWeb()}" th:each="exception, row : ${auth.authExceptionsOrEmpty()}">
+									<th:block th:replace="~{fragments/web-auth :: exception(${'webAuthExceptions[' + row.index + '].'}, ${exception})}"></th:block>
+								</th:block>
+							</div>
+							<template id="auth-exception-template">
+								<th:block th:replace="~{fragments/web-auth :: exception('webAuthExceptions[INDEX].', null)}"></th:block>
+							</template>
+						</details>
 					</div>
 				</div>
 			</fieldset>

@@ -120,16 +120,16 @@ public record Server(
 				terminal, remoteDesktop.withEncryptedSecret(newEncryptedSecret), portForwarding);
 	}
 
-	/** Same record with the user groups of Web replaced; unchanged without Web. */
-	public Server withUserGroups(List<String> groups) {
+	/** Same record with the user groups of Web passed through transform; unchanged without Web. */
+	public Server mapUserGroups(UnaryOperator<List<String>> transform) {
 		return web == null ? this
-				: new Server(subdomain, domain, homelabName, host, web.withGroups(groups), terminal, remoteDesktop, portForwarding);
+				: new Server(subdomain, domain, homelabName, host, web.mapUserGroups(transform), terminal, remoteDesktop, portForwarding);
 	}
 
-	/** Same record with the login page of Web replaced, null meaning the Default one; unchanged without Web. */
-	public Server withLoginPage(String loginPageId) {
+	/** Same record with the login pages of Web passed through transform, null meaning the Default one; unchanged without Web. */
+	public Server mapLoginPages(UnaryOperator<String> transform) {
 		return web == null ? this
-				: new Server(subdomain, domain, homelabName, host, web.withLoginPage(loginPageId), terminal, remoteDesktop, portForwarding);
+				: new Server(subdomain, domain, homelabName, host, web.mapLoginPages(transform), terminal, remoteDesktop, portForwarding);
 	}
 
 	/** Same record with every credential slot cleared -- used when building a configuration export (see BackupService). */

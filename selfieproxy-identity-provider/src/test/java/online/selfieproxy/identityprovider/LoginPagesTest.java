@@ -75,6 +75,12 @@ class LoginPagesTest {
 				  "gone.example.com": {"subdomain": "gone", "web": {"authMethod": "SSO", "loginPageId": "gone"}},
 				  "html.example.com": {"web": {"authMethod": "SSO", "loginPageId": "html", "loginPageName": "<b>Bold</b>"}},
 				  "open.example.com": {"web": {"authMethod": "NONE", "loginPageId": "family", "loginPageName": "Open"}},
+				  "partly.example.com": {"subdomain": "partly", "web": {"authMethod": "NONE", "loginPageName": "Unused", "authExceptions": [
+				    {"path": "/api/*", "authMethod": "TOKEN", "loginPageName": "Unused"},
+				    {"path": "/first/*", "authMethod": "SSO"},
+				    {"path": "/family/*", "authMethod": "SSO", "loginPageId": "family", "loginPageName": "Family part"}]}},
+				  "mixed.example.com": {"subdomain": "mixed", "web": {"authMethod": "SSO", "loginPageName": "Whole", "authExceptions": [
+				    {"path": "/part/*", "authMethod": "SSO", "loginPageName": "Part"}]}},
 				  "ssh.example.com": {"web": null}
 				}
 				""");
@@ -98,6 +104,10 @@ class LoginPagesTest {
 	}
 
 	private String authorize(String domain) throws Exception {
+		return authorize(domain, null);
+	}
+
+	private String authorize(String domain, String exception) throws Exception {
 		var request = get("/authorize")
 				.param("response_type", "code")
 				.param("client_id", "selfieproxy")
@@ -106,6 +116,9 @@ class LoginPagesTest {
 				.param("code_challenge_method", "S256");
 		if (domain != null) {
 			request.param("login_domain", domain);
+		}
+		if (exception != null) {
+			request.param("login_exception", exception);
 		}
 		return mockMvc.perform(request).andReturn().getResponse().getRedirectedUrl();
 	}
@@ -158,6 +171,19 @@ class LoginPagesTest {
 		assertFalse(page.contains("Protected by"), page);
 		assertFalse(page.contains("Internal name"), page);
 		assertHeading("Welcome to &lt;b&gt;Bold&lt;/b&gt;", page(authorize("html.example.com")));
+	}
+
+	@Test
+	void anExceptionHasItsOwnLoginPageAndName() throws Exception {
+		String family = page(authorize("partly.example.com", "/family/*"));
+		assertHeading("Welcome to Family part", family);
+		assertTrue(family.contains("/login-page/family/background/light"), family);
+		assertHeading("Welcome to partly", page(authorize("partly.example.com", "/first/*")));
+		assertHeading("Welcome to partly", page(authorize("partly.example.com", "/api/*")));
+		assertHeading("Welcome to partly", page(authorize("partly.example.com")));
+		assertHeading("Welcome to Part", page(authorize("mixed.example.com", "/part/*")));
+		assertHeading("Welcome to Whole", page(authorize("mixed.example.com", "/made-up")));
+		assertHeading("Welcome to Whole", page(authorize("mixed.example.com")));
 	}
 
 	@Test

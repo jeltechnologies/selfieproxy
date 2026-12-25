@@ -2,6 +2,7 @@ package online.selfieproxy.portal.domain;
 
 import java.util.List;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 /**
  * An Application's Web protocol settings -- present only when Web is enabled. The underlying
@@ -15,7 +16,7 @@ import java.util.function.UnaryOperator;
  * @param basicPassword   Basic password, encrypted with NetworkServiceCredentialCipher exactly like a Terminal/RemoteDesktop secret
  * @param tokenHeaderName header carrying the static token, null meaning {@code Authorization} -- see checkTunnelAuth in the reverse proxy's http_proxy.go
  * @param tokenValue      the static token itself, encrypted at rest alongside basicPassword
- * @param authExemptPaths URL path patterns that bypass whichever gate is selected, null or empty meaning "no exceptions" -- see {@link #authExemptPathsOrEmpty()}
+ * @param authExceptions  addresses with an authentication method of their own, null or empty meaning "no exceptions"
  * @param groups          ids of the user groups that may use this Server under {@link WebAuthMethod#SSO}, null or empty meaning only the admin -- see {@link #groupsOrEmpty()}
  * @param loginPageId     the LoginPage shown under {@link WebAuthMethod#SSO}, null or one that no longer exists meaning the Default login page -- read from servers.json by selfieproxy-identity-provider's LoginPages, never sent to boringproxy
  * @param loginPageName   the Server's name on the login page ("Welcome to ..."), null meaning its subdomain (or its domain without one) -- used like loginPageId
@@ -28,34 +29,43 @@ public record WebConfig(
 		String basicPassword,
 		String tokenHeaderName,
 		String tokenValue,
-		List<String> authExemptPaths,
+		List<AuthException> authExceptions,
 		List<String> groups,
 		String loginPageId,
-		String loginPageName) {
+		String loginPageName) implements WebAuth {
 
 	public static final int LOGIN_PAGE_NAME_MAX_LENGTH = 100;
 
 	public WebConfig(Protocol protocol, int port, WebAuthMethod authMethod, String basicUsername, String basicPassword,
-			String tokenHeaderName, String tokenValue, List<String> authExemptPaths) {
-		this(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, authExemptPaths, null, null, null);
+			String tokenHeaderName, String tokenValue, List<AuthException> authExceptions) {
+		this(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, authExceptions, null, null, null);
 	}
 
 	/**
 	 * Empty means that only the admin gets in, never everyone. Like the exceptions, kept when another
 	 * authentication method is selected, which doesn't use them.
 	 */
+	@Override
 	public List<String> groupsOrEmpty() {
 		return groups == null ? List.of() : groups;
 	}
 
-	public WebConfig withGroups(List<String> newGroups) {
-		return new WebConfig(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, authExemptPaths,
-				newGroups, loginPageId, loginPageName);
+	/** Same settings with the user groups passed through transform, those of the exceptions too. */
+	public WebConfig mapUserGroups(UnaryOperator<List<String>> transform) {
+		return new WebConfig(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue,
+				mapExceptions(exception -> exception.mapUserGroups(transform)),
+				groups == null ? null : transform.apply(groups), loginPageId, loginPageName);
 	}
 
-	public WebConfig withLoginPage(String newLoginPageId) {
-		return new WebConfig(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, authExemptPaths,
-				groups, newLoginPageId, loginPageName);
+	/** Same settings with the id of the login page passed through transform, those of the exceptions too. Null is the Default one. */
+	public WebConfig mapLoginPages(UnaryOperator<String> transform) {
+		return new WebConfig(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue,
+				mapExceptions(exception -> exception.mapLoginPages(transform)), groups,
+				loginPageId == null ? null : transform.apply(loginPageId), loginPageName);
+	}
+
+	private List<AuthException> mapExceptions(UnaryOperator<AuthException> transform) {
+		return authExceptions == null ? null : authExceptions.stream().map(transform).toList();
 	}
 
 	/**
@@ -63,28 +73,21 @@ public record WebConfig(
 	 * so a null here means a record built in memory rather than one loaded from disk -- treat it as
 	 * the same default a new Server gets.
 	 */
+	@Override
 	public WebAuthMethod authMethodOrDefault() {
 		return authMethod == null ? WebAuthMethod.SSO : authMethod;
 	}
 
-	public boolean isSsoProtected() {
-		return authMethodOrDefault() == WebAuthMethod.SSO;
+	/** The Server's own authentication and that of its exceptions, as far as they use the Selfie Proxy login. */
+	public List<WebAuth> ssoLogins() {
+		return Stream.concat(Stream.of((WebAuth) this), authExceptionsOrEmpty().stream())
+				.filter(auth -> auth.authMethodOrDefault() == WebAuthMethod.SSO)
+				.toList();
 	}
 
-	/**
-	 * The "Advanced" exceptions list from the Authentication methods block -- Ant-style path
-	 * patterns ({@code *} within one path segment, {@code **} across segments) that reach the
-	 * homelab server without passing this Server's gate at all, whichever of the three gates that
-	 * is. Kept when the admin switches authentication method, unlike the credentials either side of
-	 * it: a path is not a secret and means the same thing under every method.
-	 *
-	 * <p>Records written before this existed bind it to null, which is why nothing here reads the
-	 * component directly -- unlike the {@code ssoProtected} to {@code authMethod} change, adding a
-	 * property needs no {@link WebAuthMigration} pass, since a property merely absent from the JSON
-	 * binds to null rather than failing FAIL_ON_UNKNOWN_PROPERTIES.
-	 */
-	public List<String> authExemptPathsOrEmpty() {
-		return authExemptPaths == null ? List.of() : authExemptPaths;
+	/** Kept when the admin selects another method for the Server: they don't depend on it. */
+	public List<AuthException> authExceptionsOrEmpty() {
+		return authExceptions == null ? List.of() : authExceptions;
 	}
 
 	/** The header the token is presented in -- boringproxy applies the same default, this just keeps the UI honest. */
@@ -92,18 +95,9 @@ public record WebConfig(
 		return tokenHeaderName == null || tokenHeaderName.isBlank() ? "Authorization" : tokenHeaderName;
 	}
 
-	/**
-	 * Same settings with both credential slots cleared -- see Server.withoutSecrets and BackupService.
-	 * A configuration export must never carry a live credential: the ciphertext is bound to this
-	 * host's NetworkServiceCredentialCipher key and would be undecryptable anywhere else anyway.
-	 */
-	public WebConfig withoutSecret() {
-		return new WebConfig(protocol, port, authMethod, basicUsername, null, tokenHeaderName, null, authExemptPaths, groups, loginPageId, loginPageName);
-	}
-
-	/** Same settings with both credential slots passed through transform -- see Server.mapSecrets. */
+	/** Same settings with every credential passed through transform, those of the exceptions too -- see Server.mapSecrets. */
 	public WebConfig mapSecrets(UnaryOperator<String> transform) {
 		return new WebConfig(protocol, port, authMethod, basicUsername, transform.apply(basicPassword), tokenHeaderName,
-				transform.apply(tokenValue), authExemptPaths, groups, loginPageId, loginPageName);
+				transform.apply(tokenValue), mapExceptions(exception -> exception.mapSecrets(transform)), groups, loginPageId, loginPageName);
 	}
 }

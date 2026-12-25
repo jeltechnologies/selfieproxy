@@ -96,7 +96,7 @@ func TestRegularCheck(t *testing.T) {
 
 			// The second request must not cause a second check.
 			for range 2 {
-				if got := a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, ""); got != tc.want {
+				if got := a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "", ""); got != tc.want {
 					t.Fatalf("RequireAuth = %v, want %v", got, tc.want)
 				}
 			}
@@ -120,7 +120,7 @@ func TestParallelRequestsShareOneCheckAndKeepTheNewToken(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {
-			if !a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "") {
+			if !a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "", "") {
 				t.Error("request refused")
 			}
 		})
@@ -140,7 +140,7 @@ func TestLogoutEndsTheSessionItself(t *testing.T) {
 	oidcAuthHolder.Store(a)
 	defer oidcAuthHolder.Store(nil)
 	HandleLogout(httptest.NewRecorder(), r, "auth.example.com")
-	if a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "") {
+	if a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "", "") {
 		t.Fatal("a copy of the cookie must not work after logging out")
 	}
 }
@@ -183,14 +183,14 @@ func TestCallback(t *testing.T) {
 				return
 			}
 			w = httptest.NewRecorder()
-			a.RequireAuth(w, httptest.NewRequest(http.MethodGet, location.String(), nil), ssoTestDomain, "")
+			a.RequireAuth(w, httptest.NewRequest(http.MethodGet, location.String(), nil), ssoTestDomain, "", "")
 			next := httptest.NewRequest(http.MethodGet, "https://"+ssoTestDomain+"/page", nil)
 			cookie := w.Result().Cookies()[0]
 			if cookie.MaxAge != 0 || !cookie.Expires.IsZero() {
 				t.Error("the session cookie must end with the browser")
 			}
 			next.AddCookie(cookie)
-			if !a.RequireAuth(httptest.NewRecorder(), next, ssoTestDomain, "") {
+			if !a.RequireAuth(httptest.NewRecorder(), next, ssoTestDomain, "", "") {
 				t.Fatal("the new session must work")
 			}
 		})
@@ -213,13 +213,13 @@ func TestRemoveSubjectEndsOnlyThatUsersSessions(t *testing.T) {
 	r := recordedSessionRequest(a, purposeSession, time.Minute, 0, ssoSessionRecord{Subject: "alice", CheckedAt: time.Now().Unix()})
 	a.sessions.add("bob-session", ssoSessionRecord{Domain: ssoTestDomain, Subject: "bob", Started: true}, func(ssoSessionRecord) bool { return false })
 
-	if !a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "") {
+	if !a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "", "") {
 		t.Fatal("the session should work before it is ended")
 	}
 	if removed := a.sessions.removeSubject("alice"); removed != 1 {
 		t.Fatalf("removed %d sessions, want 1", removed)
 	}
-	if a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "") {
+	if a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "", "") {
 		t.Fatal("an ended session must not work any more")
 	}
 	if _, ok := a.sessions.get("bob-session"); !ok {

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+	<!--/* The settings of the authentication methods, the same for a server and an exception. name is what
+	       the names of the inputs start with (see WebAuthForm), auth is the WebAuth shown or null. */-->
+	<div class="auth-method-fields" data-method="SSO" th:fragment="sso(name, auth)">
+		<div class="field-row">
+			<div class="field">
+				<label th:for="${name + 'loginPageId'}">Login page</label>
+				<select th:id="${name + 'loginPageId'}" th:name="${name + 'loginPageId'}">
+					<option value="">Default</option>
+					<option th:each="p : ${loginPages}" th:value="${p.id()}" th:text="${p.name()}"
+							th:selected="${auth != null and p.id() == auth.loginPageId()}"></option>
+				</select>
+			</div>
+			<div class="field">
+				<label th:for="${name + 'loginPageName'}">Name on the login page</label>
+				<input type="text" class="login-page-name" th:id="${name + 'loginPageName'}" th:name="${name + 'loginPageName'}"
+					   maxlength="100" th:value="${auth != null ? auth.loginPageName() : null}">
+			</div>
+		</div>
+		<fieldset class="user-groups" th:unless="${#lists.isEmpty(userGroups)}">
+			<legend>User groups with access</legend>
+			<div class="user-groups-row">
+				<label class="auth-method-option" th:each="g : ${userGroups}">
+					<input type="checkbox" th:name="${name + 'groups'}" th:value="${g.id()}"
+						   th:checked="${auth != null and auth.groupsOrEmpty().contains(g.id())}">
+					<span th:text="${g.name()}"></span>
+				</label>
+			</div>
+		</fieldset>
+	</div>
+
+	<div class="auth-method-fields" data-method="BASIC" th:fragment="basic(name, auth)">
+		<div class="field-row">
+			<div class="field">
+				<label th:for="${name + 'basicUsername'}">User name</label>
+				<input type="text" th:id="${name + 'basicUsername'}" th:name="${name + 'basicUsername'}"
+					   th:value="${auth != null ? auth.basicUsername() : null}">
+			</div>
+			<div class="field">
+				<label th:for="${name + 'basicPassword'}">Password</label>
+				<input type="password" th:id="${name + 'basicPassword'}" th:name="${name + 'basicPassword'}"
+					   th:attr="data-stored=${auth != null and auth.basicPassword() != null} ? 'true' : 'false'"
+					   th:placeholder="${auth != null and auth.basicPassword() != null} ? '••••••••'">
+			</div>
+		</div>
+	</div>
+
+	<div class="auth-method-fields" data-method="TOKEN" th:fragment="token(name, auth)">
+		<p class="muted" th:if="${name == 'webAuth.'}">
+			The client sends this token on every request. Either the token on its own or
+			the <code>Bearer &lt;token&gt;</code> form is accepted, so it works with clients
+			that add the prefix themselves and with those that don't.
+		</p>
+		<div class="field-row">
+			<div class="field">
+				<label th:for="${name + 'tokenHeaderName'}">Header name</label>
+				<input type="text" th:id="${name + 'tokenHeaderName'}" th:name="${name + 'tokenHeaderName'}"
+					   th:value="${auth != null and auth.tokenHeaderName() != null ? auth.tokenHeaderName() : 'Authorization'}">
+			</div>
+			<div class="field">
+				<label th:for="${name + 'tokenValue'}">Token</label>
+				<input type="password" th:id="${name + 'tokenValue'}" th:name="${name + 'tokenValue'}"
+					   th:attr="data-stored=${auth != null and auth.tokenValue() != null} ? 'true' : 'false'"
+					   th:placeholder="${auth != null and auth.tokenValue() != null} ? '••••••••'">
+			</div>
+		</div>
+	</div>
+
+	<!--/* auth is null for a new one, whose method edit-server.js selects. */-->
+	<div class="auth-exception" th:fragment="exception(name, auth)">
+		<input type="hidden" th:if="${auth != null}" th:name="${name + 'originalPath'}"
+			   th:value="${originalPaths == null ? auth.path() : originalPaths.get(auth.path())}">
+		<div class="auth-exception-head">
+			<div class="field">
+				<label th:for="${name + 'path'}">Address</label>
+				<input type="text" class="auth-exception-path" th:id="${name + 'path'}" th:name="${name + 'path'}"
+					   th:value="${auth != null ? auth.path() : null}" maxlength="200" spellcheck="false" placeholder="/login*.*">
+			</div>
+			<div class="field">
+				<label th:for="${name + 'method'}">Authentication method</label>
+				<select class="auth-exception-method" th:id="${name + 'method'}" th:name="${name + 'method'}"
+						th:with="method=${auth != null ? auth.authMethodOrDefault().name() : 'NONE'}">
+					<option value="SSO" th:selected="${method == 'SSO'}">Selfie Proxy login</option>
+					<option value="BASIC" th:selected="${method == 'BASIC'}">Basic authentication</option>
+					<option value="TOKEN" th:selected="${method == 'TOKEN'}">Token header</option>
+					<option value="NONE" th:selected="${method == 'NONE'}">Not protected</option>
+				</select>
+			</div>
+			<button type="button" class="button-small auth-exception-button" th:text="${auth != null ? 'Remove' : 'Add'}"></button>
+		</div>
+		<th:block th:replace="~{:: sso(${name}, ${auth})}"></th:block>
+		<th:block th:replace="~{:: basic(${name}, ${auth})}"></th:block>
+		<th:block th:replace="~{:: token(${name}, ${auth})}"></th:block>
+	</div>
+</body>
+</html>

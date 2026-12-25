@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -520,12 +521,16 @@ func Listen() {
 				return
 			}
 
-			// The exempt-path list covers this gate too, not just the credential one
-			// inside proxyRequest -- an admin who exempts /login* on a Server protected
-			// by Selfie Proxy login means "don't redirect these to the identity
-			// provider", which is decided here (see authPathExempt in http_proxy.go).
-			ssoProtected := tunnel.SsoProtected && !authPathExempt(tunnel, r.URL.Path)
-			if !requireSsoIfNeeded(w, r, tunnel, ssoProtected) {
+			// Certain paths may have a gate of their own, for either of the two checks below.
+			tunnel, err := tunnelForPath(tunnel, r.URL)
+			if err != nil {
+				if !errors.Is(err, errAmbiguousPath) {
+					log.Printf("%s: %v", hostDomain, err)
+				}
+				writeTunnelForPathError(w, err)
+				return
+			}
+			if !requireSsoIfNeeded(w, r, tunnel, tunnel.SsoProtected) {
 				return
 			}
 

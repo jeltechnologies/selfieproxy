@@ -9,7 +9,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"path"
 	"strings"
 )
 
@@ -226,11 +225,9 @@ func proxyRequest(w http.ResponseWriter, r *http.Request, tunnel Tunnel, httpCli
 // clones the header map wholesale, and the agent's own hop to the homelab backend is plain
 // HTTP whenever the Server's Web protocol is HTTP, so leaving the credential in place would
 // put it on the homelab LAN in the clear for a backend that has no use for it.
+//
+// Exceptions for certain paths are already applied to tunnel, see tunnelForPath.
 func checkTunnelAuth(w http.ResponseWriter, r *http.Request, tunnel Tunnel) bool {
-
-	if authPathExempt(tunnel, r.URL.Path) {
-		return true
-	}
 
 	if tunnel.AuthUsername != "" || tunnel.AuthPassword != "" {
 		username, password, ok := r.BasicAuth()
@@ -239,7 +236,12 @@ func checkTunnelAuth(w http.ResponseWriter, r *http.Request, tunnel Tunnel) bool
 		usernameOk := secureEqual(username, tunnel.AuthUsername)
 		passwordOk := secureEqual(password, tunnel.AuthPassword)
 		if !ok || !usernameOk || !passwordOk {
-			w.Header()["WWW-Authenticate"] = []string{`Basic realm="Selfie Proxy"`}
+			// A realm of its own for each exception, so that a browser keeps their passwords apart.
+			realm := "Selfie Proxy"
+			if tunnel.matchedException != "" {
+				realm += " " + strings.NewReplacer(`"`, "", `\`, "").Replace(tunnel.matchedException)
+			}
+			w.Header()["WWW-Authenticate"] = []string{`Basic realm="` + realm + `"`}
 			w.WriteHeader(http.StatusUnauthorized)
 			return false
 		}
@@ -274,68 +276,6 @@ func checkTunnelAuth(w http.ResponseWriter, r *http.Request, tunnel Tunnel) bool
 	}
 
 	return true
-}
-
-// authPathExempt reports whether urlPath is covered by one of the tunnel's exempt path
-// patterns -- the "make an exception for certain URLs" escape hatch an admin configures
-// under Advanced in the portal's Authentication methods block. It is consulted by both
-// gates: here for the Basic/token credential check, and in boringproxy.go's dispatch for
-// the single sign on check, so one list covers whichever method the Server uses.
-//
-// The match runs against path.Clean of the request path, never the raw one. r.URL.Path is
-// already percent-decoded, so a request for /login/%2e%2e/admin arrives here as
-// "/login/../admin" -- which a "/login/*" pattern would happily match, after which the
-// backend resolves the .. and serves /admin to an unauthenticated caller. Cleaning first
-// turns it into "/admin", which matches nothing. Only the match decision is made on the
-// cleaned path; the request is still forwarded exactly as it arrived. Clean also drops a
-// trailing slash, which is put back so a literal "/docs/" pattern still matches.
-//
-// A trailing "/*" means the whole folder: "/ext/*" covers "/ext", "/ext/" and
-// "/ext/api/widget/123.js" alike, since that is what an admin writing it means -- and
-// without "/ext" itself, the backend's usual "/ext" -> "/ext/" redirect would never get
-// past the gate. A "*" anywhere else stays within one path segment, so "/login*" can't be
-// widened into "/login/secret". There is deliberately no "**": it confused more than it
-// helped. A run of stars in an older pattern ("/static/**") is read as one.
-func authPathExempt(tunnel Tunnel, urlPath string) bool {
-
-	if tunnel.AuthExemptPaths == "" {
-		return false
-	}
-
-	if urlPath == "" {
-		urlPath = "/"
-	}
-	cleaned := path.Clean(urlPath)
-	if strings.HasSuffix(urlPath, "/") && cleaned != "/" {
-		cleaned += "/"
-	}
-
-	remaining := tunnel.AuthExemptPaths
-	for remaining != "" {
-		pattern := remaining
-		if i := strings.IndexByte(remaining, '\n'); i >= 0 {
-			pattern, remaining = remaining[:i], remaining[i+1:]
-		} else {
-			remaining = ""
-		}
-		pattern = strings.TrimSpace(pattern)
-		for strings.Contains(pattern, "**") {
-			pattern = strings.ReplaceAll(pattern, "**", "*")
-		}
-		if pattern == "" {
-			continue
-		}
-
-		if folder, ok := strings.CutSuffix(pattern, "/*"); ok {
-			if folderMatch(folder, cleaned) {
-				return true
-			}
-		} else if globMatch(pattern, cleaned) {
-			return true
-		}
-	}
-
-	return false
 }
 
 // folderMatch reports whether name is the folder itself or anything inside it, at any

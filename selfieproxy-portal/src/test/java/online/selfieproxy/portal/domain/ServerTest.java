@@ -57,7 +57,7 @@ class ServerTest {
 		assertEquals("192.168.1.22", server.homelabAddress());
 	}
 
-	private Server withAuth(WebAuthMethod method, List<String> exceptions, List<PortForwardingConfig> forwarding) {
+	private Server withAuth(WebAuthMethod method, List<AuthException> exceptions, List<PortForwardingConfig> forwarding) {
 		return new Server("blog", "example.com", "lab1", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 80, method, null, null, null, null, exceptions), null, null, forwarding);
 	}
@@ -65,7 +65,7 @@ class ServerTest {
 	@Test
 	void protectedWebIsSecureWithOrWithoutExceptions() {
 		assertNull(withAuth(WebAuthMethod.SSO, null, null).securityWarning());
-		assertNull(withAuth(WebAuthMethod.SSO, List.of("/api/**"), List.of()).securityWarning());
+		assertNull(withAuth(WebAuthMethod.SSO, List.of(AuthException.open("/api/*")), List.of()).securityWarning());
 		assertNull(withAuth(WebAuthMethod.BASIC, null, null).securityWarning());
 		assertNull(withAuth(WebAuthMethod.TOKEN, null, null).securityWarning());
 	}

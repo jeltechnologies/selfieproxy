@@ -80,15 +80,19 @@ type Tunnel struct {
 	// to Authorization when empty. See checkTunnelAuth in http_proxy.go.
 	AuthTokenHeader string `json:"auth_token_header"`
 	AuthTokenValue  string `json:"auth_token_value"`
-	// AuthExemptPaths lists URL path patterns that skip whichever gate above is
-	// configured, newline-separated. A string rather than a []string because agent.go's
+	// AuthExceptions gives certain URL paths a gate of their own instead of the one above: a
+	// JSON array of authException. A string rather than a slice because agent.go's
 	// SyncTunnels diffs tunnels with ==, which a slice field would make uncompilable.
-	// See authPathExempt in http_proxy.go.
-	AuthExemptPaths string `json:"auth_exempt_paths"`
+	// See tunnelForPath in auth_exceptions.go.
+	AuthExceptions string `json:"auth_exceptions"`
 	// SsoGroups lists the ids of the user groups that may pass the single sign on gate,
-	// newline-separated (a string for the same reason as AuthExemptPaths). Empty means
+	// newline-separated (a string for the same reason as AuthExceptions). Empty means
 	// only the admin. See mayUse in oidc_auth.go.
 	SsoGroups string `json:"sso_groups"`
+
+	// matchedException is the path of the exception that tunnelForPath applied to this copy,
+	// empty without one. Never stored.
+	matchedException string
 }
 
 func NewDatabase(path string) (*Database, error) {

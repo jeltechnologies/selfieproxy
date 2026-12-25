@@ -283,7 +283,8 @@ class BackupServiceTest {
 		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
 		Server server = new Server("proxmox", "example.com", "lab1", "127.0.0.1",
 				new WebConfig(Protocol.HTTPS, 443, WebAuthMethod.SSO, null, null, null, null,
-						List.of("/login*.*", "/static/*")),
+						List.of(AuthException.open("/login*.*"),
+								new AuthException("/admin/*", WebAuthMethod.BASIC, "u", "cipher-web", null, null, List.of("g"), null, null))),
 				new TerminalConfig("proxmox-example-com-22.example.com", 22, 51000, "root", "cipher-ssh"),
 				new RemoteDesktopConfig("proxmox-example-com-3389.example.com", RemoteDesktopProtocol.RDP, 3389,
 						51001, "admin", "cipher-rdp", true),
@@ -306,7 +307,9 @@ class BackupServiceTest {
 		// Unlike a credential, an authentication exception is not host-bound and survives an export
 		// intact -- restoring onto a new host has to bring the same exceptions with it, or the
 		// restored Server quietly starts gating paths it did not gate before.
-		assertEquals(List.of("/login*.*", "/static/*"), exported.web().authExemptPathsOrEmpty());
+		assertEquals(List.of(AuthException.open("/login*.*"),
+				new AuthException("/admin/*", WebAuthMethod.BASIC, "u", null, null, null, List.of("g"), null, null)),
+				exported.web().authExceptionsOrEmpty());
 		assertEquals("proxmox-example-com-22.example.com", exported.terminal().fqdn());
 		assertEquals(22, exported.terminal().port());
 		assertNull(exported.terminal().encryptedSecret(), "an export must never carry a live credential");
@@ -512,7 +515,8 @@ class BackupServiceTest {
 
 	private Server protectedServer(NetworkServiceCredentialCipher cipher) {
 		return new Server("nas", "example.com", "lab1", "192.168.1.10",
-				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.BASIC, "alice", cipher.encrypt("web-pass"), null, null, null),
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.BASIC, "alice", cipher.encrypt("web-pass"), null, null,
+						List.of(new AuthException("/api/*", WebAuthMethod.TOKEN, null, null, "X-Key", cipher.encrypt("api-token"), null, null, null))),
 				new TerminalConfig("nas-terminal.example.com", 22, 51000, "root", cipher.encrypt("ssh-pass")),
 				new RemoteDesktopConfig("nas-remotedesktop.example.com", RemoteDesktopProtocol.RDP, 3389, 51001, "admin",
 						cipher.encrypt("rdp-pass"), true),
@@ -534,6 +538,7 @@ class BackupServiceTest {
 
 		byte[] zip = agentBackup(service);
 		String manifestJson = new String(zip, java.nio.charset.StandardCharsets.ISO_8859_1);
+		assertTrue(!manifestJson.contains("api-token"), "credentials must never be in the ZIP in plain text");
 		assertTrue(!manifestJson.contains("web-pass"), "credentials must never be in the ZIP in plain text");
 
 		// The import runs on a different server, with its own cipher key.
@@ -560,6 +565,7 @@ class BackupServiceTest {
 		ArgumentCaptor<Server> saved = ArgumentCaptor.forClass(Server.class);
 		verify(serverStore, atLeastOnce()).save(saved.capture());
 		assertEquals("web-pass", cipher.decrypt(saved.getValue().web().basicPassword()));
+		assertEquals("api-token", cipher.decrypt(saved.getValue().web().authExceptions().get(0).tokenValue()));
 		assertEquals("ssh-pass", cipher.decrypt(saved.getValue().terminal().encryptedSecret()));
 		assertEquals("rdp-pass", cipher.decrypt(saved.getValue().remoteDesktop().encryptedSecret()));
 	}
@@ -740,18 +746,21 @@ class BackupServiceTest {
 	void userGroupsAreImportedWithTheUsersAndServersThatUseThem() throws IOException {
 		String hash = "$2a$10$abcdefghijklmnopqrstuuJ8VJ2y6Yk0QeN3m4yVwTnq8p8Gqk9qS";
 		Server server = new Server("blog", "example.com", "lab1", "127.0.0.1",
-				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, List.of("family", "work", "bad"), null, null), null, null, null);
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null,
+						List.of(new AuthException("/x", WebAuthMethod.SSO, null, null, null, null, List.of("only-here", "family"), null, null)),
+						List.of("family", "work", "bad"), null, null), null, null, null);
 		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
 		when(serverStore.values()).thenReturn(List.of(server));
 		when(localWebsiteStore.list()).thenReturn(List.of());
 		when(identityProviderClient.exportUsers()).thenReturn(List.of(
 				new UserExportDto("bob", hash, false, null, null, null, null, Map.of(), List.of("family"))));
 		when(identityProviderClient.listUserGroups()).thenReturn(List.of(new UserGroupDto("family", "Family", 1),
-				new UserGroupDto("work", "Work", 0), new UserGroupDto("bad", "Bad", 0), new UserGroupDto("unused", "Unused", 0)));
+				new UserGroupDto("work", "Work", 0), new UserGroupDto("bad", "Bad", 0), new UserGroupDto("only-here", "Only here", 0), new UserGroupDto("unused", "Unused", 0)));
 		when(identityProviderClient.importUser(any())).thenReturn(new UserResultDto(true, List.of()));
 		// This server already has a Family group of its own.
 		when(identityProviderClient.importUserGroup("family", "Family")).thenReturn(new UserGroupResultDto("other-id", null));
 		when(identityProviderClient.importUserGroup("work", "Work")).thenReturn(new UserGroupResultDto("work", null));
+		when(identityProviderClient.importUserGroup("only-here", "Only here")).thenReturn(new UserGroupResultDto("new-id", null));
 		when(identityProviderClient.importUserGroup("bad", "Bad")).thenReturn(new UserGroupResultDto(null, "No."));
 
 		BackupService service = newService();
@@ -767,6 +776,7 @@ class BackupServiceTest {
 		ArgumentCaptor<Server> saved = ArgumentCaptor.forClass(Server.class);
 		verify(serverStore, atLeastOnce()).save(saved.capture());
 		assertEquals(List.of("other-id", "work"), saved.getValue().web().groups());
+		assertEquals(List.of("new-id", "other-id"), saved.getValue().web().authExceptions().get(0).groups());
 	}
 
 	@Test

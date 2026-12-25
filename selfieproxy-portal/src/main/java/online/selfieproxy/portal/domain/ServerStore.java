@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -120,36 +121,21 @@ public class ServerStore {
 
 	/** Takes a removed user group off every server. */
 	public void removeUserGroup(String groupId) {
-		synchronized (lock) {
-			Map<String, Server> all = readAll();
-			boolean[] changed = {false};
-			all.replaceAll((fqdn, server) -> {
-				if (!server.hasWeb() || !server.web().groupsOrEmpty().contains(groupId)) {
-					return server;
-				}
-				changed[0] = true;
-				return server.withUserGroups(server.web().groupsOrEmpty().stream().filter(id -> !id.equals(groupId)).toList());
-			});
-			if (changed[0]) {
-				writeAll(all);
-			}
-		}
+		updateAll(server -> server.mapUserGroups(groups -> groups.stream().filter(id -> !id.equals(groupId)).toList()));
 	}
 
 	/** Gives every server that used a removed login page the Default one. */
 	public void removeLoginPage(String loginPageId) {
+		updateAll(server -> server.mapLoginPages(id -> id.equals(loginPageId) ? null : id));
+	}
+
+	private void updateAll(UnaryOperator<Server> update) {
 		synchronized (lock) {
 			Map<String, Server> all = readAll();
-			boolean[] changed = {false};
-			all.replaceAll((fqdn, server) -> {
-				if (!server.hasWeb() || !loginPageId.equals(server.web().loginPageId())) {
-					return server;
-				}
-				changed[0] = true;
-				return server.withLoginPage(null);
-			});
-			if (changed[0]) {
-				writeAll(all);
+			Map<String, Server> updated = new LinkedHashMap<>(all);
+			updated.replaceAll((fqdn, server) -> update.apply(server));
+			if (!updated.equals(all)) {
+				writeAll(updated);
 			}
 		}
 	}

@@ -256,7 +256,7 @@ select {
 #redirectToExisting,
 #redirectToCustom { margin-bottom: 0; }
 
-/* Caption over the "Authentication methods" radios (edit-server.html) -- the one label on the
+/* Caption over the "Security" radios (edit-server.html) -- the one label on the
    page that names a group rather than a single input, so it's set apart from the ordinary
    field labels it sits among. Scoped to its own class rather than `#web-auth-field > label`,
    which would also catch the Username/Password/Header name/Token labels nested below it. */
@@ -265,7 +265,7 @@ select {
 	margin-bottom: 0.6rem;
 }
 
-/* The four "Authentication methods" radios (edit-server.html). The global `label` rule is
+/* The four "Security" radios (edit-server.html). The global `label` rule is
    display:block, so each option's text would otherwise sit on its own line under the radio. */
 .auth-method-option {
 	display: flex;
@@ -284,6 +284,7 @@ select {
 .user-groups legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: var(--muted); }
 .user-groups legend h2 { margin: 1.5rem 0 0; color: var(--text); }
 .user-groups label { margin-bottom: 0.35rem; overflow-wrap: anywhere; }
+.user-groups-row { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
 .user-groups input[type="checkbox"] { flex: none; margin: 0; }
 
 /* Collapsed-by-default disclosure (currently only the "Exceptions" list on edit-server.html).
@@ -302,9 +303,27 @@ select {
 
 .disclosure > div { margin-top: 0.75rem; }
 
+/* An authentication exception (edit-server.html): the address and its method on one line, the
+   settings of that method below. */
+.auth-exception {
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 0.75rem;
+	margin-bottom: 0.75rem;
+}
+
+.auth-exception-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; }
+.auth-exception-head .field { flex: 1 1 12rem; min-width: 0; margin-bottom: 0; }
+.auth-exception-head input, .auth-exception-head select { margin-bottom: 0; }
+.auth-exception-button { min-width: 4.5rem; text-align: center; }
+.auth-exception .auth-method-fields { margin: 0.75rem 0 0; }
+.auth-exception .auth-method-fields .field { margin-bottom: 0; }
+.auth-exception .auth-method-fields .field input, .auth-exception .auth-method-fields .field select { margin-bottom: 0; }
+.auth-exception .user-groups { margin: 0.75rem 0 0; }
+
 /* A path pattern is the one thing on this page where a fixed-width font actually helps read a
    wildcard. */
-.editable-row-table input[name="webAuthExemptPaths"] {
+.auth-exception-path {
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 

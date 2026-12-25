@@ -164,8 +164,8 @@ func TestBasicTakesPrecedenceAndTokenIsNotAlsoConsulted(t *testing.T) {
 	}
 }
 
-// globMatch is the whole security boundary of the exempt-path feature -- a pattern that
-// matches more than the admin thinks it does silently opens a protected Server.
+// globMatch is the whole security boundary of the authentication exceptions -- a pattern that
+// matches more than the admin thinks it does can silently open a protected Server.
 
 func TestGlobMatch(t *testing.T) {
 	cases := []struct {
@@ -193,89 +193,5 @@ func TestGlobMatch(t *testing.T) {
 		if got := globMatch(tc.pattern, tc.path); got != tc.want {
 			t.Errorf("globMatch(%q, %q) = %v, want %v", tc.pattern, tc.path, got, tc.want)
 		}
-	}
-}
-
-func TestAuthPathExempt(t *testing.T) {
-	tunnel := Tunnel{AuthExemptPaths: "/login*.*\n/health\n\n  /static/*  "}
-
-	for _, p := range []string{"/login.html", "/health", "/static/js/app.js"} {
-		if !authPathExempt(tunnel, p) {
-			t.Errorf("authPathExempt(%q) = false, want true", p)
-		}
-	}
-	for _, p := range []string{"/", "/admin", "/healthz", "/login"} {
-		if authPathExempt(tunnel, p) {
-			t.Errorf("authPathExempt(%q) = true, want false", p)
-		}
-	}
-
-	if authPathExempt(Tunnel{}, "/login.html") {
-		t.Error("a tunnel with no exempt paths must never exempt anything")
-	}
-}
-
-// r.URL.Path arrives already percent-decoded, so /login/%2e%2e/admin reaches the gate as
-// "/login/../admin" -- matching it against the pattern as-is would exempt a path the
-// backend then resolves to /admin.
-func TestAuthPathExemptCoversSubtreeRoot(t *testing.T) {
-	// "/ext/**" is no longer documented, but a pattern saved before it was removed must keep
-	// meaning the same folder.
-	for _, pattern := range []string{"/ext/*", "/ext/**"} {
-		tunnel := Tunnel{AuthExemptPaths: pattern}
-		for _, p := range []string{"/ext", "/ext/", "/ext/page", "/ext/api/widget/123.js"} {
-			if !authPathExempt(tunnel, p) {
-				t.Errorf("pattern %q: authPathExempt(%q) = false, want true", pattern, p)
-			}
-		}
-		for _, p := range []string{"/", "/extra", "/extra/page", "/ex"} {
-			if authPathExempt(tunnel, p) {
-				t.Errorf("pattern %q: authPathExempt(%q) = true, want false", pattern, p)
-			}
-		}
-	}
-}
-
-// Only a trailing "/*" reaches into subfolders; one anywhere else, or inside the folder
-// part, still stays within its own segment.
-func TestAuthPathExemptFolderWildcards(t *testing.T) {
-	tunnel := Tunnel{AuthExemptPaths: "/api/*/docs/*\n/assets/*.css"}
-
-	for _, p := range []string{"/api/v1/docs", "/api/v1/docs/a/b.html", "/assets/site.css"} {
-		if !authPathExempt(tunnel, p) {
-			t.Errorf("authPathExempt(%q) = false, want true", p)
-		}
-	}
-	for _, p := range []string{"/api/v1/v2/docs/a", "/api/v1/other", "/assets/css/site.css"} {
-		if authPathExempt(tunnel, p) {
-			t.Errorf("authPathExempt(%q) = true, want false", p)
-		}
-	}
-}
-
-func TestAuthPathExemptRejectsTraversal(t *testing.T) {
-	tunnel := Tunnel{AuthExemptPaths: "/login/*"}
-
-	if !authPathExempt(tunnel, "/login/page.html") {
-		t.Fatal("the ordinary case must still be exempt")
-	}
-	if authPathExempt(tunnel, "/login/../admin") {
-		t.Error("a path escaping the exempted subtree must not be exempt")
-	}
-}
-
-func TestExemptPathSkipsCredentialGate(t *testing.T) {
-	tunnel := Tunnel{AuthTokenValue: "tok_abc123", AuthExemptPaths: "/health"}
-
-	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "https://server.example.com/health", nil)
-	if !checkTunnelAuth(w, r, tunnel) {
-		t.Error("an exempt path must pass with no credential presented")
-	}
-
-	w = httptest.NewRecorder()
-	r = httptest.NewRequest(http.MethodGet, "https://server.example.com/v1/models", nil)
-	if checkTunnelAuth(w, r, tunnel) {
-		t.Error("a path outside the exempt list must still be gated")
 	}
 }

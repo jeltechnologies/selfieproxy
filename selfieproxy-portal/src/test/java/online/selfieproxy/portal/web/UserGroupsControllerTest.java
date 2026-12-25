@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.view.RedirectView;
 
 import online.selfieproxy.portal.boringproxy.BoringProxyClient;
+import online.selfieproxy.portal.domain.AuthException;
 import online.selfieproxy.portal.domain.Protocol;
 import online.selfieproxy.portal.domain.Server;
 import online.selfieproxy.portal.domain.ServerStore;
@@ -54,7 +55,8 @@ class UserGroupsControllerTest {
 
 	private void server(String subdomain, WebAuthMethod method, String... groups) {
 		servers.save(new Server(subdomain, "example.com", "home", "127.0.0.1",
-				new WebConfig(Protocol.HTTP, 80, method, null, null, null, null, List.of("/x"), List.of(groups), null, null), null, null, null));
+				new WebConfig(Protocol.HTTP, 80, method, null, null, null, null, List.of(
+						new AuthException("/x", WebAuthMethod.SSO, null, null, null, null, List.of(groups), null, null)), List.of(groups), null, null), null, null, null));
 	}
 
 	@BeforeEach
@@ -71,9 +73,9 @@ class UserGroupsControllerTest {
 	}
 
 	@Test
-	void theListCountsOnlyServersThatUseTheLogin() throws Exception {
+	void theListCountsServersThatUseTheLoginOnceEvenForAnException() throws Exception {
 		mockMvc().perform(get("/user-groups"))
-				.andExpect(model().attribute("groups", List.of(new UserGroupsController.GroupRow("g1", "Family", 1, 1))));
+				.andExpect(model().attribute("groups", List.of(new UserGroupsController.GroupRow("g1", "Family", 1, 2))));
 	}
 
 	@Test
@@ -85,7 +87,8 @@ class UserGroupsControllerTest {
 		ServerStore reread = new ServerStore(dir.resolve("servers.json").toString());
 		assertEquals(List.of("g2"), reread.find("a.example.com").web().groups());
 		assertEquals(List.of(), reread.find("c.example.com").web().groups());
-		assertEquals(List.of("/x"), reread.find("a.example.com").web().authExemptPaths());
+		assertEquals("/x", reread.find("a.example.com").web().authExceptions().get(0).path());
+		assertEquals(List.of("g2"), reread.find("a.example.com").web().authExceptions().get(0).groups());
 	}
 
 	private static List<UserGroupsController.UserOption> options(boolean alice, boolean bob) {

@@ -52,12 +52,11 @@ public class UserGroupsController {
 
 	@GetMapping("/user-groups")
 	public String list(Model model) {
-		List<Server> protectedServers = serverStore.values().stream()
-				.filter(server -> server.hasWeb() && server.web().isSsoProtected())
-				.toList();
+		List<Server> webServers = serverStore.values().stream().filter(Server::hasWeb).toList();
 		model.addAttribute("groups", identityProviderClient.listUserGroups().stream()
 				.map(group -> new GroupRow(group.id(), group.name(), group.users(),
-						protectedServers.stream().filter(server -> server.web().groupsOrEmpty().contains(group.id())).count()))
+						webServers.stream().filter(server -> server.web().ssoLogins().stream()
+								.anyMatch(auth -> auth.groupsOrEmpty().contains(group.id()))).count()))
 				.toList());
 		return "user-groups";
 	}

@@ -41,7 +41,7 @@ func TestUserGroupsDecideWhoGetsIn(t *testing.T) {
 				r.Header.Set("Upgrade", "websocket")
 			}
 			w := httptest.NewRecorder()
-			if got := a.RequireAuth(w, r, ssoTestDomain, tc.groups); got != tc.want {
+			if got := a.RequireAuth(w, r, ssoTestDomain, tc.groups, ""); got != tc.want {
 				t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 			}
 			if !tc.want && (w.Code != http.StatusForbidden || w.Header().Get("Location") != "" ||
@@ -75,7 +75,7 @@ func TestRegularCheckUpdatesTheGroups(t *testing.T) {
 		idp.attach(t, a)
 		r := recordedSessionRequest(a, purposeSession, time.Hour, 0, ssoSessionRecord{Subject: "alice", RefreshToken: "old",
 			Identity: identityOf(false, tc.before), CheckedAt: time.Now().Add(-6 * time.Minute).Unix()})
-		if got := a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "b"); got != tc.want {
+		if got := a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "b", ""); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}

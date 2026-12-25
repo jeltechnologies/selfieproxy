@@ -26,10 +26,11 @@ public class AuthorizationService {
 	private final Map<String, PendingAuthorization> pendingByAuthzId = new ConcurrentHashMap<>();
 	private final Map<String, IssuedCode> codesByCode = new ConcurrentHashMap<>();
 
-	/** Starts a new pending authorization request; caller must have already validated client_id/redirect_uri. loginDomain is the domain being opened, null if unknown -- it only picks the login page. */
-	public String start(String redirectUri, String codeChallenge, String codeChallengeMethod, String state, String loginDomain) {
+	/** Starts a new pending authorization request; caller must have already validated client_id/redirect_uri. loginDomain is the domain being opened, null if unknown, and loginException the authentication exception on it that applies, null without one -- they only pick the login page. */
+	public String start(String redirectUri, String codeChallenge, String codeChallengeMethod, String state, String loginDomain,
+			String loginException) {
 		String authzId = randomToken();
-		pendingByAuthzId.put(authzId, new PendingAuthorization(redirectUri, codeChallenge, codeChallengeMethod, state, loginDomain, null));
+		pendingByAuthzId.put(authzId, new PendingAuthorization(redirectUri, codeChallenge, codeChallengeMethod, state, loginDomain, loginException, null));
 		return authzId;
 	}
 
@@ -82,13 +83,13 @@ public class AuthorizationService {
 	}
 
 	public record PendingAuthorization(String redirectUri, String codeChallenge, String codeChallengeMethod, String state,
-			String loginDomain, Login login) {
+			String loginDomain, String loginException, Login login) {
 		public boolean authenticated() {
 			return login != null;
 		}
 
 		PendingAuthorization withLogin(Login login) {
-			return new PendingAuthorization(redirectUri, codeChallenge, codeChallengeMethod, state, loginDomain, login);
+			return new PendingAuthorization(redirectUri, codeChallenge, codeChallengeMethod, state, loginDomain, loginException, login);
 		}
 	}
 

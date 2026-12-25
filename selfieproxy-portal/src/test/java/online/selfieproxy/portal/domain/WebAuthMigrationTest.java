@@ -110,4 +110,20 @@ class WebAuthMigrationTest {
 		// A manifest with no servers key at all -- root.get("servers") is null there.
 		assertFalse(WebAuthMigration.migrateServers(null));
 	}
+
+	@Test
+	void openAddressesBecomeExceptionsWithoutProtection() {
+		JsonNode root = parse("""
+				{"a.example.com": {"web": {"port": 443, "authMethod": "SSO", "authExemptPaths": ["/login*.*", "/static/**"]}},
+				 "b.example.com": {"web": {"port": 80, "ssoProtected": true, "authExemptPaths": []}},
+				 "c.example.com": {"web": {"port": 80, "authMethod": "NONE", "authExemptPaths": null}}}""");
+
+		assertTrue(WebAuthMigration.migrateServers(root));
+		assertEquals(parse("""
+				{"a.example.com": {"web": {"port": 443, "authMethod": "SSO", "authExceptions": [
+				   {"path": "/login*.*", "authMethod": "NONE"}, {"path": "/static/*", "authMethod": "NONE"}]}},
+				 "b.example.com": {"web": {"port": 80, "authMethod": "SSO"}},
+				 "c.example.com": {"web": {"port": 80, "authMethod": "NONE"}}}"""), root);
+		assertFalse(WebAuthMigration.migrateServers(root));
+	}
 }

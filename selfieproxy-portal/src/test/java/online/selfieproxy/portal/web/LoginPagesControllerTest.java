@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.view.RedirectView;
 
+import online.selfieproxy.portal.domain.AuthException;
 import online.selfieproxy.portal.domain.LoginPage;
 import online.selfieproxy.portal.domain.LoginPageImageStore;
 import online.selfieproxy.portal.domain.LoginPageStore;
@@ -79,9 +80,13 @@ class LoginPagesControllerTest {
 		server("b", WebAuthMethod.SSO, null);
 		server("c", WebAuthMethod.SSO, "gone");
 		server("d", WebAuthMethod.NONE, page.id());
+		servers.save(new Server("e", "example.com", "home", "127.0.0.1", new WebConfig(Protocol.HTTP, 80, WebAuthMethod.NONE,
+				null, null, null, null, List.of(
+						new AuthException("/x", WebAuthMethod.SSO, null, null, null, null, null, page.id(), null),
+						new AuthException("/y", WebAuthMethod.SSO, null, null, null, null, null, page.id(), null))), null, null, null));
 		mockMvc.perform(get("/login-pages")).andExpect(model().attribute("loginPages", List.of(
 				new LoginPagesController.LoginPageRow(null, "Default", 2),
-				new LoginPagesController.LoginPageRow(page.id(), "Family", 1))));
+				new LoginPagesController.LoginPageRow(page.id(), "Family", 2))));
 	}
 
 	private void refused(String name, String... errors) throws Exception {

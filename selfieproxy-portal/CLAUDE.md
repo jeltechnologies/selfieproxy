@@ -30,9 +30,9 @@ admin still has to act first (connecting a Homelab). The Homelabs page itself li
 `/homelabs`, a stable URL independent of this landing-page logic (the nav's "Homelabs" tab and
 every homelab-management redirect target it directly, not `/`).
 
-- A Server's Web protocol picks exactly one of four gates, the "Authentication methods" radio
+- A Server's Web protocol picks exactly one of four gates, the "Security" radio
   group on its edit page (`WebAuthMethod`, `WebConfig.authMethod`) -- see the "Servers" section
-  below for the UI and the "Authentication methods" subsection for what each one does on the wire.
+  below for the UI and the "Security" subsection for what each one does on the wire.
   Single sign on is one of the four and is the default for a new Server. All four are available
   for both HTTP and HTTPS homelab servers, since a Server's Web protocol is always end-to-end
   encrypted (boringproxy's `"server"` TLS termination either way, hardcoded in `TunnelMapper`).
@@ -336,7 +336,7 @@ host/IP.
   than hidden, so the row still reads the same at a glance either way.
   Right after the Status dot, a shield icon shows whether the Server is secure
   (`Server.securityWarning()`, the reason is the tooltip): a green check when Web, if enabled, has any
-  protection (single sign on, basic authentication or token; exceptions don't matter) and Port
+  protection (single sign on, basic authentication or token; exceptions don't matter, protected or not) and Port
   Forwarding isn't used, otherwise an orange exclamation mark. Terminal/Remote Desktop never count
   against it, since the remote console is always behind single sign on.
 
@@ -351,7 +351,7 @@ own enable checkbox -- toggling one on/off never touches the others' fields or t
   next to its own Protocol/port fields (`.host-echo`, kept live via JS as the shared field changes).
 - **Web**: HTTP/HTTPS **Protocol** dropdown (defaults its port to 80/443 unless the admin already
   typed a custom one, `bindProtocolPortFollow` in `edit-server.js`), **Homelab server port**, and
-  the **Authentication methods** radio group (`webAuthMethod`, see the subsection right below).
+  the **Security** radio group (`webAuth.method`, see the subsection right below).
   **Subdomain**/**Domain** (dropdown, primary domain first) live in the shared
   top-of-form row, composing the FQDN shown live as a label -- they only matter for Web, since
   every other protocol lives on its own hidden, never-shown FQDN (see below) regardless of what
@@ -418,7 +418,7 @@ own enable checkbox -- toggling one on/off never touches the others' fields or t
   `ApplicationReadyEvent` idiom as `TunnelReconciler`) printed on every boot where it's
   misconfigured, regardless of whether any Server currently uses Port Forwarding.
 
-#### Authentication methods
+#### Security (authentication methods)
 
 An exclusive four-way radio group (`WebAuthMethod`), in this fixed order, defaulting to the first
 for a new Server (`ServerController.newServer`):
@@ -476,36 +476,42 @@ and the matched header is stripped before the request is forwarded to the homela
 hop to an `HTTP` backend is cleartext, and the backend has no use for it).
 
 **Exceptions for certain addresses** (the **Exceptions** disclosure at the bottom of the radio
-group, `<details class="disclosure">` in `edit-server.html`, collapsed unless the stored list is
-non-empty): URL path patterns that reach the homelab server *without* passing this Server's gate --
-the "always allow `/login*.*`" case for a web program that has to serve its own login page, static
-assets or a health check to an unauthenticated caller. Entered as repeatable rows with **Add**/
-**Remove** buttons, sharing both the markup idiom and the `.editable-row-table` styling with the
-Port Forwarding rows further down the page (and the same trailing-blank-row rule: it is directly
-submittable without ever clicking Add) -- minus the numeric and uniqueness checks, since blank and
-duplicate entries are simply dropped by `AuthExemptPaths.parse` rather than refused. Spring binds
-them from same-named `<input>`s the same way the Port Forwarding triples are bound. Deliberately a property of
-the Server rather than of the method: it applies to whichever of `SSO`/`BASIC`/`TOKEN` is selected
-(both gates consult one list -- see the reverse proxy's `authPathExempt`), and it is kept in
-servers.json across a method switch, unlike the credentials above, since a path is not a secret and
-means the same thing under every gate. The disclosure hides itself under `NONE` (`edit-server.js`),
-where there is no gate left to make an exception to; the list is still stored but `TunnelMapper`
-sends nothing, so no live tunnel ever carries paths boringproxy would not consult.
+group, `<details class="disclosure">` in `edit-server.html`, collapsed unless there are any): each is
+a URL path pattern with **an authentication method of its own**, chosen from the same four and with
+the same settings as the server's (`AuthException`; it and `WebConfig` share the `WebAuth` interface,
+and `fragments/web-auth.html` renders the fields for both). It works in every direction: an open
+login page or health check on a protected server, a token for `/api/*` next to the Selfie Proxy login,
+or a protected `/admin/*` on a server that is **Not protected** (until 2026-12-25 an exception was
+always open, and hidden under Not protected).
+- An exception replaces the server's method completely; nothing is inherited. A Selfie Proxy login
+  without user groups is for the admin only, as for a server.
+- Of several matching patterns the most specific one applies, whatever their order: one without a
+  wildcard first, then the one with the most other characters. The order is not explained on the page.
+- They are kept when the server's own method changes. An exception's own credentials follow the same
+  rule as the server's: only those of the selected method are stored, encrypted, and `mapSecrets`
+  covers them, so they stay out of a manual export and are re-encrypted in an agent's copy.
+- The login page and name of an exception are looked up by the identity provider in servers.json, by
+  the pattern that the reverse proxy sends along (`login_exception`).
+- Everything about a server's user groups or login pages has to include its exceptions:
+  `mapUserGroups`, `mapLoginPages` and `ssoLogins` do.
+- The shield and badges on the Servers list look at the server's own method only.
 
-Patterns use one wildcard only -- `*` matches within one path segment, except that a trailing `/*` means the whole folder at any depth, the folder itself included (`/ext/*` covers `/ext` and `/ext/api/widget/123.js`). There is deliberately no `**` and no help text on the page (both the user's call, 2026-10-27: `**` only confused); `parse` folds any run of stars into one, so an older `/static/**` is saved back as `/static/*` -- and
-matched by the reverse proxy, not the portal (`globMatch`/`authPathExempt` in its `http_proxy.go`).
-`AuthExemptPaths` (`domain/`, alongside `DnsLabelValidator`/`RedirectUrlValidator`) owns parsing and
-validation: empty rows and surrounding whitespace dropped, duplicates collapsed, the admin's own
-order kept, and four rejections -- a pattern that isn't rooted at `/` (it could never match), one
-over 200 characters, one containing a space or control character, and `/` or `/*`, each of
-which would silently turn the selected gate into a no-op. That last one is a real thing to want, but
-"Not protected" is the radio for it, and reaching the same state through a wildcard hides the
-decision from whoever reads the page next. Capped at 20 entries so one Server can't bloat every
-agent's tunnel poll.
+The rows are bound from indexed names (`webAuthExceptions[3].path`, see `WebAuthForm`); an index is
+never reused, so removed rows leave a gap that `ServerController` skips. The hidden `originalPath`
+finds the stored password when it is left blank, also after the address was changed. A new row starts
+as Not protected, or as Selfie Proxy login on a server that isn't protected. User groups are shown
+next to each other here, unlike on the edit user page.
 
-The list survives a configuration export intact, unlike the credentials next to it (`withoutSecret`
-carries it through) -- it isn't bound to this host's cipher key, and a restore that dropped it would
-quietly start gating paths the original didn't.
+Patterns use one wildcard only -- `*` matches within one path segment, except that a trailing `/*` means the whole folder at any depth, the folder itself included (`/ext/*` covers `/ext` and `/ext/api/widget/123.js`). There is deliberately no `**` and no help text on the page (both the user's call, 2026-10-27: `**` only confused); `normalize` folds any run of stars into one. They are
+matched by the reverse proxy, not the portal (`tunnelForPath` in its `auth_exceptions.go`).
+`AuthExceptions` (`domain/`, alongside `DnsLabelValidator`/`RedirectUrlValidator`) owns tidying and
+validation: rows without an address are dropped, and rejected are a pattern that isn't rooted at `/`,
+one over 200 characters, one containing a space or control character, the same one twice, and `/` or
+`/*`, which would hide the server's real method in the list of exceptions. Capped at 20 entries so
+one Server can't bloat every agent's tunnel poll.
+
+`WebAuthMigration` turns the older `authExemptPaths` (a list of open patterns) into exceptions that
+are Not protected, in servers.json as well as in an older configuration export.
 
 **Migrating an existing install**: `WebAuthMigration` rewrites the legacy `ssoProtected` boolean
 into `authMethod` (`true` → `SSO`, `false` → `NONE`, preserving behaviour exactly rather than

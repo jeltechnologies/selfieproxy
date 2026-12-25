@@ -27,6 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import online.selfieproxy.portal.config.BoringProxyProperties;
+import online.selfieproxy.portal.domain.AuthException;
 import online.selfieproxy.portal.domain.BackupManifest;
 import online.selfieproxy.portal.domain.BackupService;
 import online.selfieproxy.portal.domain.DomainService;
@@ -357,6 +358,18 @@ public class BackupController {
 			}
 			if (server.hasWeb() && server.web().authMethodOrDefault() == WebAuthMethod.TOKEN) {
 				statuses.add(new CredentialStatus("Web token", BackupService.isStagedCredential(server.web().tokenValue())));
+			}
+			if (server.hasWeb()) {
+				for (AuthException exception : server.web().authExceptionsOrEmpty()) {
+					if (exception.authMethodOrDefault() == WebAuthMethod.BASIC) {
+						statuses.add(new CredentialStatus("Web basic authentication password of " + exception.path(),
+								BackupService.isStagedCredential(exception.basicPassword())));
+					}
+					if (exception.authMethodOrDefault() == WebAuthMethod.TOKEN) {
+						statuses.add(new CredentialStatus("Web token of " + exception.path(),
+								BackupService.isStagedCredential(exception.tokenValue())));
+					}
+				}
 			}
 			if (server.hasTerminal()) {
 				statuses.add(new CredentialStatus("Terminal password", BackupService.isStagedCredential(server.terminal().encryptedSecret())));

@@ -423,10 +423,11 @@ func (a *Api) CreateTunnel(tokenData TokenData, params url.Values) (*Tunnel, err
 		tokenHeader = params.Get("token-header")
 	}
 
-	// Newline-separated URL path patterns exempt from whichever gate above is set. Not
-	// gated on any of the *-protect flags: the same list applies to single sign on and to
-	// both credential gates, and a tunnel with no gate at all simply never consults it.
-	authExemptPaths := params.Get("auth-exempt-paths")
+	// URL paths with a gate of their own, see authException.
+	authExceptions := params.Get("auth-exceptions")
+	if _, err := parseAuthExceptions(authExceptions); err != nil {
+		return nil, err
+	}
 
 	tlsTerm := params.Get("tls-termination")
 	if tlsTerm != "server" && tlsTerm != "client" && tlsTerm != "passthrough" && tlsTerm != "client-tls" && tlsTerm != "server-tls" {
@@ -461,7 +462,7 @@ func (a *Api) CreateTunnel(tokenData TokenData, params url.Values) (*Tunnel, err
 		AuthPassword:     password,
 		AuthTokenHeader:  tokenHeader,
 		AuthTokenValue:   tokenValue,
-		AuthExemptPaths:  authExemptPaths,
+		AuthExceptions:   authExceptions,
 		TlsTermination:   tlsTerm,
 		SsoProtected:     ssoProtect,
 		SsoGroups:        ssoGroups,

@@ -2,6 +2,7 @@ package online.selfieproxy.portal.web;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +26,8 @@ import online.selfieproxy.portal.boringproxy.BoringProxyClient;
 import online.selfieproxy.portal.boringproxy.dto.TunnelDto;
 import online.selfieproxy.portal.config.BoringProxyProperties;
 import online.selfieproxy.portal.config.ThisServerAgentProperties;
-import online.selfieproxy.portal.domain.AuthExemptPaths;
+import online.selfieproxy.portal.domain.AuthException;
+import online.selfieproxy.portal.domain.AuthExceptions;
 import online.selfieproxy.portal.domain.ServerProtocol;
 import online.selfieproxy.portal.domain.DnsLabelValidator;
 import online.selfieproxy.portal.domain.DomainService;
@@ -44,6 +46,7 @@ import online.selfieproxy.portal.domain.RemoteDesktopProtocol;
 import online.selfieproxy.portal.domain.TerminalConfig;
 import online.selfieproxy.portal.domain.TunnelMapper;
 import online.selfieproxy.portal.domain.TunnelRepairService;
+import online.selfieproxy.portal.domain.WebAuth;
 import online.selfieproxy.portal.domain.WebAuthMethod;
 import online.selfieproxy.portal.domain.WebConfig;
 import online.selfieproxy.portal.security.NetworkServiceCredentialCipher;
@@ -156,6 +159,7 @@ public class ServerController {
 			model.addAttribute("server", server);
 			model.addAttribute("isNew", true);
 			model.addAttribute("errors", errors);
+			model.addAttribute("originalPaths", originalPaths(form));
 			model.addAttribute("domains", domainService.allDomains());
 			model.addAttribute("homelabs", homelabs());
 			model.addAttribute("homelabOnline", agentStatusService.onlineByAgentName());
@@ -185,20 +189,75 @@ public class ServerController {
 		model.addAttribute("loginPages", loginPageStore.list());
 	}
 
-	private List<String> userGroups(ServerForm form, WebConfig previousWeb) {
-		if (!enabled(form.webGroupsShown())) {
-			return previousWeb == null ? null : previousWeb.groups();
-		}
-		List<String> selected = form.webGroups() == null ? List.of() : form.webGroups();
-		List<UserGroupDto> known = userGroups();
-		// One may have been removed while this page was open.
-		return known == null ? selected
-				: selected.stream().filter(id -> known.stream().anyMatch(group -> group.id().equals(id))).toList();
+	/** What the paths of the exceptions were before editing, for the page shown again after an error: it finds the stored passwords by it. */
+	private static Map<String, String> originalPaths(ServerForm form) {
+		Map<String, String> result = new HashMap<>();
+		submittedExceptions(form).stream()
+				.filter(exception -> exception.originalPath() != null)
+				.forEach(exception -> result.putIfAbsent(AuthExceptions.normalize(exception.path()), exception.originalPath()));
+		return result;
 	}
 
-	/** Null, the Default login page, if it was removed while this page was open. */
-	private String loginPageId(ServerForm form) {
-		return loginPageStore.find(form.webLoginPageId()) == null ? null : form.webLoginPageId();
+	/** Without the rows that were removed or left blank. */
+	private static List<WebAuthForm> submittedExceptions(ServerForm form) {
+		return form.webAuthExceptions() == null ? List.of() : form.webAuthExceptions().stream()
+				.filter(exception -> exception != null && AuthExceptions.normalize(exception.path()) != null)
+				.toList();
+	}
+
+	/**
+	 * Only the credentials of the selected method are kept. Switching away from a method and saving
+	 * deliberately discards its credential rather than parking it: leaving a stale secret in
+	 * servers.json for a gate that's no longer active is exactly the kind of thing an admin would
+	 * never think to clean up. User groups and login page are no secrets and stay.
+	 *
+	 * @param previous   what was stored, null if there was nothing: a blank password or token keeps that one
+	 * @param groupsShown whether the page could show the user groups
+	 * @param knownGroups null if they can't be read
+	 */
+	private AuthException toAuth(WebAuthForm form, WebAuth previous, boolean groupsShown, List<UserGroupDto> knownGroups) {
+		WebAuthMethod method = form.method() != null ? form.method() : WebAuthMethod.SSO;
+		boolean basic = method == WebAuthMethod.BASIC;
+		boolean token = method == WebAuthMethod.TOKEN;
+		List<String> groups;
+		if (groupsShown) {
+			List<String> selected = form.groups() == null ? List.of() : form.groups();
+			// One may have been removed while this page was open.
+			groups = knownGroups == null ? selected
+					: selected.stream().filter(id -> knownGroups.stream().anyMatch(group -> group.id().equals(id))).toList();
+		} else {
+			groups = previous == null ? null : previous.groupsOrEmpty();
+		}
+		return new AuthException(AuthExceptions.normalize(form.path()), method,
+				basic ? blankToNull(form.basicUsername()) : null,
+				basic ? resolveSecret(form.basicPassword(), previous == null ? null : previous.basicPassword()) : null,
+				token ? blankToNull(form.tokenHeaderName()) : null,
+				token ? resolveSecret(form.tokenValue(), previous == null ? null : previous.tokenValue()) : null,
+				groups,
+				// Null, the Default login page, if it was removed while this page was open.
+				loginPageStore.find(form.loginPageId()) == null ? null : form.loginPageId(),
+				blankToNull(form.loginPageName()));
+	}
+
+	private WebConfig toWeb(ServerForm form, WebConfig previous) {
+		boolean groupsShown = enabled(form.webGroupsShown());
+		List<UserGroupDto> knownGroups = groupsShown ? userGroups() : null;
+		WebAuthForm submitted = form.webAuth() != null ? form.webAuth()
+				: new WebAuthForm(null, null, null, null, null, null, null, null, null, null);
+		AuthException auth = toAuth(submitted, previous, groupsShown, knownGroups);
+		List<AuthException> exceptions = submittedExceptions(form).stream()
+				.map(exception -> toAuth(exception, previousException(previous, exception.originalPath()), groupsShown, knownGroups))
+				.toList();
+		return new WebConfig(form.webProtocol() != null ? form.webProtocol() : Protocol.HTTPS,
+				form.webPort() != null ? form.webPort() : 0, auth.authMethod(),
+				auth.basicUsername(), auth.basicPassword(), auth.tokenHeaderName(), auth.tokenValue(), exceptions,
+				auth.groups(), auth.loginPageId(), auth.loginPageName());
+	}
+
+	private static AuthException previousException(WebConfig previous, String path) {
+		return previous == null ? null : previous.authExceptionsOrEmpty().stream()
+				.filter(exception -> exception.path().equals(path))
+				.findFirst().orElse(null);
 	}
 
 	private void rememberDefaults(Server server) {
@@ -217,6 +276,7 @@ public class ServerController {
 			model.addAttribute("server", server);
 			model.addAttribute("isNew", false);
 			model.addAttribute("errors", errors);
+			model.addAttribute("originalPaths", originalPaths(form));
 			model.addAttribute("domains", domainService.allDomains());
 			model.addAttribute("homelabs", homelabs());
 			model.addAttribute("homelabOnline", agentStatusService.onlineByAgentName());
@@ -371,37 +431,7 @@ public class ServerController {
 			}
 		}
 
-		WebConfig web;
-		if (enabled(form.webEnabled())) {
-			// Unlike the other three protocols, this branch used to ignore `existing` entirely --
-			// it now has credentials to carry forward, so it needs the same blank-means-unchanged
-			// treatment Terminal/Remote Desktop already get.
-			WebConfig previousWeb = existing != null ? existing.web() : null;
-			WebAuthMethod authMethod = form.webAuthMethod() != null ? form.webAuthMethod() : WebAuthMethod.SSO;
-			// Only the selected method's credentials are kept. Switching away from a method and
-			// saving deliberately discards its credential rather than parking it: leaving a stale
-			// secret in servers.json for a gate that's no longer active is exactly the kind of
-			// thing an admin would never think to clean up.
-			String basicUsername = authMethod == WebAuthMethod.BASIC ? blankToNull(form.webBasicUsername()) : null;
-			String basicPassword = authMethod == WebAuthMethod.BASIC
-					? resolveSecret(form.webBasicPassword(), previousWeb != null ? previousWeb.basicPassword() : null)
-					: null;
-			String tokenHeaderName = authMethod == WebAuthMethod.TOKEN ? blankToNull(form.webTokenHeaderName()) : null;
-			String tokenValue = authMethod == WebAuthMethod.TOKEN
-					? resolveSecret(form.webTokenValue(), previousWeb != null ? previousWeb.tokenValue() : null)
-					: null;
-			// Deliberately not conditioned on authMethod, unlike the credentials above: an
-			// exception is a path, not a secret, and means the same thing under every gate --
-			// discarding it on a switch to another method (or to NONE and back while testing
-			// something) would lose work the admin has no reason to expect to be method-specific.
-			List<String> exemptPaths = AuthExemptPaths.parse(form.webAuthExemptPaths());
-			web = new WebConfig(form.webProtocol() != null ? form.webProtocol() : Protocol.HTTPS,
-					form.webPort() != null ? form.webPort() : 0, authMethod,
-					basicUsername, basicPassword, tokenHeaderName, tokenValue, exemptPaths, userGroups(form, previousWeb),
-					loginPageId(form), blankToNull(form.webLoginPageName()));
-		} else {
-			web = null;
-		}
+		WebConfig web = enabled(form.webEnabled()) ? toWeb(form, existing != null ? existing.web() : null) : null;
 
 		TerminalConfig terminal;
 		if (enabled(form.terminalEnabled())) {
@@ -462,48 +492,35 @@ public class ServerController {
 	/**
 	 * The credentials are checked against the already-resolved WebConfig rather than the raw form,
 	 * so a blank field on an edit that kept a stored credential passes -- resolveSecret has already
-	 * carried the previous value forward by this point.
+	 * carried the previous value forward by this point. where is empty for the server itself, and
+	 * names the address for an exception.
 	 */
-	private void validateWebAuth(WebConfig web, List<String> errors) {
-		if (web.loginPageName() != null && web.loginPageName().length() > WebConfig.LOGIN_PAGE_NAME_MAX_LENGTH) {
-			errors.add("The name on the login page can be at most " + WebConfig.LOGIN_PAGE_NAME_MAX_LENGTH + " characters.");
+	private void validateWebAuth(WebAuth auth, String where, List<String> errors) {
+		if (auth.loginPageName() != null && auth.loginPageName().length() > WebConfig.LOGIN_PAGE_NAME_MAX_LENGTH) {
+			errors.add("The name on the login page" + where + " can be at most " + WebConfig.LOGIN_PAGE_NAME_MAX_LENGTH + " characters.");
 		}
-		if (web.authMethodOrDefault() == WebAuthMethod.BASIC) {
-			if (web.basicUsername() == null) {
-				errors.add("Enter a user name for basic authentication.");
+		if (auth.authMethodOrDefault() == WebAuthMethod.BASIC) {
+			if (auth.basicUsername() == null) {
+				errors.add("Enter a user name for basic authentication" + where + ".");
 			}
-			if (web.basicPassword() == null) {
-				errors.add("Enter a password for basic authentication.");
+			if (auth.basicPassword() == null) {
+				errors.add("Enter a password for basic authentication" + where + ".");
 			}
 		}
-		if (web.authMethodOrDefault() == WebAuthMethod.TOKEN) {
+		if (auth.authMethodOrDefault() == WebAuthMethod.TOKEN) {
 			// The header name is required rather than quietly defaulting to Authorization: the
 			// admin has to hand the exact header to whoever configures the client, so leaving it
 			// implicit here just moves the guesswork somewhere it can't be checked. The form
 			// pre-fills "Authorization" so the common case is still a single field to fill in.
-			if (web.tokenHeaderName() == null) {
-				errors.add("Enter a header name for token header authentication.");
-			} else if (!isHttpHeaderName(web.tokenHeaderName())) {
-				errors.add("Header name can only contain letters, numbers, and the characters !#$%&'*+-.^_`|~");
+			if (auth.tokenHeaderName() == null) {
+				errors.add("Enter a header name for token header authentication" + where + ".");
+			} else if (!isHttpHeaderName(auth.tokenHeaderName())) {
+				errors.add("Header name" + where + " can only contain letters, numbers, and the characters !#$%&'*+-.^_`|~");
 			}
-			if (web.tokenValue() == null) {
-				errors.add("Enter a token for token header authentication.");
+			if (auth.tokenValue() == null) {
+				errors.add("Enter a token for token header authentication" + where + ".");
 			}
 		}
-	}
-
-	/**
-	 * Checked against the already-parsed list rather than the raw textarea, so the messages name
-	 * exactly the patterns that will be stored. Skipped entirely under NONE: the list is still kept
-	 * in servers.json (see toServer) but never sent to boringproxy, so nothing it says can be wrong
-	 * yet -- rejecting a save over a pattern that currently does nothing would just block an admin
-	 * mid-way through switching a Server back on.
-	 */
-	private void validateAuthExemptPaths(WebConfig web, List<String> errors) {
-		if (web.authMethodOrDefault() == WebAuthMethod.NONE) {
-			return;
-		}
-		errors.addAll(AuthExemptPaths.validate(web.authExemptPathsOrEmpty()));
 	}
 
 	/** RFC 9110's `token` production -- the only thing that can legally name a header. */
@@ -600,8 +617,10 @@ public class ServerController {
 
 		if (server.hasWeb()) {
 			validatePortRange(server.web().port(), "Homelab server port", errors);
-			validateWebAuth(server.web(), errors);
-			validateAuthExemptPaths(server.web(), errors);
+			validateWebAuth(server.web(), "", errors);
+			List<AuthException> exceptions = server.web().authExceptionsOrEmpty();
+			errors.addAll(AuthExceptions.validate(exceptions.stream().map(AuthException::path).toList()));
+			exceptions.forEach(exception -> validateWebAuth(exception, " for \"" + exception.path() + "\"", errors));
 		}
 		if (server.hasTerminal()) {
 			validatePortRange(server.terminal().port(), "Homelab server port", errors);
