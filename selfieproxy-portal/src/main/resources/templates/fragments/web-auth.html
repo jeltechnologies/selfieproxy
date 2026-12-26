@@ -48,19 +48,18 @@
 	</div>
 
 	<div class="auth-method-fields" data-method="TOKEN" th:fragment="token(name, auth)">
-		<p class="muted" th:if="${name == 'webAuth.'}">
-			The client sends this token on every request. Either the token on its own or
-			the <code>Bearer &lt;token&gt;</code> form is accepted, so it works with clients
-			that add the prefix themselves and with those that don't.
+		<p class="muted" th:if="${name == 'webAuth.' and (auth == null or auth.customTokenHeader() == null)}">
+			Accepted in the <code>X-API-Key</code> header or as <code>Authorization: Bearer</code>.
 		</p>
 		<div class="field-row">
-			<div class="field">
+			<!--/* Only for a header chosen before API keys had fixed headers. */-->
+			<div class="field" th:if="${auth != null and auth.customTokenHeader() != null}">
 				<label th:for="${name + 'tokenHeaderName'}">Header name</label>
 				<input type="text" th:id="${name + 'tokenHeaderName'}" th:name="${name + 'tokenHeaderName'}"
-					   th:value="${auth != null and auth.tokenHeaderName() != null ? auth.tokenHeaderName() : 'Authorization'}">
+					   th:value="${auth.customTokenHeader()}">
 			</div>
 			<div class="field">
-				<label th:for="${name + 'tokenValue'}">Token</label>
+				<label th:for="${name + 'tokenValue'}">API key</label>
 				<input type="password" th:id="${name + 'tokenValue'}" th:name="${name + 'tokenValue'}"
 					   th:attr="data-stored=${auth != null and auth.tokenValue() != null} ? 'true' : 'false'"
 					   th:placeholder="${auth != null and auth.tokenValue() != null} ? '••••••••'">
@@ -84,7 +83,7 @@
 						th:with="method=${auth != null ? auth.authMethodOrDefault().name() : 'NONE'}">
 					<option value="SSO" th:selected="${method == 'SSO'}">Selfie Proxy login</option>
 					<option value="BASIC" th:selected="${method == 'BASIC'}">Basic authentication</option>
-					<option value="TOKEN" th:selected="${method == 'TOKEN'}">Token header</option>
+					<option value="TOKEN" th:selected="${method == 'TOKEN'}">API key</option>
 					<option value="NONE" th:selected="${method == 'NONE'}">Not protected</option>
 				</select>
 			</div>

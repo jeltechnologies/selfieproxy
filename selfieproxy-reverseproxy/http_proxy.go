@@ -250,29 +250,35 @@ func checkTunnelAuth(w http.ResponseWriter, r *http.Request, tunnel Tunnel) bool
 	}
 
 	if tunnel.AuthTokenValue != "" {
-		header := tunnel.AuthTokenHeader
-		if header == "" {
-			header = "Authorization"
+		headers := []string{"X-API-Key", "Authorization"}
+		if tunnel.AuthTokenHeader != "" {
+			headers = []string{tunnel.AuthTokenHeader}
 		}
 
-		// Accept the bare token as well as the "Bearer <token>" form. Camunda's AI Agent
-		// and MCP Remote Client connectors both send an API key as
-		// "Authorization: Bearer <key>", while a custom header (X-Api-Key and friends) is
-		// conventionally the raw value -- accepting both means either configuration works
-		// without the admin having to know which one their client uses. Deliberately no
-		// WWW-Authenticate header: a "Basic" challenge would send a browser into a native
-		// password prompt this method has no answer for, and a bare "Bearer" challenge
-		// makes a spec-compliant MCP client start an OAuth discovery round trip that this
-		// static-token gate cannot complete.
-		presented := r.Header.Get(header)
-		bareOk := secureEqual(presented, tunnel.AuthTokenValue)
-		bearerOk := secureEqual(presented, "Bearer "+tunnel.AuthTokenValue)
-		if !bareOk && !bearerOk {
-			w.WriteHeader(http.StatusUnauthorized)
-			return false
+		// Accept the bare key as well as the "Bearer <key>" form in every header. Camunda's
+		// AI Agent and MCP Remote Client connectors both send an API key as
+		// "Authorization: Bearer <key>", while X-API-Key conventionally has the raw value.
+		// Deliberately no WWW-Authenticate header: a "Basic" challenge would send a browser
+		// into a native password prompt this method has no answer for, and a bare "Bearer"
+		// challenge makes a spec-compliant MCP client start an OAuth discovery round trip
+		// that this static-key gate cannot complete.
+		//
+		// Only a header with the right key is removed: the other one may hold a credential
+		// of the server behind the tunnel.
+		authorized := false
+		for _, header := range headers {
+			presented := r.Header.Get(header)
+			bareOk := secureEqual(presented, tunnel.AuthTokenValue)
+			bearerOk := secureEqual(presented, "Bearer "+tunnel.AuthTokenValue)
+			if bareOk || bearerOk {
+				r.Header.Del(header)
+				authorized = true
+			}
 		}
-		r.Header.Del(header)
-		return true
+		if !authorized {
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+		return authorized
 	}
 
 	return true

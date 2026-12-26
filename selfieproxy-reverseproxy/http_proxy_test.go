@@ -74,7 +74,7 @@ func TestBasicAuth(t *testing.T) {
 	}
 }
 
-func TestTokenHeaderAuth(t *testing.T) {
+func TestApiKeyAuth(t *testing.T) {
 	tunnel := Tunnel{AuthTokenValue: "tok_abc123"}
 
 	tests := []struct {
@@ -90,7 +90,9 @@ func TestTokenHeaderAuth(t *testing.T) {
 		{name: "wrong token", header: "Authorization", value: "Bearer nope"},
 		{name: "empty prefix only", header: "Authorization", value: "Bearer "},
 		{name: "no header at all", header: "", value: ""},
-		{name: "right value, wrong header", header: "X-Api-Key", value: "tok_abc123"},
+		{name: "X-API-Key", header: "X-API-Key", value: "tok_abc123", wantPass: true},
+		{name: "wrong key in X-API-Key", header: "X-API-Key", value: "nope"},
+		{name: "right value, wrong header", header: "X-Token", value: "tok_abc123"},
 	}
 
 	for _, tc := range tests {
@@ -102,7 +104,7 @@ func TestTokenHeaderAuth(t *testing.T) {
 				t.Fatalf("checkTunnelAuth = %v, want %v", got, tc.wantPass)
 			}
 			if tc.wantPass {
-				if r.Header.Get("Authorization") != "" {
+				if r.Header.Get(tc.header) != "" {
 					t.Error("the matched header must be stripped before forwarding")
 				}
 				return
@@ -119,20 +121,38 @@ func TestTokenHeaderAuth(t *testing.T) {
 	}
 }
 
-func TestTokenHeaderAuthWithCustomHeaderName(t *testing.T) {
-	tunnel := Tunnel{AuthTokenHeader: "X-Api-Key", AuthTokenValue: "tok_abc123"}
+func TestOnlyTheHeaderWithTheApiKeyIsRemoved(t *testing.T) {
+	tunnel := Tunnel{AuthTokenValue: "key"}
+	for _, tc := range []struct{ apiKey, authorization, wantApiKey, wantAuthorization string }{
+		{"key", "Bearer backend", "", "Bearer backend"},
+		{"backend", "Bearer key", "backend", ""},
+		{"key", "Bearer key", "", ""},
+	} {
+		r := request("X-API-Key", tc.apiKey)
+		r.Header.Set("Authorization", tc.authorization)
+		if !checkTunnelAuth(httptest.NewRecorder(), r, tunnel) {
+			t.Fatalf("%+v must pass", tc)
+		}
+		if r.Header.Get("X-API-Key") != tc.wantApiKey || r.Header.Get("Authorization") != tc.wantAuthorization {
+			t.Errorf("%+v: forwarded %v", tc, r.Header)
+		}
+	}
+}
 
-	r := request("X-Api-Key", "tok_abc123")
+func TestTokenHeaderAuthWithCustomHeaderName(t *testing.T) {
+	tunnel := Tunnel{AuthTokenHeader: "X-Token", AuthTokenValue: "tok_abc123"}
+
+	r := request("X-Token", "tok_abc123")
 	if !checkTunnelAuth(httptest.NewRecorder(), r, tunnel) {
 		t.Fatal("a matching custom header must pass")
 	}
-	if r.Header.Get("X-Api-Key") != "" {
+	if r.Header.Get("X-Token") != "" {
 		t.Error("the custom header must be stripped before forwarding")
 	}
 
 	// The backend may well do its own Authorization-based auth; the edge gate owns only
 	// the header it was configured with and must leave the rest untouched.
-	r = request("X-Api-Key", "tok_abc123")
+	r = request("X-Token", "tok_abc123")
 	r.Header.Set("Authorization", "Bearer backend-own-token")
 	if !checkTunnelAuth(httptest.NewRecorder(), r, tunnel) {
 		t.Fatal("a matching custom header must pass")

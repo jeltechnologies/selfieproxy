@@ -428,13 +428,16 @@ for a new Server (`ServerController.newServer`):
    and its name on it (`WebConfig.loginPageName`, null = the server's subdomain, or its domain without one); see "Login pages and languages".
    Neither is ever sent to boringproxy, so changing them never recreates the tunnel.
 2. **Protected with basic authentication** (`BASIC`) -- Username + Password.
-3. **Protected with token header** (`TOKEN`) -- Header name + Token.
+3. **Protected with API key** (`TOKEN`) -- API key, accepted in both `X-API-Key` and `Authorization: Bearer`.
+   Until 2026-12-26 this was called token header and had a mandatory Header name; internally it is still
+   token, so servers.json and exports needed no migration. A stored header other than those two
+   (`WebAuth.customTokenHeader`) stays the only one accepted, and only then is Header name shown.
 4. **Not protected** (`NONE`).
 
 The point of 2 and 3 is that single sign on answers an unauthenticated request with a **302 to the
 identity provider**, which a browser follows and an API client cannot -- so a REST service used to
 have to choose between being unusable by its own clients and being wide open. Which one to reach
-for: Basic is understood by Camunda's REST and MCP Remote Client connectors; the token header is
+for: Basic is understood by Camunda's REST and MCP Remote Client connectors; the API key is
 the only one *every* Camunda connector accepts, since its AI Agent connector (the OpenAI-compatible
 provider used for a local Ollama) has no Basic mode, only a static API key it sends as
 `Authorization: Bearer <key>`. Camunda's A2A Client connector is a non-starter for any of these at
@@ -447,12 +450,9 @@ deliberately shows nothing at all for `SSO` or `NONE` -- single sign on is the o
 "Not protected" warning on every open Server is noise on a list where being open is a perfectly
 normal, deliberate choice.
 
-Both fields of whichever credential method is selected are mandatory -- Basic needs a username and
-a password, token needs a header name and a token (`ServerController.validateWebAuth`, mirrored
-client-side by `edit-server.js`'s `toggleAuthFields` toggling `required`). The header name is
-required rather than quietly defaulting to `Authorization`, since the admin has to hand the exact
-header to whoever configures the client; the form pre-fills `Authorization` as a real value so the
-common case is still one field to fill. Two things the `required` toggle has to account for: an
+The credentials of whichever method is selected are mandatory -- Basic needs a username and
+a password, API key needs a key (`ServerController.validateWebAuth`, mirrored
+client-side by `edit-server.js`'s `toggleAuthFields` toggling `required`). Two things the `required` toggle has to account for: an
 already-stored credential renders blank behind its decoy placeholder and means "keep the current
 one", so it is never marked required; and the whole group is released when the Web row itself is
 unchecked, because a required field inside a `display:none` container makes the form unsubmittable
@@ -470,17 +470,18 @@ blank-means-unchanged / `••••••••` decoy-placeholder convention 
 manual configuration export (`Server.withoutSecrets`) for the same reason -- the ciphertext is
 bound to this host's key. Only a homelab agent's automatic copy carries them, re-encrypted to that
 agent's own age key (see "Backup and restore"). `TunnelMapper` is the one place they're decrypted,
-since boringproxy compares them as plaintext. The token is matched against either the bare value or
-the `Bearer <token>` form, so a client that adds the prefix itself and one that doesn't both work,
-and the matched header is stripped before the request is forwarded to the homelab (the agent's own
-hop to an `HTTP` backend is cleartext, and the backend has no use for it).
+since boringproxy compares them as plaintext. The key is matched against either the bare value or
+the `Bearer <key>` form, so a client that adds the prefix itself and one that doesn't both work,
+and the header that held the key is always stripped before the request is forwarded to the homelab (the agent's
+own hop to an `HTTP` backend is cleartext, and the backend has no use for it), without a setting for
+it (user's call). A different credential in the other header is passed on.
 
 **Exceptions for certain addresses** (the **Exceptions** disclosure at the bottom of the radio
 group, `<details class="disclosure">` in `edit-server.html`, collapsed unless there are any): each is
 a URL path pattern with **an authentication method of its own**, chosen from the same four and with
 the same settings as the server's (`AuthException`; it and `WebConfig` share the `WebAuth` interface,
 and `fragments/web-auth.html` renders the fields for both). It works in every direction: an open
-login page or health check on a protected server, a token for `/api/*` next to the Selfie Proxy login,
+login page or health check on a protected server, an API key for `/api/*` next to the Selfie Proxy login,
 or a protected `/admin/*` on a server that is **Not protected** (until 2026-12-25 an exception was
 always open, and hidden under Not protected).
 - An exception replaces the server's method completely; nothing is inherited. A Selfie Proxy login

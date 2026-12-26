@@ -113,7 +113,7 @@
 							<label class="auth-method-option">
 								<input type="radio" name="webAuth.method" id="webAuthToken" value="TOKEN"
 									   th:checked="${server.hasWeb() and auth.authMethodOrDefault().name() == 'TOKEN'}">
-								Protected with token header
+								Protected with API key
 							</label>
 							<th:block th:replace="~{fragments/web-auth :: token('webAuth.', ${auth})}"></th:block>
 						</div>

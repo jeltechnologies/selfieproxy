@@ -231,7 +231,7 @@ public class ServerController {
 		return new AuthException(AuthExceptions.normalize(form.path()), method,
 				basic ? blankToNull(form.basicUsername()) : null,
 				basic ? resolveSecret(form.basicPassword(), previous == null ? null : previous.basicPassword()) : null,
-				token ? blankToNull(form.tokenHeaderName()) : null,
+				token ? WebAuth.customTokenHeader(blankToNull(form.tokenHeaderName())) : null,
 				token ? resolveSecret(form.tokenValue(), previous == null ? null : previous.tokenValue()) : null,
 				groups,
 				// Null, the Default login page, if it was removed while this page was open.
@@ -508,17 +508,11 @@ public class ServerController {
 			}
 		}
 		if (auth.authMethodOrDefault() == WebAuthMethod.TOKEN) {
-			// The header name is required rather than quietly defaulting to Authorization: the
-			// admin has to hand the exact header to whoever configures the client, so leaving it
-			// implicit here just moves the guesswork somewhere it can't be checked. The form
-			// pre-fills "Authorization" so the common case is still a single field to fill in.
-			if (auth.tokenHeaderName() == null) {
-				errors.add("Enter a header name for token header authentication" + where + ".");
-			} else if (!isHttpHeaderName(auth.tokenHeaderName())) {
+			if (auth.tokenHeaderName() != null && !isHttpHeaderName(auth.tokenHeaderName())) {
 				errors.add("Header name" + where + " can only contain letters, numbers, and the characters !#$%&'*+-.^_`|~");
 			}
 			if (auth.tokenValue() == null) {
-				errors.add("Enter a token for token header authentication" + where + ".");
+				errors.add("Enter an API key" + where + ".");
 			}
 		}
 	}

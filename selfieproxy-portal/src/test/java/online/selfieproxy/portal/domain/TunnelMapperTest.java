@@ -45,6 +45,7 @@ class TunnelMapperTest {
 				new AuthException("/sso/*", WebAuthMethod.SSO, "u", secret, "X-Key", secret, List.of("g1", "g2"), "page", "Name"),
 				new AuthException("/basic/*", WebAuthMethod.BASIC, "u", secret, "X-Key", secret, List.of("g1"), null, null),
 				new AuthException("/token/*", WebAuthMethod.TOKEN, "u", secret, "X-Key", secret, List.of("g1"), null, null),
+				new AuthException("/key/*", WebAuthMethod.TOKEN, null, null, "authorization", secret, null, null, null),
 				new AuthException("/lost/*", WebAuthMethod.TOKEN, null, null, null, null, null, null, null));
 		for (WebAuthMethod method : List.of(WebAuthMethod.SSO, WebAuthMethod.NONE)) {
 			assertEquals("""
@@ -52,8 +53,21 @@ class TunnelMapperTest {
 					{"path":"/sso/*","method":"sso","sso_groups":"g1\\ng2"},\
 					{"path":"/basic/*","method":"basic","username":"u","password":"s3cret"},\
 					{"path":"/token/*","method":"token","token_header":"X-Key","token_value":"s3cret"},\
+					{"path":"/key/*","method":"token","token_value":"s3cret"},\
 					{"path":"/lost/*","method":"token"}]""",
 					mapper().tunnelPlans(serverWith(method, exceptions), "admin").get(ServerProtocol.WEB).request().authExceptions());
+		}
+	}
+
+	@Test
+	void onlyAnUnusualApiKeyHeaderReachesTheWebTunnel() {
+		String secret = cipher().encrypt("s3cret");
+		for (String header : new String[] {null, "Authorization", "X-Api-Key", "X-Token"}) {
+			Server server = new Server("a", "example.com", "home", "127.0.0.1",
+					new WebConfig(Protocol.HTTPS, 443, WebAuthMethod.TOKEN, null, null, header, secret, null), null, null, null);
+			var request = mapper().tunnelPlans(server, "admin").get(ServerProtocol.WEB).request();
+			assertEquals("X-Token".equals(header) ? "X-Token" : null, request.tokenHeader());
+			assertEquals("s3cret", request.tokenValue());
 		}
 	}
 

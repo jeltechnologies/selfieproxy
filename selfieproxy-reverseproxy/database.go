@@ -76,8 +76,8 @@ type Tunnel struct {
 	AuthPassword string `json:"auth_password"`
 	// AuthTokenValue is the machine-usable alternative to SsoProtected: a static shared
 	// secret presented in a header, for an API client that can't follow the single
-	// sign on gate's 302. AuthTokenHeader names the header to read it from, defaulting
-	// to Authorization when empty. See checkTunnelAuth in http_proxy.go.
+	// sign on gate's 302. AuthTokenHeader names the only header to read it from;
+	// when empty, both X-API-Key and Authorization are accepted. See checkTunnelAuth in http_proxy.go.
 	AuthTokenHeader string `json:"auth_token_header"`
 	AuthTokenValue  string `json:"auth_token_value"`
 	// AuthExceptions gives certain URL paths a gate of their own instead of the one above: a

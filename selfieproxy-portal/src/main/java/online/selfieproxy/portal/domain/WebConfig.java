@@ -14,8 +14,8 @@ import java.util.stream.Stream;
  * @param authMethod      which of the four gates protects this Server, never null once stored -- see {@link WebAuthMigration} for how pre-existing records acquired one
  * @param basicUsername   Basic username, null unless authMethod is {@link WebAuthMethod#BASIC}
  * @param basicPassword   Basic password, encrypted with NetworkServiceCredentialCipher exactly like a Terminal/RemoteDesktop secret
- * @param tokenHeaderName header carrying the static token, null meaning {@code Authorization} -- see checkTunnelAuth in the reverse proxy's http_proxy.go
- * @param tokenValue      the static token itself, encrypted at rest alongside basicPassword
+ * @param tokenHeaderName the only header the API key is accepted in, null for the usual ones -- see {@link WebAuth#customTokenHeader}
+ * @param tokenValue      the API key itself, encrypted at rest alongside basicPassword
  * @param authExceptions  addresses with an authentication method of their own, null or empty meaning "no exceptions"
  * @param groups          ids of the user groups that may use this Server under {@link WebAuthMethod#SSO}, null or empty meaning only the admin -- see {@link #groupsOrEmpty()}
  * @param loginPageId     the LoginPage shown under {@link WebAuthMethod#SSO}, null or one that no longer exists meaning the Default login page -- read from servers.json by selfieproxy-identity-provider's LoginPages, never sent to boringproxy
@@ -88,11 +88,6 @@ public record WebConfig(
 	/** Kept when the admin selects another method for the Server: they don't depend on it. */
 	public List<AuthException> authExceptionsOrEmpty() {
 		return authExceptions == null ? List.of() : authExceptions;
-	}
-
-	/** The header the token is presented in -- boringproxy applies the same default, this just keeps the UI honest. */
-	public String tokenHeaderNameOrDefault() {
-		return tokenHeaderName == null || tokenHeaderName.isBlank() ? "Authorization" : tokenHeaderName;
 	}
 
 	/** Same settings with every credential passed through transform, those of the exceptions too -- see Server.mapSecrets. */

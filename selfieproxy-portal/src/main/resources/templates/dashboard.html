@@ -102,7 +102,7 @@
 						<span th:if="${server.hasWeb() and server.web().authMethodOrDefault().name() == 'BASIC'}"
 							  class="status-badge status-badge-primary" title="Protected with basic authentication">Basic auth</span>
 						<span th:if="${server.hasWeb() and server.web().authMethodOrDefault().name() == 'TOKEN'}"
-							  class="status-badge status-badge-primary" title="Protected with token header">Token</span>
+							  class="status-badge status-badge-primary" title="Protected with API key">API key</span>
 					</td>
 					<td>
 						<a th:if="${server.hasTerminal()}" class="button-small connect-button"

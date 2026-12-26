@@ -20,7 +20,7 @@ public enum WebAuthMethod {
 	/** HTTP Basic. Understood by Camunda's REST and MCP Remote Client connectors, but not by its AI Agent connector. */
 	BASIC,
 
-	/** A static shared secret in a header, by default {@code Authorization: Bearer <token>}. The only method every Camunda connector accepts. */
+	/** Shown as "API key": a static shared secret in {@code X-API-Key} or {@code Authorization: Bearer <key>}. The only method every Camunda connector accepts. */
 	TOKEN,
 
 	/** Open to the internet. */

@@ -166,7 +166,7 @@ A backup can also be made at any time, for example before a big change:
 To import the backup on a new server:
 
 1. Open Settings > Import configuration and upload the ZIP.
-2. On the Servers page, fill in the passwords and tokens of your servers again.
+2. On the Servers page, fill in the passwords and API keys of your servers again.
 3. Put the new secret of each homelab in its `docker-compose.yaml` and restart the agent.
 
 ### Restore on a new server
@@ -210,7 +210,7 @@ forwarding through another reverse proxy breaks both.
 passwords of users are backed up too, so they can log in as before after a restore. The admin
 password and the homelab secrets are not backed up, for security reasons: you choose a new admin
 password when you install the new server, and each homelab gets a new secret, which you then
-update on that homelab. The passwords and tokens that were filled in on the Servers page,
+update on that homelab. The passwords and API keys that were filled in on the Servers page,
 such as the password of an SSH or Remote Desktop connection, are only in the automatic backups,
 encrypted with a key that stays in your homelab.
 

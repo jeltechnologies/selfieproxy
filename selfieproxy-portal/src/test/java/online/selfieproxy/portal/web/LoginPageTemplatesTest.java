@@ -185,6 +185,28 @@ class LoginPageTemplatesTest {
 		write("rendered.server", page);
 	}
 
+	@Test
+	void theHeaderNameIsOnlyShownForAnUnusualApiKeyHeader() throws Exception {
+		assertFalse(page("/servers/new").contains("tokenHeaderName"));
+		when(serverStore.find(any())).thenReturn(new Server("a", "example.com", "home", "127.0.0.1",
+				new WebConfig(Protocol.HTTP, 80, WebAuthMethod.TOKEN, null, null, "Authorization", "stored-cipher", List.of(
+						new AuthException("/api/*", WebAuthMethod.TOKEN, null, null, "X-Token", "stored-cipher", null, null, null))),
+				null, null, null));
+		String page = page("/servers/a.example.com/edit");
+		assertFalse(page.contains("stored-cipher"), page);
+		assertFalse(page.contains("name=\"webAuth.tokenHeaderName\""), page);
+		assertTrue(page.matches("(?s).*name=\"webAuthExceptions\\[0]\\.tokenHeaderName\"\\s+value=\"X-Token\".*"), page);
+	}
+
+	@Test
+	void anApiKeyNeedsNoHeaderNameAndIsKeptWhenLeftBlank() throws Exception {
+		when(serverStore.find(any())).thenReturn(new Server("a", "example.com", "home", "127.0.0.1",
+				new WebConfig(Protocol.HTTP, 80, WebAuthMethod.TOKEN, null, null, "Authorization", "stored", null), null, null, null));
+		Server saved = submit("/servers/a.example.com", "webAuth.method", "TOKEN", "webAuth.tokenValue", "");
+		assertEquals(null, saved.web().tokenHeaderName());
+		assertEquals("stored", saved.web().tokenValue());
+	}
+
 	private static void write(String property, String page) throws Exception {
 		if (System.getProperty(property) != null) {
 			java.nio.file.Files.writeString(java.nio.file.Path.of(System.getProperty(property)), page);

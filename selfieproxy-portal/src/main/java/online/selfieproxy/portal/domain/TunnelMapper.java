@@ -97,7 +97,7 @@ public class TunnelMapper {
 				basic ? credentials.decrypt(web.basicPassword()) : null,
 				"server", authMethod == WebAuthMethod.SSO,
 				token ? Boolean.TRUE : null,
-				token ? web.tokenHeaderName() : null,
+				token ? web.customTokenHeader() : null,
 				token ? credentials.decrypt(web.tokenValue()) : null,
 				authExceptions(web),
 				null, null, userGroups(web));
@@ -123,7 +123,7 @@ public class TunnelMapper {
 		return new TunnelException(exception.path(), method.name().toLowerCase(Locale.ROOT), userGroups(exception),
 				basic ? exception.basicUsername() : null,
 				basic ? credentials.decrypt(exception.basicPassword()) : null,
-				token ? exception.tokenHeaderName() : null,
+				token ? exception.customTokenHeader() : null,
 				token ? credentials.decrypt(exception.tokenValue()) : null);
 	}
 

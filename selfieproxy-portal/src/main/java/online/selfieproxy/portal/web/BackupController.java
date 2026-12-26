@@ -357,7 +357,7 @@ public class BackupController {
 				statuses.add(new CredentialStatus("Web basic authentication password", BackupService.isStagedCredential(server.web().basicPassword())));
 			}
 			if (server.hasWeb() && server.web().authMethodOrDefault() == WebAuthMethod.TOKEN) {
-				statuses.add(new CredentialStatus("Web token", BackupService.isStagedCredential(server.web().tokenValue())));
+				statuses.add(new CredentialStatus("Web API key", BackupService.isStagedCredential(server.web().tokenValue())));
 			}
 			if (server.hasWeb()) {
 				for (AuthException exception : server.web().authExceptionsOrEmpty()) {
@@ -366,7 +366,7 @@ public class BackupController {
 								BackupService.isStagedCredential(exception.basicPassword())));
 					}
 					if (exception.authMethodOrDefault() == WebAuthMethod.TOKEN) {
-						statuses.add(new CredentialStatus("Web token of " + exception.path(),
+						statuses.add(new CredentialStatus("Web API key of " + exception.path(),
 								BackupService.isStagedCredential(exception.tokenValue())));
 					}
 				}
