@@ -7,7 +7,7 @@
 	<main class="page">
 		<h1 th:text="${isNew} ? 'Add user' : 'Edit ' + ${originalUsername}"></h1>
 
-		<p class="warning-strong" th:if="${isAdminRow}">Warning: Remember this user name and password — there is no recovery option. Losing it means reinstalling the server and losing all your data.</p>
+		<p class="warning-strong" th:if="${isAdminRow}">Warning: Remember this user name and password — there is no recovery option. Losing it means reinstalling the server and losing all data.</p>
 
 		<ul class="errors" th:if="${errors != null and not #lists.isEmpty(errors)}">
 			<li th:each="e : ${errors}" th:text="${e}"></li>

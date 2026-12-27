@@ -515,7 +515,7 @@ func (identity *ssoIdentityClaims) mayUse(tunnel Tunnel) bool {
 
 func writeNoAccess(w http.ResponseWriter, domain string) {
 	w.Header().Set("Cache-Control", "no-store")
-	writeHtmlErrorTitled(w, http.StatusForbidden, "No access", "You don't have access to this server",
+	writeHtmlErrorTitled(w, http.StatusForbidden, "No access", "This account does not have access to this server",
 		`<p><a class="button" href="/oidc/logout?return_to=`+url.QueryEscape("https://"+domain+"/")+`">Log in as someone else</a></p>`)
 }
 

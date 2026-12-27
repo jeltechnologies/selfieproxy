@@ -42,7 +42,8 @@ public class TokenMinter {
 
 	private static final String TYPE_ID = "ID";
 	private static final String TYPE_ACCESS = "Bearer";
-	/** The ids of the programs of audiences(), for boringproxy: who gets in at a server with an OIDC client. It only knows the ids. */
+	private static final String TYPE_REFRESH = "Refresh";
+	/** The ids of the programs a token is for, for boringproxy: who gets in at a server with an OIDC client. It only knows the ids. */
 	private static final String PROGRAMS_CLAIM = "selfieproxy_clients";
 
 	/**
@@ -99,10 +100,9 @@ public class TokenMinter {
 	}
 
 	public String accessToken(Program program, Login login, String scope) {
-		List<Program> audiences = audiences(program, login);
 		return sign(user(login, ACCESS_TOKEN_TTL_SECONDS)
-				.audience(audiences.stream().map(Program::clientId).toList())
-				.claim(PROGRAMS_CLAIM, audiences.stream().map(Program::id).toList())
+				.audience(program.clientId())
+				.claim(PROGRAMS_CLAIM, List.of(program.id()))
 				.claim("azp", program.clientId())
 				.claim("typ", TYPE_ACCESS)
 				.claim("jti", UUID.randomUUID().toString())
@@ -111,10 +111,32 @@ public class TokenMinter {
 				.claim("auth_time", login.authenticatedAt().getEpochSecond()));
 	}
 
+	/**
+	 * A refresh token of IdpSessionService in the form of a JWT, as Keycloak's is: the standard says that a program shouldn't look
+	 * inside, but some do. Its audience is this identity provider, so that nothing else accepts it.
+	 */
+	public String wrapRefreshToken(Program program, Login login, String scope, String refreshToken, Instant expiresAt) {
+		return sign(builder(Map.of(), 0)
+				.expirationTime(Date.from(expiresAt))
+				.subject(subject(login, login.admin() ? Optional.empty() : userStore.find(login.username())))
+				.audience(ssoProperties.issuerUrl())
+				.claim("azp", program.clientId())
+				.claim("typ", TYPE_REFRESH)
+				.claim("jti", refreshToken)
+				.claim("scope", scope)
+				.claim("sid", login.id()));
+	}
+
+	/** What is inside, or the given text itself if it isn't one of these: those made before 2026-12-28 aren't. */
+	public String unwrapRefreshToken(String refreshToken) {
+		return verify(refreshToken).filter(claims -> TYPE_REFRESH.equals(claims.getClaim("typ")))
+				.map(JWTClaimsSet::getJWTID).orElse(refreshToken);
+	}
+
 	/** For a program that logs in as itself. client_id is only in these: Camunda takes it as the sign that there is no user. */
 	public String serviceAccessToken(Program program) {
 		String subject = "service-account-" + program.clientId();
-		List<Program> audiences = audiences(program, null);
+		List<Program> audiences = serviceAudiences(program);
 		return sign(builder(Map.of("preferred_username", subject), ACCESS_TOKEN_TTL_SECONDS)
 				.subject(subject)
 				.audience(audiences.stream().map(Program::clientId).toList())
@@ -166,24 +188,24 @@ public class TokenMinter {
 	}
 
 	/**
-	 * Itself first, then every other program, so that they can call each other without any setting -- for a user only the ones they
-	 * may use themselves. An ID token never has these: OIDC libraries refuse one with several audiences.
+	 * Itself first, then every other program: logging in as itself is only useful to call others. A token of a user never has these,
+	 * since software can expect one audience there.
 	 */
-	private List<Program> audiences(Program program, Login login) {
+	private List<Program> serviceAudiences(Program program) {
 		List<Program> result = new ArrayList<>();
 		result.add(program);
-		programStore.list().stream()
-				.filter(other -> !other.id().equals(program.id()))
-				.filter(other -> login == null || !other.type().hasUsers() || programAccess.mayUse(login, other))
-				.forEach(result::add);
+		programStore.list().stream().filter(other -> !other.id().equals(program.id())).forEach(result::add);
 		return result;
 	}
 
 	private JWTClaimsSet.Builder user(Login login, long ttlSeconds) {
 		Optional<User> user = login.admin() ? Optional.empty() : userStore.find(login.username());
-		String subject = login.admin() ? adminUserStore.load().id()
+		return builder(programProfile(login.username(), login.admin(), user), ttlSeconds).subject(subject(login, user));
+	}
+
+	private String subject(Login login, Optional<User> user) {
+		return login.admin() ? adminUserStore.load().id()
 				: user.map(User::id).orElseThrow(() -> new IllegalStateException("The user no longer exists"));
-		return builder(programProfile(login.username(), login.admin(), user), ttlSeconds).subject(subject);
 	}
 
 	/** Group names also where Keycloak puts its roles, for software that was written for it. */

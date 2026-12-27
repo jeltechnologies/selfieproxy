@@ -281,6 +281,18 @@ public class IdpSessionService {
 		return result;
 	}
 
+	/** How long a refresh token of this login works if it isn't used again. */
+	public long secondsLeft(Login login) {
+		Instant now = Instant.now();
+		long untilMaximum = Duration.between(now, login.authenticatedAt().plus(maxAge(login))).toSeconds();
+		return Math.max(0, isRemembered(login) ? untilMaximum : Math.min(untilMaximum, properties.sessionIdleMinutes() * 60));
+	}
+
+	/** When this login ends however much it is used. */
+	public Instant maximumEnd(Login login) {
+		return login.authenticatedAt().plus(maxAge(login));
+	}
+
 	public record ActiveLogin(Instant endsAt, boolean rememberMe) {
 	}
 

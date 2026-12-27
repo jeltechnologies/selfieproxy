@@ -50,6 +50,9 @@
 	function bindAddressList(list) {
 		var first = list.querySelector("input");
 		var id = first.id;
+		var original = Array.from(list.querySelectorAll(".address-row")).map(function (row) {
+			return row.cloneNode(true);
+		});
 
 		function update() {
 			var rows = list.querySelectorAll(".address-row");
@@ -74,10 +77,11 @@
 			}
 		});
 		form.addEventListener("reset", function () {
-			list.querySelectorAll(".address-row").forEach(function (row, index) {
-				if (index > 0) {
-					row.remove();
-				}
+			list.querySelectorAll(".address-row").forEach(function (row) {
+				row.remove();
+			});
+			original.forEach(function (row) {
+				list.insertBefore(row.cloneNode(true), list.querySelector(".add-address"));
 			});
 			update();
 		});

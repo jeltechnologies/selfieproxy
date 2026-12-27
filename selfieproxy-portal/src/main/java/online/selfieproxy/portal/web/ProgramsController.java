@@ -92,7 +92,11 @@ public class ProgramsController {
 	public record ProgramForm(SoftwareType softwareType, String clientId, String secret, List<String> redirectUris,
 			List<String> postLogoutUris, List<String> groups, String loginPageId, String loginPageName) {
 
-		static final ProgramForm EMPTY = new ProgramForm(null, "", "", null, null, null, null, null);
+		/** Every address in the primary domain: a wildcard doesn't include the domain itself. */
+		static ProgramForm forNew(String primaryDomain) {
+			return new ProgramForm(null, "", "", List.of("https://*." + primaryDomain + "/*", "https://" + primaryDomain + "/*"),
+					null, null, null, null);
+		}
 
 		public ProgramForm {
 			softwareType = softwareType == null ? SoftwareType.SERVER : softwareType;
@@ -122,7 +126,7 @@ public class ProgramsController {
 
 	@GetMapping("/oidc-clients/new")
 	public String newProgram(Model model) {
-		return form(model, null, ProgramForm.EMPTY, null);
+		return form(model, null, ProgramForm.forNew(boringProxyProperties.primaryDomain()), null);
 	}
 
 	@PostMapping("/oidc-clients/new")

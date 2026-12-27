@@ -102,7 +102,7 @@ public class HomelabCopiesService {
 		String notice = null;
 		if (!names.isEmpty() && anyCopy && !anyRecent) {
 			warning = "No homelab has a copy of this configuration from the last 48 hours. If this server stops working, "
-					+ "you could only restore an older configuration.";
+					+ "only an older configuration can be restored.";
 		} else if (!names.isEmpty() && !anyReported) {
 			notice = "No homelab saves copies of this configuration yet. To turn them on, run a homelab's agent with the "
 					+ "command from How to connect on its Homelabs page. Agents report at least once an hour.";

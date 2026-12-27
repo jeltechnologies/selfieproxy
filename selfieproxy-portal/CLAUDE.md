@@ -153,10 +153,10 @@ term first, because the other software asks for it by that name, then the kind o
   `NetworkServiceCredentialCipher` before sending both forms to the identity provider. It is never in the page: `GET /oidc-clients/{id}/secret`
   returns it only when it is shown or copied. An empty field keeps the current one. "Unchanged" in the field means there is one that can't be shown.
 - Fields that don't apply are hidden by the script and dropped by the identity provider.
-- Redirect addresses are a list with a field each (`.address-list`); empty ones are left out when saving.
+- Redirect URIs are a list with a field each (`.address-list`); empty ones are left out when saving. A new client starts with the whole primary domain (`ProgramForm.forNew`).
 - **Login page** and **Name on the login page** are only there for flows with a login page, so not for `SERVICE`.
-- The addresses behind **Connection URLs** (`ProgramsController.Address`) are those of the identity provider's `DiscoveryController`: change both together.
-- There is no audiences field: every client is in the audience of every access token, see root `CLAUDE.md`.
+- The addresses behind **Connection URIs** (`ProgramsController.Address`) are those of the identity provider's `DiscoveryController`: change both together.
+- There is no audiences field, see `aud` in root `CLAUDE.md`.
 - Changed user groups need no ended sessions: the identity provider checks them at every refresh, at most 5 minutes later.
 - The same fields (`fragments/oidc-client.html`) are in a dialog on the edit page of a server, so that unsaved changes there are kept. It
   posts to `/oidc-clients/dialog`, which answers in JSON.
@@ -292,7 +292,7 @@ the user simply logs in. `disabled`, the names, email, attributes and user group
   stays root), the agent doesn't need to run as root at all -- confirmed live against a real
   homelab. The generated snippet shows `--user 1000:1000`/`user: "1000:1000"` as a **commented-out,
   optional** line rather than an applied default (`# user: "1000:1000"  # Optional, replace with
-  your own UID:GID to avoid running as root.`), since any UID/GID works equally well here: the
+  another UID:GID to avoid running as root.`), since any UID/GID works equally well here: the
   only volume is the optional `./selfieproxy-backups:/backups` (see "Backup and restore"'s automatic copies --
   an operator running with `user:` must own that folder), so `1000` was never actually load-bearing for this role -- it's simply a convenient default matching the
   `boreagent` uid `1000` baked into the image (`Dockerfile`), which exists for this optional use

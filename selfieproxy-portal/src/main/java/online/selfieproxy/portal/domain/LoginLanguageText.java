@@ -24,7 +24,7 @@ public record LoginLanguageText(
 	/** Only shown as an example. The same as in selfieproxy-identity-provider's login-languages.json. */
 	public static final LoginLanguageText ENGLISH = new LoginLanguageText("Welcome to", "User name or email", "Password",
 			"Remember me", "Log in", "Invalid user name or password.", "This account is disabled.",
-			"Too many failed attempts. Try again later.", "You have been logged out.", "Log in again", "Protected by");
+			"Too many failed attempts. Try again later.", "Logged out.", "Log in again", "Protected by");
 
 	private static final int LABEL_MAX_LENGTH = 50;
 	private static final int MESSAGE_MAX_LENGTH = 200;

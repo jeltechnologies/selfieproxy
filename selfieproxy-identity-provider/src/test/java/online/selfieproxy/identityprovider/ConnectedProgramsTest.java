@@ -165,7 +165,7 @@ class ConnectedProgramsTest {
 	private String code(MockHttpServletRequestBuilder request) throws Exception {
 		String location = send(request.cookie(session)).getRedirectedUrl();
 		assertNotNull(location);
-		assertTrue(location.contains("?code=") && location.endsWith("&state=s+t"), location);
+		assertTrue(location.contains("?code=") && location.matches(".*&state=s\\+t&session_state=[^&]+"), location);
 		return location.substring(location.indexOf("code=") + 5, location.indexOf("&state="));
 	}
 
@@ -226,9 +226,14 @@ class ConnectedProgramsTest {
 		assertEquals("n-1", id.getClaim("nonce"));
 		JWTClaimsSet access = claims(tokens, "access_token");
 		assertEquals(ALICE_ID, access.getSubject());
-		assertEquals(List.of("photos", "archive", "worker"), access.getAudience());
+		assertEquals("photos", access.toJSONObject().get("aud"), "one text, not a list");
+		for (String extra : List.of("refresh_expires_in", "not-before-policy")) {
+			assertTrue(tokens.get(extra).isNumber(), extra);
+		}
+		assertTrue(tokens.get("refresh_expires_in").asLong() > 0);
+		assertEquals(id.getClaim("sid"), tokens.get("session_state").asString());
 		assertNull(id.getClaim("selfieproxy_clients"));
-		assertEquals(List.of(site, spa, worker), access.getClaim("selfieproxy_clients"));
+		assertEquals(List.of(site), access.getClaim("selfieproxy_clients"));
 		for (JWTClaimsSet claims : List.of(id, access)) {
 			assertEquals("alice", claims.getClaim("preferred_username"));
 			assertEquals(List.of("photos-user"), claims.getClaim("groups"));
@@ -356,17 +361,35 @@ class ConnectedProgramsTest {
 	}
 
 	@Test
-	void anotherProgramIsOnlyAnAudienceForWhoMayUseIt() throws Exception {
-		String closed = add(program("closed", "WEBSITE", SECRET, "https://closed.example.com/cb", List.of()));
-		String api = add(program("api", "SERVICE", SECRET, null, List.of()));
-		assertEquals(List.of("archive", "api", "photos", "worker"), claims(spaTokens(), "access_token").getAudience());
-		assertEquals(List.of(spa, api, site, worker), claims(spaTokens(), "access_token").getClaim("selfieproxy_clients"));
+	void aTokenOfAUserIsOnlyForItsOwnProgram() throws Exception {
+		add(program("closed", "WEBSITE", SECRET, "https://closed.example.com/cb", List.of()));
+		add(program("api", "SERVICE", SECRET, null, List.of()));
+		assertEquals(List.of("archive"), claims(spaTokens(), "access_token").getAudience());
+		assertEquals(List.of(spa), claims(spaTokens(), "access_token").getClaim("selfieproxy_clients"));
 		assertEquals(List.of("archive"), claims(spaTokens(), "id_token").getAudience());
 		assertTrue(claims(answer(tokenRequest("client_credentials").header("Authorization", basic("worker", SECRET))), "access_token")
 				.getAudience().contains("closed"), "a program that logs in as itself isn't limited by user groups");
 		adminUserStore.save(new AdminUser("admin", passwordEncoder.encode(PASSWORD), false));
 		session = login("admin");
-		assertTrue(claims(spaTokens(), "access_token").getStringListClaim("selfieproxy_clients").contains(closed));
+		assertEquals(List.of(spa), claims(spaTokens(), "access_token").getClaim("selfieproxy_clients"));
+	}
+
+	@Test
+	void aRefreshTokenIsAJwtThatOnlyWorksHere() throws Exception {
+		JsonNode tokens = siteTokens();
+		JWTClaimsSet refresh = claims(tokens, "refresh_token");
+		assertEquals("Refresh", refresh.getClaim("typ"));
+		assertEquals(ALICE_ID, refresh.getSubject());
+		assertEquals(List.of(refresh.getIssuer()), refresh.getAudience());
+		assertEquals(tokens.get("session_state").asString(), refresh.getClaim("sid"));
+		assertTrue(refresh.getExpirationTime().after(new java.util.Date()));
+		assertEquals(401, send(get("/userinfo").header("Authorization", "Bearer " + tokens.get("refresh_token").asString())).getStatus());
+		assertTrue(answer(tokenRequest("refresh_token", "refresh_token", refresh.getJWTID()).header("Authorization", basic("photos", SECRET)))
+				.has("access_token"), "one from before they were JWTs");
+		String changed = tokens.get("refresh_token").asString().replaceFirst("\\.", ".x");
+		assertError("invalid_grant", answer(tokenRequest("refresh_token", "refresh_token", changed).header("Authorization", basic("photos", SECRET))));
+		assertError("invalid_grant", answer(tokenRequest("refresh_token", "refresh_token", tokens.get("access_token").asString())
+				.header("Authorization", basic("photos", SECRET))));
 	}
 
 	@Test
@@ -423,7 +446,7 @@ class ConnectedProgramsTest {
 		assertError("invalid_client", refreshSite(tokens));
 		JsonNode refreshed = answer(tokenRequest("refresh_token", "refresh_token", tokens.get("refresh_token").asString())
 				.header("Authorization", basic("photos-2", newSecret)));
-		assertEquals(List.of("photos-2", "archive", "worker"), claims(refreshed, "access_token").getAudience());
+		assertEquals(List.of("photos-2"), claims(refreshed, "access_token").getAudience());
 		assertEquals(List.of("worker", "archive", "photos-2"),
 				claims(answer(tokenRequest("client_credentials").header("Authorization", basic("worker", SECRET))), "access_token").getAudience());
 
@@ -441,7 +464,7 @@ class ConnectedProgramsTest {
 		assertEquals("That client ID is already in use.", programs.add(new ProgramDto(null, "PHOTOS", "WEBSITE", false, SECRET, null, null,
 				List.of(SITE), null, null, null, null)).error());
 		assertEquals("Enter a client secret.", programs.add(program("x", "WEBSITE", null, SITE, List.of())).error());
-		assertEquals("Enter a redirect address.", programs.add(program("x", "BROWSER", null, null, List.of())).error());
+		assertEquals("Enter a redirect URI.", programs.add(program("x", "BROWSER", null, null, List.of())).error());
 		assertEquals("Select a type.", programs.add(program("x", "OTHER", null, SITE, List.of())).error());
 		assertEquals("*.com is not a valid address.", programs.add(program("x", "BROWSER", null, "*.com", List.of())).error());
 		assertNotNull(programs.add(program("x", "SERVICE", "short", null, List.of())).error());

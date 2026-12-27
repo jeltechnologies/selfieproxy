@@ -14,6 +14,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -49,6 +51,7 @@ public class TokenController {
 
 	static final List<String> SCOPES = List.of("openid", "profile", "email", "groups", "offline_access");
 
+	private static final Logger log = LoggerFactory.getLogger(TokenController.class);
 	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private final AuthorizationService authorizationService;
@@ -99,9 +102,9 @@ public class TokenController {
 			case "refresh_token" -> refresh(program, refreshToken);
 			case "client_credentials" -> program != null && program.mayLogInAsItself()
 					? answer(tokenMinter.serviceAccessToken(program), TokenMinter.ACCESS_TOKEN_TTL_SECONDS, Map.of())
-					: badRequest("unauthorized_client");
-			case null -> badRequest("invalid_request");
-			default -> badRequest("unsupported_grant_type");
+					: refused(program, "unauthorized_client", "client credentials are not allowed for this client");
+			case null -> refused(program, "invalid_request", "there is no grant_type");
+			default -> refused(program, "unsupported_grant_type", "grant_type " + LogText.of(grantType));
 		};
 	}
 
@@ -111,6 +114,7 @@ public class TokenController {
 		if (authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6)) {
 			credentials = basic(authorization.substring(6).trim());
 			if (credentials == null || (formClientId != null && !formClientId.equals(credentials.clientId()))) {
+				log.warn("Token request refused: the Authorization header can't be read or is for another client ID than {}", LogText.of(formClientId));
 				return Optional.empty();
 			}
 		}
@@ -118,9 +122,13 @@ public class TokenController {
 			return Optional.of(new Client(null));
 		}
 		String secret = credentials.secret();
-		return programStore.findByClientId(credentials.clientId())
-				.filter(program -> !program.type().hasSecret() || secretMatches(secret, program))
-				.map(Client::new);
+		Optional<Program> program = programStore.findByClientId(credentials.clientId());
+		if (program.isEmpty() || (program.get().type().hasSecret() && !secretMatches(secret, program.get()))) {
+			log.warn("Token request of client {} refused: {}", LogText.of(credentials.clientId()), program.isEmpty() ? "unknown client ID"
+					: secret == null || secret.isEmpty() ? "there is no client secret" : "wrong client secret");
+			return Optional.empty();
+		}
+		return program.map(Client::new);
 	}
 
 	private boolean secretMatches(String secret, Program program) {
@@ -142,42 +150,58 @@ public class TokenController {
 
 	private ResponseEntity<Map<String, Object>> refresh(Program program, String refreshToken) {
 		if (refreshToken == null) {
-			return badRequest("invalid_request");
+			return refused(program, "invalid_request", "there is no refresh_token");
 		}
 		if (program == null) {
 			Optional<Login> login = idpSessionService.refresh(refreshToken);
 			return login.isPresent() ? boringproxyTokens(login.get(), refreshToken) : badRequest("invalid_grant");
 		}
-		Optional<Refreshed> refreshed = idpSessionService.refresh(refreshToken, program.id(),
+		String unwrapped = tokenMinter.unwrapRefreshToken(refreshToken);
+		Optional<Refreshed> refreshed = idpSessionService.refresh(unwrapped, program.id(),
 				login -> programAccess.mayUse(login, program), program.type() == ProgramType.BROWSER);
-		return refreshed.isPresent()
-				? programTokens(program, refreshed.get().login(), refreshed.get().refreshToken(), refreshed.get().scope(), null)
-				: badRequest("invalid_grant");
+		if (refreshed.isEmpty()) {
+			return badRequest("invalid_grant");
+		}
+		Login login = refreshed.get().login();
+		String scope = refreshed.get().scope();
+		String next = refreshed.get().refreshToken().equals(unwrapped) ? refreshToken : wrapped(program, login, scope, refreshed.get().refreshToken());
+		return programTokens(program, login, next, scope, null);
 	}
 
 	private ResponseEntity<Map<String, Object>> exchangeCode(Program program, String code, String redirectUri, String codeVerifier) {
 		if (code == null || redirectUri == null) {
-			return badRequest("invalid_request");
+			return refused(program, "invalid_request", code == null ? "there is no code" : "there is no redirect_uri");
 		}
 		IssuedCode issued = authorizationService.consumeCode(code);
-		if (issued == null || !issued.request().redirectUri().equals(redirectUri)
-				|| !Objects.equals(issued.request().programId(), program == null ? null : program.id())) {
-			return badRequest("invalid_grant");
+		if (issued == null) {
+			return refused(program, "invalid_grant", "the code is unknown, expired or already used");
+		}
+		if (!issued.request().redirectUri().equals(redirectUri)) {
+			return refused(program, "invalid_grant", "redirect_uri " + LogText.of(redirectUri) + " is not the one of the login, "
+					+ LogText.of(issued.request().redirectUri()));
+		}
+		if (!Objects.equals(issued.request().programId(), program == null ? null : program.id())) {
+			return refused(program, "invalid_grant", "the code is for another client");
 		}
 		// Neither may be there without the other: a verifier for a request that had no challenge means someone took the challenge out.
 		String challenge = issued.request().codeChallenge();
 		if (challenge == null ? codeVerifier != null : codeVerifier == null || !verifyPkce(codeVerifier, challenge)) {
-			return badRequest("invalid_grant");
+			return refused(program, "invalid_grant", "the code_verifier doesn't match the code_challenge of the login");
 		}
 		Login login = issued.login();
 		if (program == null) {
 			return boringproxyTokens(login, idpSessionService.issueRefreshToken(login, null, null));
 		}
 		if (!programAccess.mayUse(login, program)) {
-			return badRequest("invalid_grant");
+			return refused(program, "invalid_grant", "user " + login.username() + " has no access");
 		}
 		String scope = scope(issued.request().scope());
-		return programTokens(program, login, idpSessionService.issueRefreshToken(login, program.id(), scope), scope, issued.request().nonce());
+		log.info("Client {} got the tokens of user {}, scope '{}'", program.clientId(), login.username(), scope);
+		return programTokens(program, login, wrapped(program, login, scope, idpSessionService.issueRefreshToken(login, program.id(), scope)), scope, issued.request().nonce());
+	}
+
+	private String wrapped(Program program, Login login, String scope, String refreshToken) {
+		return tokenMinter.wrapRefreshToken(program, login, scope, refreshToken, idpSessionService.maximumEnd(login));
 	}
 
 	/** Its access token is never used, so it means nothing. */
@@ -190,6 +214,10 @@ public class TokenController {
 		Map<String, Object> more = new LinkedHashMap<>();
 		more.put("refresh_token", refreshToken);
 		more.put("scope", scope);
+		// Not in the standard, but Keycloak sends these and software written for it can depend on them.
+		more.put("refresh_expires_in", idpSessionService.secondsLeft(login));
+		more.put("session_state", login.id());
+		more.put("not-before-policy", 0);
 		if (Arrays.asList(scope.split(" ")).contains("openid")) {
 			more.put("id_token", tokenMinter.idToken(program, login, nonce));
 		}
@@ -223,6 +251,11 @@ public class TokenController {
 		byte[] bytes = new byte[32];
 		RANDOM.nextBytes(bytes);
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+	}
+
+	private static ResponseEntity<Map<String, Object>> refused(Program program, String error, String reason) {
+		log.warn("Token request of client {} refused: {}", program == null ? Program.BORINGPROXY_CLIENT_ID : program.clientId(), reason);
+		return badRequest(error);
 	}
 
 	private static ResponseEntity<Map<String, Object>> badRequest(String error) {

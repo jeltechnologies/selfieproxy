@@ -20,7 +20,7 @@
 	<main class="login-card">
 		<h1 th:style="'--title-length:' + ${#strings.length(loginPage.name())}"><span th:text="${loginPage.name()}">Selfie Proxy</span></h1>
 
-		<p >Your account <strong th:text="${username}">user</strong> does not have access.</p>
+		<p>The account <strong th:text="${username}">user</strong> does not have access.</p>
 
 		<div class="button-panel">
 			<a th:href="@{/login(authz_id=${authzId})}" class="button">Log in as someone else</a>

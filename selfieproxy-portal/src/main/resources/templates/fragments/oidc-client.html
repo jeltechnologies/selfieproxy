@@ -5,7 +5,7 @@
 	       shows the ones that the authentication flow needs. */-->
 	<th:block th:fragment="fields">
 			<fieldset class="software-types">
-				<legend>Select the authentication flow for your application</legend>
+				<legend>Select the authentication flow for the application</legend>
 				<label class="auth-method-option" th:each="t : ${softwareTypes}">
 					<input type="radio" name="softwareType" th:value="${t.name()}" th:checked="${t == client.softwareType()}">
 					<span th:text="${t.label()}"></span>
@@ -59,7 +59,7 @@
 				</div>
 			</div>
 
-			<button type="button" id="connection-urls-button" class="button">Connection URLs</button>
+			<button type="button" id="connection-urls-button" class="button">Connection URIs</button>
 
 			<fieldset class="user-groups" data-field="user" th:unless="${#lists.isEmpty(clientGroups)}">
 				<legend>User groups with access</legend>
@@ -72,7 +72,7 @@
 			</fieldset>
 
 			<div class="field" data-field="user">
-				<label for="redirectUris">Redirect address</label>
+				<label for="redirectUris">Redirect URI</label>
 				<div class="address-list">
 					<div class="address-row" th:each="address, row : ${#lists.isEmpty(client.redirectUris()) ? {''} : client.redirectUris()}">
 						<input type="text" th:id="${row.first} ? 'redirectUris'" name="redirectUris" spellcheck="false" maxlength="500" placeholder="https://photos.example.com/callback"
@@ -84,7 +84,7 @@
 			</div>
 
 			<div class="field last-field" data-field="user">
-				<label for="postLogoutUris">Redirect address after logging out</label>
+				<label for="postLogoutUris">Redirect URI after logging out</label>
 				<div class="address-list">
 					<div class="address-row" th:each="address, row : ${#lists.isEmpty(client.postLogoutUris()) ? {''} : client.postLogoutUris()}">
 						<input type="text" th:id="${row.first} ? 'postLogoutUris'" name="postLogoutUris" spellcheck="false" maxlength="500"
@@ -99,7 +99,7 @@
 	<!--/* Outside the form, and after the dialog on edit-server.html so that it is shown on top of it. */-->
 	<div id="connection-urls-overlay" class="overlay" th:fragment="urls">
 		<div class="overlay-card connection-urls-card">
-			<h2>Connection URLs</h2>
+			<h2>Connection URIs</h2>
 			<div class="provider-address" th:each="a : ${addresses}" th:attr="data-field=${a.users()} ? 'user' : null">
 				<label th:for="${'address-' + a.id()}" th:text="${a.label()}"></label>
 				<div class="secret-input-wrap">

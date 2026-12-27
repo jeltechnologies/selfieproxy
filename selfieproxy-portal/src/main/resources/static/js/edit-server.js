@@ -439,7 +439,6 @@
 			}
 			target = event.target.parentElement.querySelector(".oidc-client");
 			form.reset();
-			document.getElementById("redirectUris").value = "https://" + resultInput.textContent + "/*";
 			showError(null);
 			oidcOverlay.style.display = "flex";
 			form.querySelector("input[name=softwareType]:checked").focus();

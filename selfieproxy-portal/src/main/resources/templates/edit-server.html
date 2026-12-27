@@ -65,7 +65,7 @@
 			<fieldset class="protocol-row" id="web-row">
 				<label class="protocol-row-toggle">
 					<input type="checkbox" id="webEnabled" name="webEnabled" value="true" th:checked="${server.hasWeb()}">
-					<span><strong>Web</strong> - expose your homelab as website or REST/SOAP web service</span>
+					<span><strong>Web</strong> - expose the homelab as website or REST/SOAP web service</span>
 				</label>
 				<div id="web-row-fields">
 					<div class="field-row">
@@ -122,7 +122,7 @@
 			<fieldset class="protocol-row" id="terminal-row">
 				<label class="protocol-row-toggle">
 					<input type="checkbox" id="terminalEnabled" name="terminalEnabled" value="true" th:checked="${server.hasTerminal()}">
-					<span><strong>Terminal</strong> - access your homelab server with a browser-based SSH terminal</span>
+					<span><strong>Terminal</strong> - access the homelab server with a browser-based SSH terminal</span>
 				</label>
 				<div id="terminal-row-fields">
 					<div class="field-row">
@@ -159,7 +159,7 @@
 			<fieldset class="protocol-row" id="remote-desktop-row">
 				<label class="protocol-row-toggle">
 					<input type="checkbox" id="remoteDesktopEnabled" name="remoteDesktopEnabled" value="true" th:checked="${server.hasRemoteDesktop()}">
-					<span><strong>Remote desktop</strong> - access your homelab server with a browser-based RDP or VNC session</span>
+					<span><strong>Remote desktop</strong> - access the homelab server with a browser-based RDP or VNC session</span>
 				</label>
 				<div id="remote-desktop-row-fields">
 					<div class="field-row">
@@ -200,14 +200,14 @@
 			<fieldset class="protocol-row" id="port-forwarding-row">
 				<label class="protocol-row-toggle">
 					<input type="checkbox" id="portForwardingEnabled" name="portForwardingEnabled" value="true" th:checked="${server.hasPortForwarding()}">
-					<span><strong>Port forwarding</strong> - expose a raw TCP port on your homelab server directly to the internet</span>
+					<span><strong>Port forwarding</strong> - expose a raw TCP port on the homelab server directly to the internet</span>
 				</label>
 				<div id="port-forwarding-row-fields">
 					<p class="warning">
-						Use this at your own risk. Anyone on the internet who scans your domain can see that
+						Port forwarding has a risk: anyone on the internet who scans the domain can see that
 						port is open and attempt to connect to it.
 					</p>
-					<p class="warning">Make sure to open the exposed port(s) in your firewall.</p>
+					<p class="warning">Make sure to open the exposed port(s) in the firewall.</p>
 					<p class="warning" th:if="${!gatewayPortsConfigured}">
 						Port forwarding is disabled until GatewayPorts is configured on the server host.
 					</p>

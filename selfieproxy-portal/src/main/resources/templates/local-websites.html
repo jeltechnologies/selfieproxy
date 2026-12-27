@@ -8,7 +8,7 @@
 		<section class="page-header">
 			<div>
 				<h1>Local websites</h1>
-				<p class="page-subtitle">Save cloud hosting cost, by serving simple home pages from this server you already paid for.</p>
+				<p class="page-subtitle">Save cloud hosting cost, by serving simple home pages from this server.</p>
 			</div>
 			<a class="button" th:href="@{/local-websites/new}">Add</a>
 		</section>
@@ -18,13 +18,13 @@
 		</p>
 
 		<p class="notice" th:if="${demoContentAvailable and demoRedirectAvailable}">
-			Your server includes a demo website at <strong th:text="${demoContentFqdn}"></strong> and a
-			redirect from <strong th:text="${demoRedirectDomain}"></strong> to it. Feel free to delete
-			the demo, or replace it with your own contents.
+			This server includes a demo website at <strong th:text="${demoContentFqdn}"></strong> and a
+			redirect from <strong th:text="${demoRedirectDomain}"></strong> to it. The demo can be
+			deleted or replaced with other contents.
 		</p>
 		<p class="notice" th:if="${demoContentAvailable and !demoRedirectAvailable}">
-			Your server includes a demo website at <strong th:text="${demoContentFqdn}"></strong>. Feel
-			free to delete the demo, or replace it with your own contents.
+			This server includes a demo website at <strong th:text="${demoContentFqdn}"></strong>. The
+			demo can be deleted or replaced with other contents.
 		</p>
 
 		<p class="warning" th:if="${hasPendingCerts}">

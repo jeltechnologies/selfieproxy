@@ -351,12 +351,12 @@ class LoginPagesTest {
 	void theLoggedOutPageIsInTheLanguage() throws Exception {
 		String page = page("/logged-out?return_to=https://archive.example.com/", "is,nl;q=0.5");
 		assertHeading("Family archive", page);
-		assertTrue(page.contains("<p>Je bent uitgelogd.</p>"), page);
+		assertTrue(page.contains("<p>Uitgelogd.</p>"), page);
 		assertTrue(page.contains(">Opnieuw inloggen</a>"), page);
 		assertHeading("Selfie Proxy", page("/logged-out?return_to=/"));
 		String unknown = page("/logged-out?return_to=https://evil.example/");
 		assertHeading("Selfie Proxy", unknown);
-		assertTrue(unknown.contains("<p>You have been logged out.</p>"), unknown);
+		assertTrue(unknown.contains("<p>Logged out.</p>"), unknown);
 		assertFalse(unknown.contains("evil"), unknown);
 	}
 }

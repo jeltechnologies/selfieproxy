@@ -164,9 +164,9 @@ an OIDC client.
    - **Authorization code with client secret, and client credentials. Most common for server-side web applications that also run background jobs**: as the first, but the software also logs in as itself.
 3. Fill in a client ID, and generate a client secret or enter an existing one.
 4. Choose the login page and the name on it, and tick the user groups with access. Without a user group only the admin has access.
-5. Enter the redirect address. **Add** gives room for another one. `*.example.com` allows every subdomain of `example.com`, but not
+5. Check the redirect URIs. A new client allows every address in the primary domain. **Add** gives room for another one. `*.example.com` allows every subdomain of `example.com`, but not
    `example.com` itself. `https://shop.example.com/*` allows every page of one website. Exact addresses are safer.
-6. Copy the client ID, the client secret and the addresses under **Connection URLs** into the software. Most software only needs the issuer or the
+6. Copy the client ID, the client secret and the addresses under **Connection URIs** into the software. Most software only needs the issuer or the
    discovery address.
 
 All clients are listed under Settings > OpenID Connect clients. Clients for software without a server in Selfie Proxy are added there.
@@ -177,8 +177,8 @@ Selfie Proxy only passes on requests to the server with a login of a user with a
 `Authorization` header. All others get the login page, or status 401 if they don't come from a page that is opened in a browser. For
 addresses that must work without a login, such as webhooks, add an exception "Not protected".
 
-An access token has every OIDC client as audience, for a user only the ones that user has access to. So clients can call each other
-without any settings.
+The access token of a user is only for the client that the user logged in to, which is its audience. The access token of a client that logs
+in as itself (**Client credentials**) has every OIDC client as audience, so it can call all of them without any settings.
 
 Tokens contain `preferred_username`, `name`, `email`, `groups` and every attribute of the user. The groups are also in
 `realm_access.roles`, for software that was made for Keycloak.
@@ -203,7 +203,8 @@ In Camunda, set every audience to the client ID of that same part, the username 
 add an exception for the path of each, with its own client. Add an exception "Not protected" for the
 addresses of inbound webhooks. Use an ordinary user, because the admin has no email address.
 
-This follows Camunda's 8.10 documentation and has not been tried with a complete installation yet.
+This follows Camunda's 8.10 documentation and has not been tried with a complete installation yet. Parts of Camunda that pass on the token
+of a user to another part, such as Web Modeler, do not work this way yet: that token is only for the part the user logged in to.
 
 ### Moving from Keycloak
 

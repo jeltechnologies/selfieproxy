@@ -53,10 +53,10 @@
 
 		<fieldset id="connect-info" th:if="${!isNew}" th:attr="data-admin-domain=${adminDomain}">
 			<legend>How to connect</legend>
-			<p>Agents run in your homelab, connecting to your servers locally and bridging them to the internet.</p>
+			<p>Agents run in the homelab, connecting to its servers locally and bridging them to the internet.</p>
 			<p>Agents run in Docker — on a Linux server, a Raspberry Pi, Windows, or macOS.</p>
 
-			<p>1. Run this with Docker Compose inside your homelab:</p>
+			<p>1. Run this with Docker Compose inside the homelab:</p>
 			<pre class="code-block" id="connect-docker-compose"></pre>
 
 			<p>2. Or with a single Docker command:</p>
@@ -74,8 +74,8 @@
 
 	<div id="regenerate-overlay" class="overlay">
 		<div class="overlay-card">
-			<p>A new secret will be generated. Press OK to use the new secret — you'll need to
-			update it in your agent's configuration. Press Cancel to keep using the old secret.</p>
+			<p>A new secret will be generated. Press OK to use the new secret. The agent's
+			configuration must then be updated with it. Press Cancel to keep using the old secret.</p>
 			<button type="button" id="confirm-regenerate" class="button">OK</button>
 			<button type="button" id="cancel-regenerate" class="button button-cancel">Cancel</button>
 		</div>

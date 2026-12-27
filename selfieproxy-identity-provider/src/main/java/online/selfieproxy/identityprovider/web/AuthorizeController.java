@@ -7,6 +7,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -50,6 +52,8 @@ import online.selfieproxy.identityprovider.domain.ProgramType;
  */
 @Controller
 public class AuthorizeController {
+
+	private static final Logger log = LoggerFactory.getLogger(AuthorizeController.class);
 
 	private final SsoProperties properties;
 	private final AuthorizationService authorizationService;
@@ -98,6 +102,8 @@ public class AuthorizeController {
 		boolean redirectAllowed = redirectUri != null
 				&& (boringproxy ? redirectUri.equals(properties.clientRedirectUri()) : program != null && program.allowsRedirectTo(redirectUri));
 		if (!redirectAllowed) {
+			log.warn("Login for client {} refused: {}", LogText.of(clientId), boringproxy || program != null
+					? "redirect URI " + LogText.of(redirectUri) + " is not allowed for this client" : "unknown client ID, or a client without users");
 			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown client_id or redirect_uri.");
 			return null;
 		}
@@ -175,7 +181,10 @@ public class AuthorizeController {
 			return unknownRequest(response);
 		}
 		String state = pending.state() == null && pending.programId() == null ? "" : pending.state();
-		return redirect(pending.redirectUri(), "code", code, state);
+		String location = redirect(pending.redirectUri(), "code", code, state);
+		// As Keycloak does. The same value as sid in the tokens.
+		return pending.programId() == null ? location
+				: location + "&session_state=" + URLEncoder.encode(pending.login().id(), StandardCharsets.UTF_8);
 	}
 
 	private static String unknownRequest(HttpServletResponse response) throws IOException {

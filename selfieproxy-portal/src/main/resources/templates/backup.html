@@ -19,7 +19,7 @@
 		<section class="homelab-copies">
 			<h2>Automatic copies in homelabs</h2>
 			<p class="page-subtitle">Every homelab agent with automatic copies turned on saves a full copy of this
-				configuration once a day, at the time set with -daily-backup-time, including users and the passwords and tokens of your servers, which only that
+				configuration once a day, at the time set with -daily-backup-time, including users and the passwords and tokens of the servers, which only that
 				agent's key can unlock. If this server stops working, import the newest copy on a new server.</p>
 			<div class="warning" th:if="${homelabCopies.warning() != null}">
 				<p th:text="${homelabCopies.warning()}"></p>

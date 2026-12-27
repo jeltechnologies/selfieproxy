@@ -124,7 +124,7 @@ public class ProgramStore {
 		}
 		List<String> redirectUris = type.hasUsers() ? addresses(program.redirectUris()) : List.of();
 		if (type.hasUsers() && redirectUris.isEmpty()) {
-			throw new InvalidProgramException("Enter a redirect address.");
+			throw new InvalidProgramException("Enter a redirect URI.");
 		}
 		String id = program.id() == null ? UUID.randomUUID().toString() : program.id();
 		return new Program(id, clientId, type, type == ProgramType.WEBSITE && program.serviceLogin(),

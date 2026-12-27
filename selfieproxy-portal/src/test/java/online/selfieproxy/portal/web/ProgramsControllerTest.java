@@ -101,7 +101,8 @@ class ProgramsControllerTest {
 		assertEquals(2, edit.split("id=\"redirectUris\"").length);
 		assertTrue(edit.contains("data-mandatory=\"false\""), edit);
 		String add = page("/oidc-clients/new");
-		assertEquals(2, add.split("name=\"redirectUris\"").length, "one empty row");
+		assertEquals(3, add.split("name=\"redirectUris\"").length);
+		assertTrue(add.contains("value=\"https://*.example.com/*\"") && add.contains("value=\"https://example.com/*\""), add);
 		assertTrue(add.contains(">Authorization code with client secret. Most common for server-side web applications<"), add);
 		assertTrue(add.matches("(?s).*value=\"SERVER\" checked.*"), add);
 		assertTrue(add.contains("data-mandatory=\"true\""), add);

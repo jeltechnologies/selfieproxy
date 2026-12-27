@@ -200,7 +200,7 @@ public class ServerController {
 		model.addAttribute("userGroups", userGroups);
 		model.addAttribute("oidcClients", oidcClients());
 		model.addAttribute("loginPages", loginPageStore.list());
-		ProgramsController.addFields(model, null, ProgramsController.ProgramForm.EMPTY, userGroups == null ? List.of() : userGroups, properties);
+		ProgramsController.addFields(model, null, ProgramsController.ProgramForm.forNew(properties.primaryDomain()), userGroups == null ? List.of() : userGroups, properties);
 	}
 
 	/** What the paths of the exceptions were before editing, for the page shown again after an error: it finds the stored passwords by it. */

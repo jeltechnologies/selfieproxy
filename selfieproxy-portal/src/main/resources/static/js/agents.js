@@ -87,11 +87,11 @@
 
 		var renderConnectInfo = function () {
 			var name = (nameInput.value || "").trim();
-			var secretValue = (secretInput && secretInput.type === "text") ? secretInput.value : "your-secret";
+			var secretValue = (secretInput && secretInput.type === "text") ? secretInput.value : "agent-secret";
 
 			dockerRun.textContent =
 				"# --network host  Remove this flag to run the agent on Windows or macOS.\n" +
-				"# --user 1000:1000  Optional, replace with your own UID:GID to avoid running as root.\n" +
+				"# --user 1000:1000  Optional, replace with another UID:GID to avoid running as root.\n" +
 				"# -daily-backup-time  Saves a configuration copy in ./selfieproxy-backups every day at this time (UTC).\n" +
 				"# -backup-local-websites  Also saves the files of local websites in the copies.\n" +
 				"docker run -d --name selfieproxy-reverseproxy --restart unless-stopped \\\n" +
@@ -111,7 +111,7 @@
 				"    container_name: selfieproxy-reverseproxy\n" +
 				"    restart: unless-stopped\n" +
 				"    network_mode: host  # Remove this line to run the agent on Windows or macOS\n" +
-				"    # user: \"1000:1000\"  # Optional, replace with your own UID:GID to avoid running as root.\n" +
+				"    # user: \"1000:1000\"  # Optional, replace with another UID:GID to avoid running as root.\n" +
 				"    volumes:\n" +
 				"      - ./selfieproxy-backups:/backups\n" +
 				"    command:\n" +

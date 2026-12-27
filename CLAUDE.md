@@ -392,17 +392,23 @@ own `photos`, `screenmusic` and `familiearchief`. Managed on the portal's OpenID
   in `realm_access.roles`, where Keycloak puts its roles. `is_admin` and `group_ids` are only for boringproxy.
 - **The claim `client_id` is only in tokens of a program that logs in as itself.** Camunda takes any token that has it for a machine; a user's
   token has `azp`.
-- **`aud`** of an access token is the program's own client ID, then every other one, for a user only those this user may use (the user's
-  choice: no audiences to set up). The downside: a token from one program also works at the others, for 5 minutes. An ID token has only
-  its own client ID, since OIDC libraries refuse several.
+- **`aud`** of an access token is the program's own client ID and nothing else for a user, sent as one text: the user's Photos can't read a list. Only a
+  program that logs in as itself gets every other program too, since calling others is all its token is for. Until 2026-12-27 a user's token had
+  the others as well. Camunda needs that where a part passes on a user's token (Web Modeler); the user wants to solve that later, eg. with a
+  setting per program that is off by default.
 - **A server, or an exception of one, can be an OIDC client** (`WebAuth.oidcClientId` -> `Tunnel.OidcClient`, the program's `id`). It is still behind Selfie Proxy: a request
   needs a login of a user with access to the program, or a JWT for it, which Camunda's connectors and job workers send because they can't
-  use a login page. The claim `selfieproxy_clients` (program `id`s, by the same rule as `aud`), in boringproxy's ID token and in access tokens,
+  use a login page. The claim `selfieproxy_clients` (program `id`s: in access tokens by the same rule as `aud`, in boringproxy's ID token all that the user may use)
   tells boringproxy who may use what, so changing a program needs no change to a tunnel. See "OIDC servers" in `selfieproxy-reverseproxy/CLAUDE.md`.
 - **The login page** and the name on it belong to the program (`Program.loginPageId`, `loginPageName`; without a name the client ID is shown). A server or
   exception that uses the program shows them too, instead of its own (`LoginPages`).
-- **Refresh tokens** belong to one program, and the refresh itself applies the idle and maximum login limits, since programs don't. For
+- **Refresh tokens** are given out as a signed JWT with `typ` `Refresh` around the random one of `IdpSessionService`, because the user's Photos reads
+  them as Keycloak's (`TokenMinter.wrapRefreshToken`); boringproxy's is still only the random one. They belong to one program, and the refresh itself applies the idle and maximum login limits, since programs don't. For
   `BROWSER` programs they are replaced on every use; using a replaced one after 30 seconds ends that program's login.
+- **Keycloak is the de facto standard** (the user's decision): where the OIDC standard leaves something open, do what Keycloak does, and keep it that way.
+- **Fields that only Keycloak has**: `session_state` (the `sid` of the tokens) in the redirect with the code, and with the tokens `session_state`,
+  `refresh_expires_in` and `not-before-policy`. The user's own software was written for Keycloak and reads them. boringproxy doesn't get them.
+- **Every refused login or token request is logged** with its reason, and every code exchange that worked. Never log a code, token or secret there.
 - Endpoints besides `/authorize` and `/token`: `/userinfo`, `/logout` (only back to an address registered for the program), CORS for `BROWSER`
   programs (`CorsFilter`), and discovery. Not there: consent, dynamic registration, introspection, revocation, and Keycloak's admin API.
 
