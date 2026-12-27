@@ -12,7 +12,7 @@
 
 	function showFields() {
 		var type = softwareType();
-		form.querySelectorAll("[data-field]").forEach(function (element) {
+		document.querySelectorAll("[data-field]").forEach(function (element) {
 			element.hidden = type === (element.dataset.field === "user" ? "SERVICE" : "BROWSER");
 		});
 	}
@@ -23,10 +23,28 @@
 	form.addEventListener("reset", function () {
 		setTimeout(function () {
 			showFields();
+			updateNamePlaceholder();
 			reveal(false);
 		});
 	});
 	showFields();
+
+	// Without a name, the login page shows the client ID.
+	var clientId = document.getElementById("clientId");
+	function updateNamePlaceholder() {
+		document.getElementById("loginPageName").placeholder = clientId.value.trim();
+	}
+	clientId.addEventListener("input", updateNamePlaceholder);
+	updateNamePlaceholder();
+
+	var urls = document.getElementById("connection-urls-overlay");
+	document.getElementById("connection-urls-button").addEventListener("click", function () {
+		urls.style.display = "flex";
+		document.getElementById("close-connection-urls").focus();
+	});
+	document.getElementById("close-connection-urls").addEventListener("click", function () {
+		urls.style.display = "none";
+	});
 
 	/** At least one row always stays, and keeps the id that the label is for. */
 	function bindAddressList(list) {

@@ -399,7 +399,8 @@ own `photos`, `screenmusic` and `familiearchief`. Managed on the portal's OpenID
   needs a login of a user with access to the program, or a JWT for it, which Camunda's connectors and job workers send because they can't
   use a login page. The claim `selfieproxy_clients` (program `id`s, by the same rule as `aud`), in boringproxy's ID token and in access tokens,
   tells boringproxy who may use what, so changing a program needs no change to a tunnel. See "OIDC servers" in `selfieproxy-reverseproxy/CLAUDE.md`.
-- **The login page** of a program is that of the server or exception that uses it (`LoginPages.forProgram`; of several, the one at the redirect address).
+- **The login page** and the name on it belong to the program (`Program.loginPageId`, `loginPageName`; without a name the client ID is shown). A server or
+  exception that uses the program shows them too, instead of its own (`LoginPages`).
 - **Refresh tokens** belong to one program, and the refresh itself applies the idle and maximum login limits, since programs don't. For
   `BROWSER` programs they are replaced on every use; using a replaced one after 30 seconds ends that program's login.
 - Endpoints besides `/authorize` and `/token`: `/userinfo`, `/logout` (only back to an address registered for the program), CORS for `BROWSER`

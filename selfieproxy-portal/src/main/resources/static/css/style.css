@@ -288,7 +288,17 @@ select {
 .overlay-card.oidc-client-card { width: min(94vw, 1200px); max-width: none; max-height: 90vh; overflow-y: auto; }
 .oidc-client-card h2 { margin-top: 0; }
 .program-form .secret-input-wrap { flex: 1; width: auto; min-width: 0; }
+.client-credentials { flex-wrap: wrap; }
+.client-credentials .field { min-width: min(100%, 22rem); }
 .program-form .last-field { margin-bottom: 1.75rem; }
+#connection-urls-button { margin-bottom: 1.25rem; }
+.overlay-card.connection-urls-card { width: min(94vw, 800px); max-width: none; max-height: 90vh; overflow-y: auto; }
+.connection-urls-card h2 { margin-top: 0; }
+.connection-urls-card .button { margin-top: 1rem; }
+.provider-address { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.4rem; }
+.provider-address[hidden] { display: none; }
+.provider-address label { flex: 0 0 7.5rem; margin: 0; }
+.provider-address .secret-input-wrap { flex: 1; width: auto; min-width: 0; }
 .address-row { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
 .address-row input { flex: 1; min-width: 0; margin-bottom: 0; }
 .program-form #secret { max-width: none; }

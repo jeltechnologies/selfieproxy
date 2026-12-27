@@ -130,7 +130,9 @@ public class ProgramStore {
 		return new Program(id, clientId, type, type == ProgramType.WEBSITE && program.serviceLogin(),
 				type.hasSecret() ? program.secretHash() : null, type.hasSecret() ? program.encryptedSecret() : null,
 				redirectUris, type.hasUsers() ? addresses(program.postLogoutUris()) : List.of(),
-				type.hasUsers() ? program.groups().stream().distinct().toList() : List.of());
+				type.hasUsers() ? program.groups().stream().distinct().toList() : List.of(),
+				type.hasUsers() ? UserProfiles.blankToNull(program.loginPageId()) : null,
+				type.hasUsers() ? UserProfiles.blankToNull(program.loginPageName()) : null);
 	}
 
 	private static List<String> addresses(List<String> entered) {

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import jakarta.servlet.http.HttpServletResponse;
 
 import online.selfieproxy.portal.config.BoringProxyProperties;
+import online.selfieproxy.portal.domain.LoginPageStore;
 import online.selfieproxy.portal.domain.Server;
 import online.selfieproxy.portal.domain.ServerStore;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
@@ -38,13 +39,15 @@ public class ProgramsController {
 	private final NetworkServiceCredentialCipher credentialCipher;
 	private final BoringProxyProperties boringProxyProperties;
 	private final ServerStore serverStore;
+	private final LoginPageStore loginPageStore;
 
 	public ProgramsController(IdentityProviderClient identityProviderClient, NetworkServiceCredentialCipher credentialCipher,
-			BoringProxyProperties boringProxyProperties, ServerStore serverStore) {
+			BoringProxyProperties boringProxyProperties, ServerStore serverStore, LoginPageStore loginPageStore) {
 		this.identityProviderClient = identityProviderClient;
 		this.credentialCipher = credentialCipher;
 		this.boringProxyProperties = boringProxyProperties;
 		this.serverStore = serverStore;
+		this.loginPageStore = loginPageStore;
 	}
 
 	/** The type and serviceLogin of a ProgramDto. The most common one first, which is also the default. */
@@ -87,9 +90,9 @@ public class ProgramsController {
 
 	/** An empty secret keeps the current one. */
 	public record ProgramForm(SoftwareType softwareType, String clientId, String secret, List<String> redirectUris,
-			List<String> postLogoutUris, List<String> groups) {
+			List<String> postLogoutUris, List<String> groups, String loginPageId, String loginPageName) {
 
-		static final ProgramForm EMPTY = new ProgramForm(null, "", "", null, null, null);
+		static final ProgramForm EMPTY = new ProgramForm(null, "", "", null, null, null, null, null);
 
 		public ProgramForm {
 			softwareType = softwareType == null ? SoftwareType.SERVER : softwareType;
@@ -100,6 +103,10 @@ public class ProgramsController {
 	}
 
 	public record ListItem(String id, String clientId, String flow) {
+	}
+
+	/** What the other software may ask for, as in DiscoveryController of the identity provider. users: only for a client with users. */
+	public record Address(String id, String label, String url, boolean users) {
 	}
 
 	public record Option(String id, String label, boolean selected) {
@@ -183,14 +190,16 @@ public class ProgramsController {
 
 	private static ProgramForm storedForm(ProgramDto program) {
 		return new ProgramForm(SoftwareType.of(program), program.clientId(), "",
-				program.redirectUris(), program.postLogoutUris(), program.groups());
+				program.redirectUris(), program.postLogoutUris(), program.groups(), program.loginPageId(), program.loginPageName());
 	}
 
 	private ProgramDto program(ProgramForm form) {
 		String secret = form.secret() == null || form.secret().isBlank() ? null : form.secret().trim();
 		return new ProgramDto(null, form.clientId(), form.softwareType().type, form.softwareType().serviceLogin, secret, null,
 				secret == null ? null : credentialCipher.encrypt(secret), form.redirectUris(), form.postLogoutUris(),
-				form.groups());
+				form.groups(),
+				// Null, the Default login page, if it was removed while this page was open.
+				loginPageStore.find(form.loginPageId()) == null ? null : form.loginPageId(), form.loginPageName());
 	}
 
 	private static List<String> addresses(List<String> submitted) {
@@ -199,20 +208,29 @@ public class ProgramsController {
 
 	private String form(Model model, ProgramDto program, ProgramForm form, String error) {
 		addFields(model, program, form, identityProviderClient.listUserGroups(), boringProxyProperties);
+		model.addAttribute("loginPages", loginPageStore.list());
 		model.addAttribute("isNew", program == null);
 		model.addAttribute("originalClientId", program == null ? "" : program.clientId());
 		model.addAttribute("error", error);
 		return "edit-oidc-client";
 	}
 
-	/** What fragments/oidc-client.html needs, here and in the dialog on the edit page of a server. */
+	/** What fragments/oidc-client.html needs besides loginPages, here and in the dialog on the edit page of a server. */
 	static void addFields(Model model, ProgramDto program, ProgramForm form, List<UserGroupDto> groups, BoringProxyProperties properties) {
 		model.addAttribute("client", form);
 		model.addAttribute("clientGroups", groups.stream()
 				.map(group -> new Option(group.id(), group.name(), form.groups().contains(group.id())))
 				.toList());
 		model.addAttribute("softwareTypes", SoftwareType.values());
-		model.addAttribute("issuer", "https://" + properties.authSubdomain() + "." + properties.primaryDomain());
+		String issuer = "https://" + properties.authSubdomain() + "." + properties.primaryDomain();
+		model.addAttribute("addresses", List.of(
+				new Address("issuer", "Issuer", issuer, false),
+				new Address("discovery", "Discovery", issuer + "/.well-known/openid-configuration", false),
+				new Address("authorization", "Authorization", issuer + "/authorize", true),
+				new Address("token", "Token", issuer + "/token", false),
+				new Address("userinfo", "User info", issuer + "/userinfo", true),
+				new Address("jwks", "Keys (JWKS)", issuer + "/jwks.json", false),
+				new Address("logout", "Logout", issuer + "/logout", true)));
 		model.addAttribute("id", program == null ? null : program.id());
 		model.addAttribute("hasSecret", program != null && program.secretHash() != null);
 		model.addAttribute("canShowSecret", program != null && program.encryptedSecret() != null);

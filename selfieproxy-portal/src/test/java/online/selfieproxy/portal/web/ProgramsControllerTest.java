@@ -27,6 +27,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import online.selfieproxy.portal.boringproxy.CertRenewalStatusService;
 import online.selfieproxy.portal.config.BoringProxyProperties;
+import online.selfieproxy.portal.domain.LoginPage;
+import online.selfieproxy.portal.domain.LoginPageStore;
 import online.selfieproxy.portal.domain.Protocol;
 import online.selfieproxy.portal.domain.Server;
 import online.selfieproxy.portal.domain.ServerStore;
@@ -49,6 +51,8 @@ class ProgramsControllerTest {
 	private NetworkServiceCredentialCipher cipher;
 	@MockitoBean
 	private BoringProxyProperties properties;
+	@MockitoBean
+	private LoginPageStore loginPageStore;
 	@MockitoBean(name = "certRenewalStatusService")
 	private CertRenewalStatusService certRenewalStatusService;
 	@MockitoBean
@@ -63,8 +67,8 @@ class ProgramsControllerTest {
 		when(identityProvider.listUserGroups()).thenReturn(List.of(new UserGroupDto("g1", "Family", 1), new UserGroupDto("g2", "Work", 1)));
 		when(identityProvider.listPrograms()).thenReturn(List.of(
 				new ProgramDto("p1", "photos-id", "WEBSITE", true, null, "the-hash", "encrypted",
-						List.of("https://a.example.com/cb", "https://*.example.com/*"), List.of(), List.of("g1")),
-				new ProgramDto("p2", "worker-id", "SERVICE", false, null, "other-hash", null, List.of(), List.of(), List.of())));
+						List.of("https://a.example.com/cb", "https://*.example.com/*"), List.of(), List.of("g1"), null, null),
+				new ProgramDto("p2", "worker-id", "SERVICE", false, null, "other-hash", null, List.of(), List.of(), List.of(), null, null)));
 	}
 
 	private static MockHttpServletRequestBuilder get(String path) {
@@ -89,7 +93,9 @@ class ProgramsControllerTest {
 				assertFalse(page.contains(secret), secret);
 			}
 		}
-		assertTrue(edit.contains("https://auth.example.com"));
+		for (String path : List.of("", "/.well-known/openid-configuration", "/authorize", "/token", "/userinfo", "/jwks.json", "/logout")) {
+			assertTrue(edit.contains("value=\"https://auth.example.com" + path + "\""), path);
+		}
 		assertTrue(edit.contains("value=\"https://a.example.com/cb\"") && edit.contains("value=\"https://*.example.com/*\""), edit);
 		assertEquals(3, edit.split("name=\"redirectUris\"").length);
 		assertEquals(2, edit.split("id=\"redirectUris\"").length);
@@ -127,9 +133,29 @@ class ProgramsControllerTest {
 		verify(identityProvider, org.mockito.Mockito.times(2)).changeProgram(eq("p1"), sent.capture());
 		List<String> addresses = List.of("https://a.example.com/cb", "*.example.com");
 		assertEquals(List.of(
-				new ProgramDto(null, "new-id", "WEBSITE", false, null, null, null, addresses, List.of(), List.of("g1", "g2")),
+				new ProgramDto(null, "new-id", "WEBSITE", false, null, null, null, addresses, List.of(), List.of("g1", "g2"), null, null),
 				new ProgramDto(null, "new-id", "WEBSITE", false, "a-new-client-secret", null, "encrypted-new", addresses, List.of(),
-						List.of("g1", "g2"))), sent.getAllValues());
+						List.of("g1", "g2"), null, null)), sent.getAllValues());
+	}
+
+	@Test
+	void theLoginPageIsSavedAndShown() throws Exception {
+		LoginPage family = new LoginPage("family1", "Family", true, true, null, null);
+		when(loginPageStore.list()).thenReturn(List.of(family));
+		when(loginPageStore.find("family1")).thenReturn(family);
+		when(identityProvider.addProgram(any())).thenReturn(new ProgramResultDto("new", null));
+		for (String id : List.of("family1", "gone")) {
+			mockMvc.perform(post("/oidc-clients/new").param("clientId", "x").param("loginPageId", id).param("loginPageName", "Photos"));
+		}
+		ArgumentCaptor<ProgramDto> sent = ArgumentCaptor.forClass(ProgramDto.class);
+		verify(identityProvider, org.mockito.Mockito.times(2)).addProgram(sent.capture());
+		assertEquals("family1 Photos", sent.getAllValues().getFirst().loginPageId() + " " + sent.getAllValues().getFirst().loginPageName());
+		assertEquals(null, sent.getAllValues().getLast().loginPageId());
+
+		when(identityProvider.listPrograms()).thenReturn(List.of(new ProgramDto("p3", "x", "WEBSITE", false, null, "hash", null, List.of(),
+				List.of(), List.of(), "family1", "Photos")));
+		String edit = page("/oidc-clients/p3/edit");
+		assertTrue(edit.matches("(?s).*value=\"family1\" selected=\"selected\">Family<.*") && edit.contains("value=\"Photos\""), edit);
 	}
 
 	@Test

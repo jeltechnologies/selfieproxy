@@ -52,7 +52,7 @@ public class InternalProgramsController {
 	public List<ProgramDto> list() {
 		return programStore.list().stream()
 				.map(p -> new ProgramDto(p.id(), p.clientId(), p.type().name(), p.serviceLogin(), null, p.secretHash(),
-						p.encryptedSecret(), p.redirectUris(), p.postLogoutUris(), p.groups()))
+						p.encryptedSecret(), p.redirectUris(), p.postLogoutUris(), p.groups(), p.loginPageId(), p.loginPageName()))
 				.toList();
 	}
 
@@ -122,7 +122,7 @@ public class InternalProgramsController {
 		}
 		return new Program(id, request.clientId(), type, request.serviceLogin(), secretHash, encryptedSecret,
 				request.redirectUris(), request.postLogoutUris(),
-				orEmpty(request.groups()).stream().filter(groups::contains).toList());
+				orEmpty(request.groups()).stream().filter(groups::contains).toList(), request.loginPageId(), request.loginPageName());
 	}
 
 	private static List<String> orEmpty(List<String> list) {

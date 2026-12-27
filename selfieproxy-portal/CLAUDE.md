@@ -154,6 +154,8 @@ term first, because the other software asks for it by that name, then the kind o
   returns it only when it is shown or copied. An empty field keeps the current one. "Unchanged" in the field means there is one that can't be shown.
 - Fields that don't apply are hidden by the script and dropped by the identity provider.
 - Redirect addresses are a list with a field each (`.address-list`); empty ones are left out when saving.
+- **Login page** and **Name on the login page** are only there for flows with a login page, so not for `SERVICE`.
+- The addresses behind **Connection URLs** (`ProgramsController.Address`) are those of the identity provider's `DiscoveryController`: change both together.
 - There is no audiences field: every client is in the audience of every access token, see root `CLAUDE.md`.
 - Changed user groups need no ended sessions: the identity provider checks them at every refresh, at most 5 minutes later.
 - The same fields (`fragments/oidc-client.html`) are in a dialog on the edit page of a server, so that unsaved changes there are kept. It
@@ -166,7 +168,8 @@ term first, because the other software asks for it by that name, then the kind o
 What the identity provider shows comes from three places in the portal: how it looks from a login page, the texts
 from a language, the name from the Server.
 
-**Login pages** (Settings > Login pages, `LoginPagesController`), one chosen per Server on its edit page:
+**Login pages** (Settings > Login pages, `LoginPagesController`), one chosen per Server on its edit page, or per OIDC client, which then applies to every
+Server and exception that uses the client:
 
 - **Default** is built in, can't be edited or removed, and isn't stored: it is what every Server without a (still
   existing) login page gets, and always the portal and the console.
@@ -446,8 +449,8 @@ for a new Server (`ServerController.newServer`):
    the user groups that get in (see "User groups"), the Server's login page (`WebConfig.loginPageId`, null = Default)
    and its name on it (`WebConfig.loginPageName`, null = the server's subdomain, or its domain without one); see "Login pages and languages".
    Neither is ever sent to boringproxy, so changing them never recreates the tunnel.
-   With **Use OpenID Connect (OIDC)** ticked (`WebConfig.oidcClientId`, `usesOidc()`) the user groups of the chosen OIDC client apply instead of the
-   server's, which are hidden but kept, and a JWT for that client is accepted too (`oidc-client`, `TunnelMapper`). An exception can have its own client the same way: Camunda serves several parts at one address, each under its own path.
+   With **Use OpenID Connect (OIDC)** ticked, the first setting (`WebConfig.oidcClientId`, `usesOidc()`), the login page, name and user groups of the chosen OIDC client
+   apply instead of the server's, which are hidden but kept, and a JWT for that client is accepted too (`oidc-client`, `TunnelMapper`). An exception can have its own client the same way: Camunda serves several parts at one address, each under its own path.
 2. **Protected with basic authentication** (`BASIC`) -- Username + Password.
 3. **Protected with API key** (`TOKEN`) -- API key, accepted in both `X-API-Key` and `Authorization: Bearer`.
    Until 2026-12-26 this was called token header and had a mandatory Header name; internally it is still

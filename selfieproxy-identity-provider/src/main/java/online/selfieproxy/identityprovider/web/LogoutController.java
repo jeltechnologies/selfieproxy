@@ -89,7 +89,7 @@ public class LogoutController {
 					: (postLogoutRedirectUri.contains("?") ? "&" : "?") + "state=" + URLEncoder.encode(state, StandardCharsets.UTF_8));
 		}
 		String acceptLanguage = request.getHeader(HttpHeaders.ACCEPT_LANGUAGE);
-		model.addAttribute("loginPage", program.map(p -> loginPages.forProgram(p.id(), postLogoutRedirectUri, acceptLanguage))
+		model.addAttribute("loginPage", program.map(p -> loginPages.forProgram(p.id(), acceptLanguage))
 				.orElseGet(() -> loginPages.forDomain(null, acceptLanguage)));
 		return "logged-out";
 	}

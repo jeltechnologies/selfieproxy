@@ -146,11 +146,10 @@
 		}
 		container.querySelector(".oidc-client-field").style.display = checkbox.checked ? "" : "none";
 		container.querySelector(".oidc-client").required = mandatory && checkbox.checked;
-		// The client has user groups of its own.
-		var groups = container.querySelector(".user-groups");
-		if (groups) {
-			groups.style.display = checkbox.checked ? "none" : "";
-		}
+		// The client has a login page and user groups of its own.
+		container.querySelectorAll(".login-page-fields, .user-groups").forEach(function (fields) {
+			fields.style.display = checkbox.checked ? "none" : "";
+		});
 	}
 
 	function updateVisibility() {

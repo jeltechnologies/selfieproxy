@@ -277,8 +277,8 @@ class LoginPageTemplatesTest {
 		assertTrue(page.matches("(?s).*originalPath\"\\s+value=\"/was/\\*\".*"), page);
 	}
 
-	private static final ProgramDto PHOTOS = new ProgramDto("p1", "photos", "WEBSITE", false, null, "hash", "stored-cipher", List.of(), List.of(), List.of("g1"));
-	private static final ProgramDto WORKER = new ProgramDto("p2", "worker", "SERVICE", false, null, "hash", null, List.of(), List.of(), List.of());
+	private static final ProgramDto PHOTOS = new ProgramDto("p1", "photos", "WEBSITE", false, null, "hash", "stored-cipher", List.of(), List.of(), List.of("g1"), null, null);
+	private static final ProgramDto WORKER = new ProgramDto("p2", "worker", "SERVICE", false, null, "hash", null, List.of(), List.of(), List.of(), null, null);
 
 	private static Server oidcServer(WebAuthMethod method) {
 		return new Server("a", "example.com", "home", "127.0.0.1", new WebConfig(Protocol.HTTP, 80, method,
@@ -298,6 +298,7 @@ class LoginPageTemplatesTest {
 		assertTrue(page.contains("id=\"oidc-client-form\""), page);
 		assertTrue(page.contains("name=\"softwareType\""), page);
 		assertTrue(page.contains("name=\"webAuthExceptions[INDEX].oidcClientId\""), page);
+		assertTrue(page.indexOf("webAuth.oidcEnabled") < page.indexOf("webAuth.loginPageId"), "OIDC comes first");
 		write("rendered.oidc", page);
 		assertFalse(page("/servers/new").matches("(?s).*id=\"webAuth.oidcEnabled\"[^>]*checked.*"));
 

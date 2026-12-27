@@ -12,9 +12,11 @@ import java.util.List;
  * has the key; null if it can't be shown, eg. after importing a configuration without that key.
  * redirectUris, postLogoutUris: see RedirectAddress.
  * groups: ids of the user groups that may log in, none meaning only the admin.
+ * loginPageId, loginPageName: see LoginPages. Null for the Default login page and for the client ID as the name on it.
  */
 public record Program(String id, String clientId, ProgramType type, boolean serviceLogin, String secretHash,
-		String encryptedSecret, List<String> redirectUris, List<String> postLogoutUris, List<String> groups) {
+		String encryptedSecret, List<String> redirectUris, List<String> postLogoutUris, List<String> groups,
+		String loginPageId, String loginPageName) {
 
 	public static final String BORINGPROXY_CLIENT_ID = "selfieproxy";
 
@@ -47,6 +49,6 @@ public record Program(String id, String clientId, ProgramType type, boolean serv
 
 	Program withoutGroup(String groupId) {
 		return new Program(id, clientId, type, serviceLogin, secretHash, encryptedSecret, redirectUris, postLogoutUris,
-				groups.stream().filter(group -> !group.equals(groupId)).toList());
+				groups.stream().filter(group -> !group.equals(groupId)).toList(), loginPageId, loginPageName);
 	}
 }

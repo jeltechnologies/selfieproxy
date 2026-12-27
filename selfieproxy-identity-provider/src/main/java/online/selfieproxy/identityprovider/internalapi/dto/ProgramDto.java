@@ -10,5 +10,5 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  */
 public record ProgramDto(String id, String clientId, String type, boolean serviceLogin,
 		@JsonInclude(JsonInclude.Include.NON_NULL) String secret, String secretHash, String encryptedSecret,
-		List<String> redirectUris, List<String> postLogoutUris, List<String> groups) {
+		List<String> redirectUris, List<String> postLogoutUris, List<String> groups, String loginPageId, String loginPageName) {
 }

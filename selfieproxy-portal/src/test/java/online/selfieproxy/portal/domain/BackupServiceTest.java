@@ -859,7 +859,7 @@ class BackupServiceTest {
 
 	private ProgramDto program(String id, String clientId, String encryptedSecret, List<String> groups) {
 		return new ProgramDto(id, clientId, "WEBSITE", false, null, PROGRAM_HASH, encryptedSecret,
-				List.of("https://" + clientId + ".example.com/cb"), List.of(), groups);
+				List.of("https://" + clientId + ".example.com/cb"), List.of(), groups, null, clientId + " name");
 	}
 
 	/** Restores a copy of a server with two programs, and returns what was imported. */

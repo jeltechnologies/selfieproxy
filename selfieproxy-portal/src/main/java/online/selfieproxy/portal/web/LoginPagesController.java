@@ -4,10 +4,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -25,7 +29,7 @@ import online.selfieproxy.portal.domain.LoginPageImageStore;
 import online.selfieproxy.portal.domain.LoginPageStore;
 import online.selfieproxy.portal.domain.Server;
 import online.selfieproxy.portal.domain.ServerStore;
-import online.selfieproxy.portal.domain.WebAuth;
+import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
 
 /**
  * The "Login pages" Settings-menu page. They are shown by selfieproxy-identity-provider, to visitors of the
@@ -34,14 +38,19 @@ import online.selfieproxy.portal.domain.WebAuth;
 @Controller
 public class LoginPagesController {
 
+	private static final Logger log = LoggerFactory.getLogger(LoginPagesController.class);
+
 	private final LoginPageStore store;
 	private final LoginPageImageStore imageStore;
 	private final ServerStore serverStore;
+	private final IdentityProviderClient identityProviderClient;
 
-	public LoginPagesController(LoginPageStore store, LoginPageImageStore imageStore, ServerStore serverStore) {
+	public LoginPagesController(LoginPageStore store, LoginPageImageStore imageStore, ServerStore serverStore,
+			IdentityProviderClient identityProviderClient) {
 		this.store = store;
 		this.imageStore = imageStore;
 		this.serverStore = serverStore;
+		this.identityProviderClient = identityProviderClient;
 	}
 
 	/** id is null for the Default login page, which can't be edited. */
@@ -51,11 +60,12 @@ public class LoginPagesController {
 	@GetMapping("/login-pages")
 	public String list(Model model) {
 		List<LoginPage> pages = store.list();
+		Map<String, String> ofClients = loginPagesOfClients();
 		// A server whose login page doesn't exist uses the Default one.
 		List<String> used = serverStore.values().stream()
 				.filter(Server::hasWeb)
 				.flatMap(server -> server.web().ssoLogins().stream()
-						.map(WebAuth::loginPageId)
+						.map(auth -> auth.usesOidc() ? ofClients.get(auth.oidcClientId()) : auth.loginPageId())
 						.map(id -> pages.stream().anyMatch(page -> page.id().equals(id)) ? id : "")
 						.distinct())
 				.toList();
@@ -64,6 +74,16 @@ public class LoginPagesController {
 		pages.forEach(page -> rows.add(new LoginPageRow(page.id(), page.name(), count(used, page.id()))));
 		model.addAttribute("loginPages", rows);
 		return "login-pages";
+	}
+
+	private Map<String, String> loginPagesOfClients() {
+		Map<String, String> result = new HashMap<>();
+		try {
+			identityProviderClient.listPrograms().forEach(client -> result.put(client.id(), client.loginPageId()));
+		} catch (RuntimeException e) {
+			log.warn("Could not read the OIDC clients: {}", e.getMessage());
+		}
+		return result;
 	}
 
 	private static long count(List<String> used, String id) {

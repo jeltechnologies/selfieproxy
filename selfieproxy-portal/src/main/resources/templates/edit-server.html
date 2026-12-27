@@ -283,6 +283,10 @@
 		</div>
 	</div>
 
+	<th:block th:if="${oidcClients != null}">
+		<div th:replace="~{fragments/oidc-client :: urls}"></div>
+	</th:block>
+
 	<script th:src="@{/js/oidc-client.js}" th:if="${oidcClients != null}"></script>
 	<script th:src="@{/js/edit-server.js}"></script>
 

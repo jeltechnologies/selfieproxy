@@ -4,21 +4,6 @@
 	<!--/* The settings of the authentication methods, the same for a server and an exception. name is what
 	       the names of the inputs start with (see WebAuthForm), auth is the WebAuth shown or null. */-->
 	<div class="auth-method-fields" data-method="SSO" th:fragment="sso(name, auth)">
-		<div class="field-row">
-			<div class="field">
-				<label th:for="${name + 'loginPageId'}">Login page</label>
-				<select th:id="${name + 'loginPageId'}" th:name="${name + 'loginPageId'}">
-					<option value="">Default</option>
-					<option th:each="p : ${loginPages}" th:value="${p.id()}" th:text="${p.name()}"
-							th:selected="${auth != null and p.id() == auth.loginPageId()}"></option>
-				</select>
-			</div>
-			<div class="field">
-				<label th:for="${name + 'loginPageName'}">Name on the login page</label>
-				<input type="text" class="login-page-name" th:id="${name + 'loginPageName'}" th:name="${name + 'loginPageName'}"
-					   maxlength="100" th:value="${auth != null ? auth.loginPageName() : null}">
-			</div>
-		</div>
 		<th:block th:if="${oidcClients != null}">
 			<label class="auth-method-option oidc-option">
 				<input type="checkbox" class="oidc-enabled" th:id="${name + 'oidcEnabled'}" th:name="${name + 'oidcEnabled'}" value="true"
@@ -37,6 +22,21 @@
 				</div>
 			</div>
 		</th:block>
+		<div class="field-row login-page-fields">
+			<div class="field">
+				<label th:for="${name + 'loginPageId'}">Login page</label>
+				<select th:id="${name + 'loginPageId'}" th:name="${name + 'loginPageId'}">
+					<option value="">Default</option>
+					<option th:each="p : ${loginPages}" th:value="${p.id()}" th:text="${p.name()}"
+							th:selected="${auth != null and p.id() == auth.loginPageId()}"></option>
+				</select>
+			</div>
+			<div class="field">
+				<label th:for="${name + 'loginPageName'}">Name on the login page</label>
+				<input type="text" class="login-page-name" th:id="${name + 'loginPageName'}" th:name="${name + 'loginPageName'}"
+					   maxlength="100" th:value="${auth != null ? auth.loginPageName() : null}">
+			</div>
+		</div>
 		<fieldset class="user-groups" th:unless="${#lists.isEmpty(userGroups)}">
 			<legend>User groups with access</legend>
 			<div class="user-groups-row">

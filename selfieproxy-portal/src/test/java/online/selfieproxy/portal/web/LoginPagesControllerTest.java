@@ -33,6 +33,8 @@ import online.selfieproxy.portal.domain.Server;
 import online.selfieproxy.portal.domain.ServerStore;
 import online.selfieproxy.portal.domain.WebAuthMethod;
 import online.selfieproxy.portal.domain.WebConfig;
+import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
+import online.selfieproxy.portal.identityprovider.dto.ProgramDto;
 
 class LoginPagesControllerTest {
 
@@ -41,6 +43,7 @@ class LoginPagesControllerTest {
 
 	private LoginPageStore store;
 	private ServerStore servers;
+	private final IdentityProviderClient identityProvider = org.mockito.Mockito.mock(IdentityProviderClient.class);
 	private MockMvc mockMvc;
 
 	@BeforeEach
@@ -48,7 +51,7 @@ class LoginPagesControllerTest {
 		store = new LoginPageStore(dir.resolve("login-pages.json").toString());
 		servers = new ServerStore(dir.resolve("servers.json").toString());
 		mockMvc = MockMvcBuilders
-				.standaloneSetup(new LoginPagesController(store, new LoginPageImageStore(dir.resolve("images").toString()), servers))
+				.standaloneSetup(new LoginPagesController(store, new LoginPageImageStore(dir.resolve("images").toString()), servers, identityProvider))
 				.setViewResolvers((view, locale) -> view.startsWith("redirect:") ? new RedirectView(view.substring("redirect:".length()))
 						: (m, request, response) -> {
 						}).build();
@@ -84,9 +87,14 @@ class LoginPagesControllerTest {
 				null, null, null, null, List.of(
 						new AuthException("/x", WebAuthMethod.SSO, null, null, null, null, null, page.id(), null, null),
 						new AuthException("/y", WebAuthMethod.SSO, null, null, null, null, null, page.id(), null, null))), null, null, null));
+		// With an OIDC client, that of the client counts.
+		servers.save(new Server("f", "example.com", "home", "127.0.0.1", new WebConfig(Protocol.HTTP, 80, WebAuthMethod.SSO,
+				null, null, null, null, null, null, null, null, "p1"), null, null, null));
+		org.mockito.Mockito.when(identityProvider.listPrograms()).thenReturn(List.of(new ProgramDto("p1", "photos", "WEBSITE", false, null,
+				null, null, null, null, null, page.id(), null)));
 		mockMvc.perform(get("/login-pages")).andExpect(model().attribute("loginPages", List.of(
 				new LoginPagesController.LoginPageRow(null, "Default", 2),
-				new LoginPagesController.LoginPageRow(page.id(), "Family", 2))));
+				new LoginPagesController.LoginPageRow(page.id(), "Family", 3))));
 	}
 
 	private void refused(String name, String... errors) throws Exception {

@@ -163,10 +163,11 @@ an OIDC client.
    - **Client credentials. Most common for microservices and background jobs**: software without users, which logs in as itself or only receives tokens.
    - **Authorization code with client secret, and client credentials. Most common for server-side web applications that also run background jobs**: as the first, but the software also logs in as itself.
 3. Fill in a client ID, and generate a client secret or enter an existing one.
-4. Tick the user groups with access. Without a user group only the admin has access.
+4. Choose the login page and the name on it, and tick the user groups with access. Without a user group only the admin has access.
 5. Enter the redirect address. **Add** gives room for another one. `*.example.com` allows every subdomain of `example.com`, but not
    `example.com` itself. `https://shop.example.com/*` allows every page of one website. Exact addresses are safer.
-6. Copy the issuer, client ID and client secret into the software.
+6. Copy the client ID, the client secret and the addresses under **Connection URLs** into the software. Most software only needs the issuer or the
+   discovery address.
 
 All clients are listed under Settings > OpenID Connect clients. Clients for software without a server in Selfie Proxy are added there.
 
@@ -210,7 +211,7 @@ This follows Camunda's 8.10 documentation and has not been tried with a complete
 2. Restart the identity provider: `docker compose restart selfieproxy-identity-provider`. Users keep their password and their Keycloak id, and
    realm roles become user groups.
 3. Add each program under OpenID Connect clients with the client ID and secret it had in Keycloak, and tick its user groups.
-4. Change the issuer in the program to the one shown there. Do this for one program at a time, with Keycloak still running.
+4. Change the addresses of Keycloak in the program to the ones shown there. Do this for one program at a time, with Keycloak still running.
 5. Delete the export afterwards: it contains password hashes.
 
 ## Backup and restore

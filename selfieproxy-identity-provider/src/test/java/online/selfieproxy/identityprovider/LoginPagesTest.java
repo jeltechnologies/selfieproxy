@@ -192,23 +192,22 @@ class LoginPagesTest {
 	}
 
 	@Test
-	void anOidcClientGetsTheLoginPageOfItsServer() throws Exception {
-		List<String> addresses = List.of("https://*.example.com/*", "https://elsewhere.example.org/cb");
-		programStore.save(new Program("shop-id", "shop-client", ProgramType.WEBSITE, false, "hash", null, addresses, List.of(), List.of()));
-		programStore.save(new Program("other-id", "other-client", ProgramType.WEBSITE, false, "hash", null, addresses, List.of(), List.of()));
+	void anOidcClientHasALoginPageOfItsOwn() throws Exception {
+		List<String> addresses = List.of("https://*.example.com/*");
+		programStore.save(new Program("shop-id", "shop-client", ProgramType.WEBSITE, false, "hash", null, addresses, List.of(), List.of(), "family", "Our shop"));
+		programStore.save(new Program("optimize-id", "optimize-client", ProgramType.WEBSITE, false, "hash", null, addresses, List.of(), List.of(), null, " "));
 
-		programStore.save(new Program("optimize-id", "optimize-client", ProgramType.WEBSITE, false, "hash", null, addresses, List.of(), List.of()));
+		String shop = clientPage("shop-client", "https://shop.example.com/cb");
+		assertHeading("Welcome to Our shop", shop);
+		assertTrue(shop.contains("/login-page/family/background/light"), shop);
+		assertHeading("Welcome to optimize-client", clientPage("optimize-client", "https://camunda.example.com/optimize/cb"));
 
-		assertHeading("Welcome to Optimize", clientPage("optimize-client", "https://camunda.example.com/optimize/cb"));
-		String photos = clientPage("shop-client", "https://photos.example.com/cb");
-		assertHeading("Welcome to Our photos", photos);
-		assertTrue(photos.contains("/login-page/family/background/light"), photos);
-		assertHeading("Welcome to shop", clientPage("shop-client", "https://shop.example.com/cb"));
-		assertHeading("Welcome to Our photos", clientPage("shop-client", "https://elsewhere.example.org/cb"));
-		assertHeading("Welcome to other-client", clientPage("other-client", "https://off.example.com/cb"));
-
-		Files.writeString(tempDir.resolve("servers.json"), "{ not json");
-		assertHeading("Welcome to Selfie Proxy", clientPage("shop-client", "https://shop.example.com/cb"));
+		// The same for a server or an exception that uses the client, whatever the server has itself.
+		assertHeading("Welcome to Our shop", page(authorize("photos.example.com")));
+		assertHeading("Welcome to optimize-client", page(authorize("camunda.example.com", "/optimize/*")));
+		assertHeading("Welcome to Whole", page(authorize("camunda.example.com")));
+		programStore.remove("shop-id");
+		assertHeading("Welcome to Our photos", page(authorize("photos.example.com")));
 	}
 
 	@Test

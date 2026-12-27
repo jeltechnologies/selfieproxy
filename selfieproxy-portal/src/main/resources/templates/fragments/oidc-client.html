@@ -12,48 +12,54 @@
 				</label>
 			</fieldset>
 
-			<div class="field">
-				<label for="clientId">Client ID</label>
-				<div class="secret-field">
-					<div class="secret-input-wrap">
-						<input type="text" id="clientId" name="clientId" th:value="${client.clientId()}" required maxlength="100">
-						<button type="button" class="icon-button" data-copy="clientId" title="Copy" aria-label="Copy client ID">
-							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+			<div class="field-row" data-field="user">
+				<div class="field">
+					<label for="loginPageId">Login page</label>
+					<select id="loginPageId" name="loginPageId">
+						<option value="">Default</option>
+						<option th:each="p : ${loginPages}" th:value="${p.id()}" th:text="${p.name()}" th:selected="${p.id() == client.loginPageId()}"></option>
+					</select>
+				</div>
+				<div class="field">
+					<label for="loginPageName">Name on the login page</label>
+					<input type="text" id="loginPageName" name="loginPageName" maxlength="100" th:value="${client.loginPageName()}">
+				</div>
+			</div>
+
+			<div class="field-row client-credentials">
+				<div class="field">
+					<label for="clientId">Client ID</label>
+					<div class="secret-field">
+						<div class="secret-input-wrap">
+							<input type="text" id="clientId" name="clientId" th:value="${client.clientId()}" required maxlength="100">
+							<button type="button" class="icon-button" data-copy="clientId" title="Copy" aria-label="Copy client ID">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+							</button>
+						</div>
+					</div>
+				</div>
+
+				<div class="field" data-field="secret">
+					<label for="secret">Client secret</label>
+					<div class="secret-field">
+						<div class="secret-input-wrap">
+							<input type="password" id="secret" name="secret" autocomplete="new-password" maxlength="72" th:value="${client.secret()}"
+								   th:placeholder="${canShowSecret} ? '••••••••••••••••' : (${hasSecret} ? 'Unchanged' : '')"
+								   th:data-mandatory="${!hasSecret}"
+								   th:attr="data-url=${canShowSecret} ? @{/oidc-clients/{id}/secret(id=${id})} : null">
+							<button type="button" class="icon-button" data-copy="secret" title="Copy" aria-label="Copy client secret">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+							</button>
+						</div>
+						<button type="button" id="secret-toggle" class="icon-button icon-button-boxed" title="Show secret" aria-label="Show secret">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
 						</button>
+						<button type="button" id="secret-generate" class="button">Generate</button>
 					</div>
 				</div>
 			</div>
 
-			<div class="field" data-field="secret">
-				<label for="secret">Client secret</label>
-				<div class="secret-field">
-					<div class="secret-input-wrap">
-						<input type="password" id="secret" name="secret" autocomplete="new-password" maxlength="72" th:value="${client.secret()}"
-							   th:placeholder="${canShowSecret} ? '••••••••••••••••' : (${hasSecret} ? 'Unchanged' : '')"
-							   th:data-mandatory="${!hasSecret}"
-							   th:attr="data-url=${canShowSecret} ? @{/oidc-clients/{id}/secret(id=${id})} : null">
-						<button type="button" class="icon-button" data-copy="secret" title="Copy" aria-label="Copy client secret">
-							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-						</button>
-					</div>
-					<button type="button" id="secret-toggle" class="icon-button icon-button-boxed" title="Show secret" aria-label="Show secret">
-						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-					</button>
-					<button type="button" id="secret-generate" class="button">Generate</button>
-				</div>
-			</div>
-
-			<div class="field">
-				<label for="issuer">Issuer</label>
-				<div class="secret-field">
-					<div class="secret-input-wrap">
-						<input type="text" id="issuer" readonly="readonly" th:value="${issuer}" onclick="this.select()">
-						<button type="button" class="icon-button" data-copy="issuer" title="Copy" aria-label="Copy issuer">
-							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-						</button>
-					</div>
-				</div>
-			</div>
+			<button type="button" id="connection-urls-button" class="button">Connection URLs</button>
 
 			<fieldset class="user-groups" data-field="user" th:unless="${#lists.isEmpty(clientGroups)}">
 				<legend>User groups with access</legend>
@@ -89,5 +95,22 @@
 				</div>
 			</div>
 	</th:block>
+
+	<!--/* Outside the form, and after the dialog on edit-server.html so that it is shown on top of it. */-->
+	<div id="connection-urls-overlay" class="overlay" th:fragment="urls">
+		<div class="overlay-card connection-urls-card">
+			<h2>Connection URLs</h2>
+			<div class="provider-address" th:each="a : ${addresses}" th:attr="data-field=${a.users()} ? 'user' : null">
+				<label th:for="${'address-' + a.id()}" th:text="${a.label()}"></label>
+				<div class="secret-input-wrap">
+					<input type="text" th:id="${'address-' + a.id()}" readonly="readonly" th:value="${a.url()}" onclick="this.select()">
+					<button type="button" class="icon-button" th:attr="data-copy=${'address-' + a.id()}" title="Copy" th:aria-label="${'Copy ' + a.label()}">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+					</button>
+				</div>
+			</div>
+			<button type="button" id="close-connection-urls" class="button">Close</button>
+		</div>
+	</div>
 </body>
 </html>

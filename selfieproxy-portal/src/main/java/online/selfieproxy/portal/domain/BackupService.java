@@ -640,13 +640,15 @@ public class BackupService {
 	 * Only adds programs: one that is already here, by id or client ID, stays as it is. Returns the id each has on this server; a server
 	 * whose client couldn't be imported gets the ordinary Selfie Proxy login.
 	 */
-	private Map<String, String> importPrograms(BackupManifest manifest, Map<String, String> groupIds, List<String> failures) {
+	private Map<String, String> importPrograms(BackupManifest manifest, Map<String, String> groupIds, Map<String, String> loginPageIds,
+			List<String> failures) {
 		Map<String, String> ids = new HashMap<>();
 		for (BackupProgram program : manifest.programsOrEmpty()) {
 			try {
 				ProgramResultDto result = identityProviderClient.importProgram(new ProgramDto(program.id(), program.clientId(),
 						program.type(), program.serviceLogin(), null, program.secretHash(), unstageCredential(program.encryptedSecret()),
-						program.redirectUris(), program.postLogoutUris(), translate(program.groupsOrEmpty(), groupIds)));
+						program.redirectUris(), program.postLogoutUris(), translate(program.groupsOrEmpty(), groupIds),
+						loginPageIds.get(program.loginPageId()), program.loginPageName()));
 				if (result.error() == null) {
 					ids.put(program.id(), result.id());
 				} else {
@@ -695,7 +697,7 @@ public class BackupService {
 		Map<String, String> groupIds = importUserGroups(manifest, selection, allUserGroups, failures);
 		Map<String, String> loginPageIds = importLoginPages(manifest, stagingDir, failures);
 		importLoginLanguages(manifest, failures);
-		Map<String, String> oidcClientIds = importPrograms(manifest, groupIds, failures);
+		Map<String, String> oidcClientIds = importPrograms(manifest, groupIds, loginPageIds, failures);
 
 		int usersRestored = 0;
 		Map<String, BackupUser> usersByName = manifest.usersOrEmpty().stream()

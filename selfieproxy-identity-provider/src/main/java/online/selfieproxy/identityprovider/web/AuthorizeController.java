@@ -165,7 +165,7 @@ public class AuthorizeController {
 				response.setStatus(HttpServletResponse.SC_FORBIDDEN);
 				model.addAttribute("authzId", authzId);
 				model.addAttribute("username", pending.login().username());
-				model.addAttribute("loginPage", loginPages.forProgram(pending.programId(), pending.redirectUri(), request.getHeader(HttpHeaders.ACCEPT_LANGUAGE)));
+				model.addAttribute("loginPage", loginPages.forProgram(pending.programId(), request.getHeader(HttpHeaders.ACCEPT_LANGUAGE)));
 				return "no-access";
 			}
 		}

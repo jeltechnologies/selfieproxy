@@ -127,7 +127,7 @@ class ConnectedProgramsTest {
 
 	private static ProgramDto program(String clientId, String type, String secret, String redirect, List<String> groups) {
 		return new ProgramDto(null, clientId, type, false, secret, null, secret == null ? null : "encrypted",
-				redirect == null ? List.of() : List.of(redirect), redirect == null ? List.of() : List.of("https://photos.example.com/bye"), groups);
+				redirect == null ? List.of() : List.of(redirect), redirect == null ? List.of() : List.of("https://photos.example.com/bye"), groups, null, null);
 	}
 
 	private String add(ProgramDto program) {
@@ -351,7 +351,7 @@ class ConnectedProgramsTest {
 		assertError("unauthorized_client", answer(tokenRequest("client_credentials", "client_id", "archive")));
 		assertError("unauthorized_client", answer(tokenRequest("client_credentials")));
 		assertError("unsupported_grant_type", answer(tokenRequest("password").header("Authorization", basic("photos", SECRET))));
-		change(site, new ProgramDto(null, "photos", "WEBSITE", true, null, null, null, List.of(SITE), List.of(), List.of(group)));
+		change(site, new ProgramDto(null, "photos", "WEBSITE", true, null, null, null, List.of(SITE), List.of(), List.of(group), null, null));
 		assertTrue(answer(tokenRequest("client_credentials").header("Authorization", basic("photos", SECRET))).has("access_token"));
 	}
 
@@ -439,7 +439,7 @@ class ConnectedProgramsTest {
 	void impossibleProgramsAreRefused() {
 		assertEquals("That client ID is already in use.", programs.add(program("selfieproxy", "WEBSITE", SECRET, SITE, List.of())).error());
 		assertEquals("That client ID is already in use.", programs.add(new ProgramDto(null, "PHOTOS", "WEBSITE", false, SECRET, null, null,
-				List.of(SITE), null, null)).error());
+				List.of(SITE), null, null, null, null)).error());
 		assertEquals("Enter a client secret.", programs.add(program("x", "WEBSITE", null, SITE, List.of())).error());
 		assertEquals("Enter a redirect address.", programs.add(program("x", "BROWSER", null, null, List.of())).error());
 		assertEquals("Select a type.", programs.add(program("x", "OTHER", null, SITE, List.of())).error());
@@ -455,9 +455,9 @@ class ConnectedProgramsTest {
 		assertEquals(site, programs.importProgram(exported).id());
 		assertTrue(siteTokens().has("access_token"));
 		assertEquals(site, programs.importProgram(new ProgramDto("other-id", "photos", "SERVICE", false, null, exported.secretHash(), null,
-				null, null, null)).id());
+				null, null, null, null, null)).id());
 		assertEquals("WEBSITE", programStore.find(site).orElseThrow().type().name());
-		assertNotNull(programs.importProgram(new ProgramDto("other-id", "new", "SERVICE", false, null, "plain", null, null, null, null)).error());
+		assertNotNull(programs.importProgram(new ProgramDto("other-id", "new", "SERVICE", false, null, "plain", null, null, null, null, null, null)).error());
 	}
 
 	@Test

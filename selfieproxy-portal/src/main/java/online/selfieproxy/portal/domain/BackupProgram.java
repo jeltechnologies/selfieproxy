@@ -14,16 +14,18 @@ import online.selfieproxy.portal.identityprovider.dto.ProgramDto;
  */
 public record BackupProgram(String id, String clientId, String type, boolean serviceLogin, String secretHash,
 		@JsonInclude(JsonInclude.Include.NON_NULL) String encryptedSecret,
-		List<String> redirectUris, List<String> postLogoutUris, List<String> groups) {
+		List<String> redirectUris, List<String> postLogoutUris, List<String> groups,
+		String loginPageId, String loginPageName) {
 
 	static BackupProgram of(ProgramDto program) {
 		return new BackupProgram(program.id(), program.clientId(), program.type(), program.serviceLogin(), program.secretHash(),
-				program.encryptedSecret(), program.redirectUris(), program.postLogoutUris(), program.groups());
+				program.encryptedSecret(), program.redirectUris(), program.postLogoutUris(), program.groups(), program.loginPageId(),
+				program.loginPageName());
 	}
 
 	BackupProgram mapSecret(UnaryOperator<String> transform) {
 		return new BackupProgram(id, clientId, type, serviceLogin, secretHash,
-				encryptedSecret == null ? null : transform.apply(encryptedSecret), redirectUris, postLogoutUris, groups);
+				encryptedSecret == null ? null : transform.apply(encryptedSecret), redirectUris, postLogoutUris, groups, loginPageId, loginPageName);
 	}
 
 	List<String> groupsOrEmpty() {

@@ -2,7 +2,6 @@ package online.selfieproxy.identityprovider.domain;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -11,7 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
@@ -66,46 +64,25 @@ public class LoginPages {
 		if (pending == null) {
 			return forDomain(null, acceptLanguage);
 		}
-		return pending.programId() != null ? forProgram(pending.programId(), pending.redirectUri(), acceptLanguage)
+		return pending.programId() != null ? forProgram(pending.programId(), acceptLanguage)
 				: view(choice(pending.loginDomain(), pending.loginException()), acceptLanguage);
 	}
 
-	/** address: where the browser goes back to, which tells the servers apart if several use this client. May be null. */
-	public LoginPageView forProgram(String programId, String address, String acceptLanguage) {
-		String name = DEFAULT_NAME;
+	public LoginPageView forProgram(String programId, String acceptLanguage) {
+		Choice choice = null;
 		try {
-			ProgramUse use = useOf(programId, address);
-			if (use != null) {
-				return view(choice(use.domain(), use.exception()), acceptLanguage);
-			}
-			name = programStore.find(programId).map(Program::clientId).orElse(DEFAULT_NAME);
+			choice = programChoice(programId);
 		} catch (Exception e) {
 			log.warn("Could not read the login page of an OIDC client, showing the default one", e);
 		}
-		return view(new Choice(name, DEFAULT_PAGE), acceptLanguage);
+		return view(choice == null ? new Choice(DEFAULT_NAME, DEFAULT_PAGE) : choice, acceptLanguage);
 	}
 
-	/** The server that uses the client, or the exception of one, null without any. */
-	private ProgramUse useOf(String programId, String address) {
-		List<ProgramUse> uses = new ArrayList<>();
-		servers().entrySet().stream().sorted(Map.Entry.comparingByKey()).filter(entry -> entry.getValue().web() != null).forEach(entry -> {
-			WebEntry web = entry.getValue().web();
-			if ("SSO".equals(web.authMethod()) && programId.equals(web.oidcClientId())) {
-				uses.add(new ProgramUse(entry.getKey(), null));
-			}
-			if (web.authExceptions() != null) {
-				web.authExceptions().stream()
-						.filter(exception -> "SSO".equals(exception.authMethod()) && programId.equals(exception.oidcClientId()))
-						.forEach(exception -> uses.add(new ProgramUse(entry.getKey(), exception.path())));
-			}
-		});
-		String host = address == null ? null : UriComponentsBuilder.fromUriString(address).build().getHost();
-		return uses.stream().filter(use -> use.domain().equalsIgnoreCase(host)).findFirst()
-				.orElse(uses.isEmpty() ? null : uses.getFirst());
-	}
-
-	/** exception: its path, null for the server itself. */
-	private record ProgramUse(String domain, String exception) {
+	/** Null if there is no such client. */
+	private Choice programChoice(String programId) {
+		Program program = programId == null ? null : programStore.find(programId).orElse(null);
+		return program == null ? null
+				: new Choice(program.loginPageName() == null ? program.clientId() : program.loginPageName(), page(program.loginPageId()));
 	}
 
 	private Map<String, ServerEntry> servers() {
@@ -151,6 +128,11 @@ public class LoginPages {
 					WebEntry web = entry.getKey().equalsIgnoreCase(domain) ? entry.getValue().web() : null;
 					Login login = web == null ? null : web.login(exception);
 					if (login != null) {
+						// A server or exception with an OIDC client looks like that client.
+						Choice program = programChoice(login.oidcClientId());
+						if (program != null) {
+							return program;
+						}
 						name = name(entry.getKey(), entry.getValue(), login);
 						return new Choice(name, page(login.loginPageId()));
 					}
@@ -200,20 +182,24 @@ public class LoginPages {
 					: authExceptions.stream().filter(entry -> "SSO".equals(entry.authMethod())).toList();
 			for (ExceptionEntry entry : logins) {
 				if (entry.path() != null && entry.path().equals(exception)) {
-					return new Login(entry.loginPageId(), entry.loginPageName());
+					return entry.login();
 				}
 			}
 			if ("SSO".equals(authMethod)) {
-				return new Login(loginPageId, loginPageName);
+				return new Login(loginPageId, loginPageName, oidcClientId);
 			}
-			return logins.isEmpty() ? null : new Login(logins.getFirst().loginPageId(), logins.getFirst().loginPageName());
+			return logins.isEmpty() ? null : logins.getFirst().login();
 		}
 	}
 
 	private record ExceptionEntry(String path, String authMethod, String loginPageId, String loginPageName, String oidcClientId) {
+
+		Login login() {
+			return new Login(loginPageId, loginPageName, oidcClientId);
+		}
 	}
 
-	private record Login(String loginPageId, String loginPageName) {
+	private record Login(String loginPageId, String loginPageName, String oidcClientId) {
 	}
 
 	private record Choice(String name, Page page) {
