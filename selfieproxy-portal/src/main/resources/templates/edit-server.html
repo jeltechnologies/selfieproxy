@@ -130,7 +130,7 @@
 								 th:attr="open=${server.hasWeb() and !auth.authExceptionsOrEmpty().isEmpty()} ? 'open' : null">
 							<summary>Exceptions</summary>
 							<div id="auth-exceptions">
-								<th:block th:if="${server.hasWeb()}" th:each="exception, row : ${auth.authExceptionsOrEmpty()}">
+								<th:block th:each="exception, row : ${server.hasWeb() ? auth.authExceptionsOrEmpty() : {}}">
 									<th:block th:replace="~{fragments/web-auth :: exception(${'webAuthExceptions[' + row.index + '].'}, ${exception})}"></th:block>
 								</th:block>
 							</div>

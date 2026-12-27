@@ -37,6 +37,7 @@ import online.selfieproxy.portal.domain.LoginPageStore;
 import online.selfieproxy.portal.domain.Protocol;
 import online.selfieproxy.portal.domain.Server;
 import online.selfieproxy.portal.domain.ServerStore;
+import online.selfieproxy.portal.domain.TerminalConfig;
 import online.selfieproxy.portal.domain.TunnelMapper;
 import online.selfieproxy.portal.domain.TunnelRepairService;
 import online.selfieproxy.portal.domain.WebAuthMethod;
@@ -183,6 +184,16 @@ class LoginPageTemplatesTest {
 		assertTrue(page.matches("(?s).*name=\"webAuthExceptions\\[1]\\.groups\"[^>]*value=\"g2\"[^>]*checked.*"), page);
 		assertTrue(page.contains("name=\"webAuth.basicUsername\""), page);
 		write("rendered.server", page);
+	}
+
+	@Test
+	void aServerWithoutWebCanBeEdited() throws Exception {
+		when(serverStore.find(any())).thenReturn(new Server("a", "example.com", "home", "127.0.0.1", null,
+				new TerminalConfig("ssh.example.com", 22, null, "alice", null), null, null));
+		String page = page("/servers/a.example.com/edit");
+		assertFalse(page.contains("webAuthExceptions[0]"), page);
+		assertTrue(page.contains("webAuthExceptions[INDEX].path"), page);
+		assertTrue(page.contains("</html>"), page);
 	}
 
 	@Test
