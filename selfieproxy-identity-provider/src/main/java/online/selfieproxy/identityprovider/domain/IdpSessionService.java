@@ -16,11 +16,14 @@ import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,8 +51,10 @@ import online.selfieproxy.identityprovider.config.SsoProperties;
  * every place that edits a user, means no such place can be forgotten -- endLoginsOf only makes it
  * show at once on the Users page.
  *
- * Refresh tokens are not replaced on use: they only ever travel between boringproxy and this
- * server, and never reach a browser.
+ * boringproxy's refresh tokens are not replaced on use: they only ever travel between boringproxy and this
+ * server, and never reach a browser. An OIDC client (Program) gets refresh tokens too, tied to that program. It doesn't
+ * apply the limits of the login itself, so refresh does. If it runs in the browser its refresh tokens are replaced on every use,
+ * and using a replaced one again, a sign that it was stolen, ends all that program has of that login.
  *
  * Persisted, so that a restart doesn't log everyone out. Only hashes of the tokens are stored.
  */
@@ -62,6 +67,10 @@ public class IdpSessionService {
 	private static final SecureRandom RANDOM = new SecureRandom();
 	/** A refresh token boringproxy hasn't used for this long belongs to a session that is long over. */
 	private static final Duration UNUSED_REFRESH_TOKEN_TTL = Duration.ofDays(31);
+	/** How long a replaced refresh token still works, for several requests at once or an answer that got lost. */
+	private static final Duration REPLACED_REFRESH_TOKEN_GRACE = Duration.ofSeconds(30);
+	/** How long a replaced refresh token is remembered to recognize its reuse. */
+	private static final Duration REPLACED_REFRESH_TOKEN_TTL = Duration.ofDays(1);
 	/** Activity is written to disk at most this often, which is as much of it as a restart can lose. */
 	private static final Duration ACTIVITY_SAVE_INTERVAL = Duration.ofMinutes(1);
 
@@ -153,27 +162,70 @@ public class IdpSessionService {
 		return Optional.of(login);
 	}
 
-	public synchronized String issueRefreshToken(Login login) {
+	/** programId and scope: null for boringproxy. */
+	public synchronized String issueRefreshToken(Login login, String programId, String scope) {
 		String token = randomToken();
-		refreshTokens.put(hash(token), new Entry(login, Instant.now()));
+		refreshTokens.put(hash(token), new Entry(login, Instant.now(), programId, scope, null));
 		save();
 		return token;
 	}
 
-	/** Present while the login the token was issued for still stands. Counts as activity for the browser's own session too, unless that has already expired. */
+	/**
+	 * For an OIDC client: as refresh, but only within the limits of the login. allowed decides whether the user may still
+	 * use the program. replace: return a new refresh token instead of the same one.
+	 */
+	public synchronized Optional<Refreshed> refresh(String refreshToken, String programId, Predicate<Login> allowed, boolean replace) {
+		String key = hash(refreshToken);
+		Entry entry = refreshTokens.get(key);
+		if (entry == null || !programId.equals(entry.programId())) {
+			return Optional.empty();
+		}
+		Instant now = Instant.now();
+		Login login = entry.login();
+		if (entry.replacedAt() != null && now.isAfter(entry.replacedAt().plus(REPLACED_REFRESH_TOKEN_GRACE))) {
+			log.warn("A replaced refresh token of {} was used again, ending that login at the program", login.username());
+			refreshTokens.values().removeIf(other -> programId.equals(other.programId()) && other.login().id().equals(login.id()));
+			save();
+			return Optional.empty();
+		}
+		// Activity anywhere else counts too.
+		Instant lastUsed = sessions.values().stream().filter(session -> session.login().id().equals(login.id()))
+				.map(Entry::lastUsed).filter(entry.lastUsed()::isBefore).max(Instant::compareTo).orElse(entry.lastUsed());
+		if (isExpired(new Entry(login, lastUsed), now) || !allowed.test(login)) {
+			return Optional.empty();
+		}
+		if (use(key, entry, now).isEmpty()) {
+			return Optional.empty();
+		}
+		if (!replace) {
+			return Optional.of(new Refreshed(login, refreshToken, entry.scope()));
+		}
+		refreshTokens.put(key, new Entry(login, now, programId, entry.scope(), entry.replacedAt() == null ? now : entry.replacedAt()));
+		sweep(now);
+		return Optional.of(new Refreshed(login, issueRefreshToken(login, programId, entry.scope()), entry.scope()));
+	}
+
+	public record Refreshed(Login login, String refreshToken, String scope) {
+	}
+
+	/** For boringproxy. Present while the login the token was issued for still stands. Counts as activity for the browser's own session too, unless that has already expired. */
 	public synchronized Optional<Login> refresh(String refreshToken) {
 		Entry entry = refreshTokens.get(hash(refreshToken));
 		Instant now = Instant.now();
-		if (entry == null || isUnused(entry, now)) {
+		if (entry == null || entry.programId() != null || isUnused(entry, now)) {
 			return Optional.empty();
 		}
+		return use(hash(refreshToken), entry, now);
+	}
+
+	private Optional<Login> use(String key, Entry entry, Instant now) {
 		Login login = entry.login();
 		if (!credentialsUnchanged(login)) {
 			endLogin(login.id());
 			save();
 			return Optional.empty();
 		}
-		refreshTokens.put(hash(refreshToken), new Entry(login, now));
+		refreshTokens.put(key, new Entry(login, now, entry.programId(), entry.scope(), entry.replacedAt()));
 		sessions.replaceAll((token, session) -> session.login().id().equals(login.id()) && !isExpired(session, now)
 				? new Entry(session.login(), now) : session);
 		save();
@@ -189,6 +241,18 @@ public class IdpSessionService {
 			save();
 		}
 		response.addHeader("Set-Cookie", COOKIE_NAME + "=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+	}
+
+	/** Ends one login everywhere, by Login.id. */
+	public synchronized void end(String loginId) {
+		endLogin(loginId);
+		save();
+	}
+
+	/** Forgets the refresh tokens of a removed program. */
+	public synchronized void endProgram(String programId) {
+		refreshTokens.values().removeIf(entry -> programId.equals(entry.programId()));
+		save();
 	}
 
 	/** Ends every login of this non-admin user at once, in every browser -- on disabling, removing or a password change. */
@@ -267,7 +331,9 @@ public class IdpSessionService {
 
 	/** An expired session is kept while its login still has refresh tokens, since it is what a later logout finds them by. */
 	private void sweep(Instant now) {
-		refreshTokens.values().removeIf(entry -> isUnused(entry, now));
+		refreshTokens.values().removeIf(entry -> isUnused(entry, now)
+				|| (entry.replacedAt() != null && now.isAfter(entry.replacedAt().plus(REPLACED_REFRESH_TOKEN_TTL)))
+				|| (entry.programId() != null && now.isAfter(entry.login().authenticatedAt().plus(maxAge(entry.login())))));
 		Set<String> loginsInUse = refreshTokens.values().stream().map(entry -> entry.login().id()).collect(Collectors.toSet());
 		sessions.values().removeIf(session -> isExpired(session, now) && !loginsInUse.contains(session.login().id()));
 	}
@@ -330,8 +396,17 @@ public class IdpSessionService {
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 	}
 
-	/** A browser session or a refresh token, stored under the hash of its token. */
-	private record Entry(Login login, Instant lastUsed) {
+	/**
+	 * A browser session or a refresh token, stored under the hash of its token. For a refresh token only: the program
+	 * it belongs to and the scope it was given, null for boringproxy, and when it was replaced by a new one, null if it wasn't.
+	 */
+	private record Entry(Login login, Instant lastUsed, @JsonInclude(JsonInclude.Include.NON_NULL) String programId,
+			@JsonInclude(JsonInclude.Include.NON_NULL) String scope,
+			@JsonInclude(JsonInclude.Include.NON_NULL) Instant replacedAt) {
+
+		Entry(Login login, Instant lastUsed) {
+			this(login, lastUsed, null, null, null);
+		}
 	}
 
 	private record State(Map<String, Entry> sessions, Map<String, Entry> refreshTokens) {

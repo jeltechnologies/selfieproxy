@@ -36,4 +36,11 @@ public interface WebAuth {
 	String loginPageId();
 
 	String loginPageName();
+
+	/** The internal id of an OIDC client, null without. */
+	String oidcClientId();
+
+	default boolean usesOidc() {
+		return authMethodOrDefault() == WebAuthMethod.SSO && oidcClientId() != null;
+	}
 }

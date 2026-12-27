@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(title=${isNew} ? 'New OIDC client - Selfie Proxy' : 'Edit OIDC client - Selfie Proxy')}"></head>
+<body>
+	<header th:replace="~{fragments/layout :: topbar(active='oidc-clients')}"></header>
+
+	<main class="page">
+		<h1 th:text="${isNew} ? 'New OpenID Connect (OIDC) client' : 'Edit ' + ${originalClientId}"></h1>
+
+		<ul class="errors" th:if="${error != null}">
+			<li th:text="${error}"></li>
+		</ul>
+
+		<form method="post" class="program-form" autocomplete="off"
+			  th:action="${isNew} ? @{/oidc-clients/new} : @{/oidc-clients/{id}/edit(id=${id})}">
+			<th:block th:replace="~{fragments/oidc-client :: fields}"></th:block>
+
+			<div class="button-panel">
+				<button type="submit" class="button">OK</button>
+				<button type="button" id="remove-button" class="button button-danger" th:unless="${isNew}">Remove</button>
+				<a class="button button-cancel" th:href="@{/oidc-clients}">Cancel</a>
+			</div>
+		</form>
+
+		<form id="delete-form" method="post" th:unless="${isNew}" th:action="@{/oidc-clients/{id}/delete(id=${id})}">
+		</form>
+	</main>
+
+	<div id="confirm-overlay" class="overlay">
+		<div class="overlay-card">
+			<p>Remove this OIDC client? Nobody can log in to it any more. This cannot be undone.</p>
+			<button type="button" id="confirm-remove" class="button button-danger">Remove</button>
+			<button type="button" id="cancel-remove" class="button button-cancel">Cancel</button>
+		</div>
+	</div>
+
+	<script th:src="@{/js/users.js}"></script>
+	<script th:src="@{/js/oidc-client.js}"></script>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

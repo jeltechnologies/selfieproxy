@@ -13,6 +13,8 @@ import org.springframework.web.client.RestClient;
 import online.selfieproxy.portal.identityprovider.dto.ApiErrorDto;
 import online.selfieproxy.portal.identityprovider.dto.CreateUserRequestDto;
 import online.selfieproxy.portal.identityprovider.dto.LoginLanguageDto;
+import online.selfieproxy.portal.identityprovider.dto.ProgramDto;
+import online.selfieproxy.portal.identityprovider.dto.ProgramResultDto;
 import online.selfieproxy.portal.identityprovider.dto.UpdateUserRequestDto;
 import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
 import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
@@ -177,6 +179,54 @@ public class IdentityProviderClient {
 		withToken((Function<String, Void>) token -> {
 			restClient.delete()
 					.uri("/internal/user-groups/{id}", id)
+					.header(TOKEN_HEADER, token)
+					.retrieve()
+					.toBodilessEntity();
+			return null;
+		});
+	}
+
+	/** The OIDC clients, by client ID. */
+	public List<ProgramDto> listPrograms() {
+		return withToken(token -> restClient.get()
+				.uri("/internal/programs")
+				.header(TOKEN_HEADER, token)
+				.retrieve()
+				.body(new ParameterizedTypeReference<List<ProgramDto>>() {
+				}));
+	}
+
+	public ProgramResultDto addProgram(ProgramDto program) {
+		return postProgram("/internal/programs", program);
+	}
+
+	/** Leaves one that already exists as it is. Returns the id to use on this server. */
+	public ProgramResultDto importProgram(ProgramDto program) {
+		return postProgram("/internal/programs-import", program);
+	}
+
+	private ProgramResultDto postProgram(String uri, ProgramDto program) {
+		return withToken(token -> restClient.post()
+				.uri(uri)
+				.header(TOKEN_HEADER, token)
+				.body(program)
+				.retrieve()
+				.body(ProgramResultDto.class));
+	}
+
+	public ProgramResultDto changeProgram(String id, ProgramDto program) {
+		return withToken(token -> restClient.put()
+				.uri("/internal/programs/{id}", id)
+				.header(TOKEN_HEADER, token)
+				.body(program)
+				.retrieve()
+				.body(ProgramResultDto.class));
+	}
+
+	public void deleteProgram(String id) {
+		withToken((Function<String, Void>) token -> {
+			restClient.delete()
+					.uri("/internal/programs/{id}", id)
 					.header(TOKEN_HEADER, token)
 					.retrieve()
 					.toBodilessEntity();

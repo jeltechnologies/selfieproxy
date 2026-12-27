@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
+import online.selfieproxy.portal.identityprovider.dto.ProgramDto;
 import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
 import online.selfieproxy.portal.boringproxy.AgentStatusService;
 import online.selfieproxy.portal.boringproxy.BoringProxyClient;
@@ -184,9 +185,22 @@ public class ServerController {
 		}
 	}
 
+	/** Null like userGroups. */
+	private List<ProgramDto> oidcClients() {
+		try {
+			return identityProviderClient.listPrograms();
+		} catch (RuntimeException e) {
+			log.warn("Could not read the OIDC clients: {}", e.getMessage());
+			return null;
+		}
+	}
+
 	private void addLoginOptions(Model model) {
-		model.addAttribute("userGroups", userGroups());
+		List<UserGroupDto> userGroups = userGroups();
+		model.addAttribute("userGroups", userGroups);
+		model.addAttribute("oidcClients", oidcClients());
 		model.addAttribute("loginPages", loginPageStore.list());
+		ProgramsController.addFields(model, null, ProgramsController.ProgramForm.EMPTY, userGroups == null ? List.of() : userGroups, properties);
 	}
 
 	/** What the paths of the exceptions were before editing, for the page shown again after an error: it finds the stored passwords by it. */
@@ -215,7 +229,8 @@ public class ServerController {
 	 * @param groupsShown whether the page could show the user groups
 	 * @param knownGroups null if they can't be read
 	 */
-	private AuthException toAuth(WebAuthForm form, WebAuth previous, boolean groupsShown, List<UserGroupDto> knownGroups) {
+	private AuthException toAuth(WebAuthForm form, WebAuth previous, boolean groupsShown, List<UserGroupDto> knownGroups,
+			boolean oidcShown, List<ProgramDto> knownClients) {
 		WebAuthMethod method = form.method() != null ? form.method() : WebAuthMethod.SSO;
 		boolean basic = method == WebAuthMethod.BASIC;
 		boolean token = method == WebAuthMethod.TOKEN;
@@ -236,22 +251,45 @@ public class ServerController {
 				groups,
 				// Null, the Default login page, if it was removed while this page was open.
 				loginPageStore.find(form.loginPageId()) == null ? null : form.loginPageId(),
-				blankToNull(form.loginPageName()));
+				blankToNull(form.loginPageName()),
+				oidcClientId(form, previous, method, oidcShown, knownClients));
 	}
 
 	private WebConfig toWeb(ServerForm form, WebConfig previous) {
 		boolean groupsShown = enabled(form.webGroupsShown());
 		List<UserGroupDto> knownGroups = groupsShown ? userGroups() : null;
+		boolean oidcShown = enabled(form.webOidcShown());
+		List<ProgramDto> knownClients = oidcShown ? oidcClients() : null;
 		WebAuthForm submitted = form.webAuth() != null ? form.webAuth()
-				: new WebAuthForm(null, null, null, null, null, null, null, null, null, null);
-		AuthException auth = toAuth(submitted, previous, groupsShown, knownGroups);
+				: new WebAuthForm(null, null, null, null, null, null, null, null, null, null, null, null);
+		AuthException auth = toAuth(submitted, previous, groupsShown, knownGroups, oidcShown, knownClients);
 		List<AuthException> exceptions = submittedExceptions(form).stream()
-				.map(exception -> toAuth(exception, previousException(previous, exception.originalPath()), groupsShown, knownGroups))
+				.map(exception -> toAuth(exception, previousException(previous, exception.originalPath()), groupsShown, knownGroups,
+						oidcShown, knownClients))
 				.toList();
 		return new WebConfig(form.webProtocol() != null ? form.webProtocol() : Protocol.HTTPS,
 				form.webPort() != null ? form.webPort() : 0, auth.authMethod(),
 				auth.basicUsername(), auth.basicPassword(), auth.tokenHeaderName(), auth.tokenValue(), exceptions,
-				auth.groups(), auth.loginPageId(), auth.loginPageName());
+				auth.groups(), auth.loginPageId(), auth.loginPageName(), auth.oidcClientId());
+	}
+
+	/**
+	 * Empty, which validate refuses, if OIDC is ticked without a client that can be used.
+	 *
+	 * @param knownClients null if they can't be read
+	 */
+	private String oidcClientId(WebAuthForm form, WebAuth previous, WebAuthMethod method, boolean oidcShown, List<ProgramDto> knownClients) {
+		if (!oidcShown) {
+			return previous == null ? null : previous.oidcClientId();
+		}
+		if (!enabled(form.oidcEnabled())) {
+			return null;
+		}
+		String id = blankToNull(form.oidcClientId());
+		if (id != null && (knownClients == null || knownClients.stream().anyMatch(client -> client.id().equals(id)))) {
+			return id;
+		}
+		return method == WebAuthMethod.SSO ? "" : null;
 	}
 
 	private static AuthException previousException(WebConfig previous, String path) {
@@ -498,6 +536,9 @@ public class ServerController {
 	private void validateWebAuth(WebAuth auth, String where, List<String> errors) {
 		if (auth.loginPageName() != null && auth.loginPageName().length() > WebConfig.LOGIN_PAGE_NAME_MAX_LENGTH) {
 			errors.add("The name on the login page" + where + " can be at most " + WebConfig.LOGIN_PAGE_NAME_MAX_LENGTH + " characters.");
+		}
+		if (auth.usesOidc() && auth.oidcClientId().isEmpty()) {
+			errors.add("Select an OIDC client" + where + ".");
 		}
 		if (auth.authMethodOrDefault() == WebAuthMethod.BASIC) {
 			if (auth.basicUsername() == null) {

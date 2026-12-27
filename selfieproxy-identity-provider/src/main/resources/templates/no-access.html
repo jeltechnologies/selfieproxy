@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title th:text="${loginPage.name()}">Selfie Proxy</title>
+	<link rel="stylesheet" th:href="@{/css/style.css}">
+
+	<link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+	<link rel="icon" th:href="@{/favicon.ico}" sizes="any">
+	<link rel="icon" type="image/png" sizes="16x16" th:href="@{/img/favicon/favicon-16x16.png}">
+	<link rel="icon" type="image/png" sizes="32x32" th:href="@{/img/favicon/favicon-32x32.png}">
+	<link rel="apple-touch-icon" sizes="180x180" th:href="@{/img/favicon/apple-touch-icon.png}">
+	<link rel="manifest" th:href="@{/site.webmanifest}">
+	<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+	<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1f2023">
+</head>
+<body class="login-body"
+	  th:style="${loginPage.backgroundStyle()}">
+	<main class="login-card">
+		<h1 th:style="'--title-length:' + ${#strings.length(loginPage.name())}"><span th:text="${loginPage.name()}">Selfie Proxy</span></h1>
+
+		<p >Your account <strong th:text="${username}">user</strong> does not have access.</p>
+
+		<div class="button-panel">
+			<a th:href="@{/login(authz_id=${authzId})}" class="button">Log in as someone else</a>
+		</div>
+	</main>
+	<th:block th:if="${loginPage.footerEnabled()}">
+		<footer th:replace="~{fragments/footer :: footer(${loginPage.text().protectedBy()})}"></footer>
+	</th:block>
+</body>
+</html>

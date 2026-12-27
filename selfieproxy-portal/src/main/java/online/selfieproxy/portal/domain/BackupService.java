@@ -42,6 +42,8 @@ import online.selfieproxy.portal.config.BoringProxyProperties;
 import online.selfieproxy.portal.config.SitesWebserverProperties;
 import online.selfieproxy.portal.config.ThisServerAgentProperties;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
+import online.selfieproxy.portal.identityprovider.dto.ProgramDto;
+import online.selfieproxy.portal.identityprovider.dto.ProgramResultDto;
 import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
 import online.selfieproxy.portal.identityprovider.dto.UserGroupResultDto;
 import online.selfieproxy.portal.identityprovider.dto.UserResultDto;
@@ -186,8 +188,19 @@ public class BackupService {
 				.toList();
 		writeZip(out, new BackupManifest(stripped.version(), stripped.createdAt(), stripped.sourcePrimaryDomain(),
 				stripped.homelabs(), servers, stripped.localWebsites(), stripped.terminalSettings(),
-				stripped.loginPages(), stripped.users(), AgentKeyCrypto.keyId(recipient), stripped.userGroups(), stripped.loginLanguages()), includeLocalWebsiteFiles,
+				stripped.loginPages(), stripped.users(), AgentKeyCrypto.keyId(recipient), stripped.userGroups(), stripped.loginLanguages(),
+				exportPrograms(secret -> encryptForAgent(secret, recipient))), includeLocalWebsiteFiles,
 				encryptedCertificates(recipient));
+	}
+
+	/** A secret that can't be read any more must not stop the copy: the program can still log in with it after a restore. */
+	private String encryptForAgent(String secret, String recipient) {
+		try {
+			return AgentKeyCrypto.encrypt(credentialCipher.decrypt(secret), recipient);
+		} catch (RuntimeException e) {
+			log.warn("A client secret can't be read, so it can't be shown after restoring this configuration copy: {}", e.getMessage());
+			return null;
+		}
 	}
 
 	/** A restore that has the certificates skips asking the CA for every domain again. A copy without them still restores, just slower. */
@@ -263,14 +276,19 @@ public class BackupService {
 		String createdAt = ZonedDateTime.now(zone).truncatedTo(ChronoUnit.MILLIS).toString();
 		return new BackupManifest(BackupManifest.CURRENT_VERSION, createdAt,
 				boringProxyProperties.primaryDomain(), homelabNames(), servers, localWebsiteStore.list(),
-				terminalSettingsStore.load(), loginPageStore.list(), exportUsers(), null, exportUserGroups(), loginLanguageStore.list());
+				terminalSettingsStore.load(), loginPageStore.list(), exportUsers(), null, exportUserGroups(), loginLanguageStore.list(),
+				exportPrograms(secret -> null));
 	}
 
 	private List<BackupUser> exportUsers() {
 		return identityProviderClient.exportUsers().stream()
 				.map(user -> new BackupUser(user.username(), user.passwordHash(), user.disabled(), user.legacyPasswordHash(),
-						user.firstName(), user.lastName(), user.email(), user.attributes(), user.groups()))
+						user.firstName(), user.lastName(), user.email(), user.attributes(), user.groups(), user.id()))
 				.toList();
+	}
+
+	private List<BackupProgram> exportPrograms(UnaryOperator<String> secrets) {
+		return identityProviderClient.listPrograms().stream().map(program -> BackupProgram.of(program).mapSecret(secrets)).toList();
 	}
 
 	private List<BackupUserGroup> exportUserGroups() {
@@ -287,9 +305,7 @@ public class BackupService {
 			ZipUtils.extract(zipData, dir);
 			Files.deleteIfExists(dir.resolve(STAGED_CERTIFICATES_ENTRY));
 			BackupManifest manifest = readManifest(dir);
-			writeManifest(dir, withServers(manifest, manifest.servers().stream()
-					.map(server -> server.mapSecrets(secret -> AgentKeyCrypto.isEncrypted(secret) ? secret : null))
-					.toList()));
+			writeManifest(dir, mapSecrets(manifest, secret -> AgentKeyCrypto.isEncrypted(secret) ? secret : null));
 		} catch (IOException | RuntimeException e) {
 			deleteStagingQuietly(dir);
 			throw e;
@@ -332,7 +348,7 @@ public class BackupService {
 				throw new IllegalArgumentException(WRONG_KEY_MESSAGE, e);
 			}
 		};
-		writeManifest(dir, withServers(manifest, manifest.servers().stream().map(server -> server.mapSecrets(transform)).toList()));
+		writeManifest(dir, mapSecrets(manifest, transform));
 	}
 
 	private void unlockCertificates(Path dir, String identity) throws IOException {
@@ -380,10 +396,11 @@ public class BackupService {
 		}
 	}
 
-	private static BackupManifest withServers(BackupManifest manifest, List<Server> servers) {
+	private static BackupManifest mapSecrets(BackupManifest manifest, UnaryOperator<String> transform) {
 		return new BackupManifest(manifest.version(), manifest.createdAt(), manifest.sourcePrimaryDomain(),
-				manifest.homelabs(), servers, manifest.localWebsites(), manifest.terminalSettings(),
-				manifest.loginPages(), manifest.users(), manifest.credentialsKeyId(), manifest.userGroups(), manifest.loginLanguages());
+				manifest.homelabs(), manifest.servers().stream().map(server -> server.mapSecrets(transform)).toList(), manifest.localWebsites(), manifest.terminalSettings(),
+				manifest.loginPages(), manifest.users(), manifest.credentialsKeyId(), manifest.userGroups(), manifest.loginLanguages(),
+				manifest.programs() == null ? null : manifest.programs().stream().map(program -> program.mapSecret(transform)).toList());
 	}
 
 	/** Tries the key on the first encrypted credential before anything else, so a wrong key gives one clear error instead of a half-staged import. */
@@ -467,7 +484,8 @@ public class BackupService {
 				manifest.localWebsites().stream().filter(site -> localWebsiteFqdns.contains(site.fqdn())).toList(),
 				manifest.terminalSettings(), manifest.loginPages(),
 				manifest.usersOrEmpty().stream().filter(user -> users.contains(user.username())).toList(),
-				manifest.credentialsKeyId(), manifest.userGroups(), manifest.loginLanguages());
+				manifest.credentialsKeyId(), manifest.userGroups(), manifest.loginLanguages(),
+				manifest.programs());
 	}
 
 	/**
@@ -538,6 +556,11 @@ public class BackupService {
 			}
 		}
 		try {
+			identityProviderClient.listPrograms().forEach(program -> identityProviderClient.deleteProgram(program.id()));
+		} catch (Exception e) {
+			failures.add("Removing OIDC clients: " + e.getMessage());
+		}
+		try {
 			identityProviderClient.listUsers().stream()
 					.filter(user -> !user.isAdmin())
 					.forEach(user -> identityProviderClient.deleteUser(user.username()));
@@ -579,7 +602,7 @@ public class BackupService {
 	}
 
 	/**
-	 * Makes sure the user groups that the selected users and servers refer to exist, or all of them. Returns
+	 * Makes sure the user groups that the selected users and servers and the OIDC clients refer to exist, or all of them. Returns
 	 * the id each has on this server: an existing group with the same name is used instead of a second one.
 	 */
 	private Map<String, String> importUserGroups(BackupManifest manifest, RestoreSelection selection, boolean all, List<String> failures) {
@@ -594,6 +617,7 @@ public class BackupService {
 					needed.addAll(server.web().groupsOrEmpty());
 					server.web().authExceptionsOrEmpty().forEach(exception -> needed.addAll(exception.groupsOrEmpty()));
 				});
+		manifest.programsOrEmpty().forEach(program -> needed.addAll(program.groupsOrEmpty()));
 		for (BackupUserGroup group : manifest.userGroupsOrEmpty()) {
 			if (!all && !needed.contains(group.id())) {
 				continue;
@@ -607,6 +631,29 @@ public class BackupService {
 				}
 			} catch (Exception e) {
 				failures.add("User group " + group.name() + ": " + e.getMessage());
+			}
+		}
+		return ids;
+	}
+
+	/**
+	 * Only adds programs: one that is already here, by id or client ID, stays as it is. Returns the id each has on this server; a server
+	 * whose client couldn't be imported gets the ordinary Selfie Proxy login.
+	 */
+	private Map<String, String> importPrograms(BackupManifest manifest, Map<String, String> groupIds, List<String> failures) {
+		Map<String, String> ids = new HashMap<>();
+		for (BackupProgram program : manifest.programsOrEmpty()) {
+			try {
+				ProgramResultDto result = identityProviderClient.importProgram(new ProgramDto(program.id(), program.clientId(),
+						program.type(), program.serviceLogin(), null, program.secretHash(), unstageCredential(program.encryptedSecret()),
+						program.redirectUris(), program.postLogoutUris(), translate(program.groupsOrEmpty(), groupIds)));
+				if (result.error() == null) {
+					ids.put(program.id(), result.id());
+				} else {
+					failures.add("OIDC client " + program.clientId() + ": " + result.error());
+				}
+			} catch (Exception e) {
+				failures.add("OIDC client " + program.clientId() + ": " + e.getMessage());
 			}
 		}
 		return ids;
@@ -648,6 +695,7 @@ public class BackupService {
 		Map<String, String> groupIds = importUserGroups(manifest, selection, allUserGroups, failures);
 		Map<String, String> loginPageIds = importLoginPages(manifest, stagingDir, failures);
 		importLoginLanguages(manifest, failures);
+		Map<String, String> oidcClientIds = importPrograms(manifest, groupIds, failures);
 
 		int usersRestored = 0;
 		Map<String, BackupUser> usersByName = manifest.usersOrEmpty().stream()
@@ -661,7 +709,7 @@ public class BackupService {
 			try {
 				UserResultDto result = identityProviderClient.importUser(new UserExportDto(user.username(), user.passwordHash(), user.disabled(),
 						user.legacyPasswordHash(), user.firstName(), user.lastName(), user.email(), user.attributes(),
-						user.groups() == null ? null : translate(user.groups(), groupIds)));
+						user.groups() == null ? null : translate(user.groups(), groupIds), user.id()));
 				if (result.success()) {
 					usersRestored++;
 					endSessions(username);
@@ -706,7 +754,8 @@ public class BackupService {
 				ensureHomelab(original.homelabName(), existingAgents);
 				String targetDomain = selection.domainOverridesByFqdn().getOrDefault(fqdnKey, original.domain());
 				Server server = rebuildForDomain(original, targetDomain);
-				server = server.mapUserGroups(groups -> translate(groups, groupIds)).mapLoginPages(loginPageIds::get);
+				server = server.mapUserGroups(groups -> translate(groups, groupIds)).mapLoginPages(loginPageIds::get)
+						.mapOidcClient(oidcClientIds::get);
 				serverStore.save(server);
 				importedServers.add(server);
 				serversRestored++;

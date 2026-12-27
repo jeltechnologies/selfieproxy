@@ -26,11 +26,10 @@ public class AuthorizationService {
 	private final Map<String, PendingAuthorization> pendingByAuthzId = new ConcurrentHashMap<>();
 	private final Map<String, IssuedCode> codesByCode = new ConcurrentHashMap<>();
 
-	/** Starts a new pending authorization request; caller must have already validated client_id/redirect_uri. loginDomain is the domain being opened, null if unknown, and loginException the authentication exception on it that applies, null without one -- they only pick the login page. */
-	public String start(String redirectUri, String codeChallenge, String codeChallengeMethod, String state, String loginDomain,
-			String loginException) {
+	/** Starts a new pending authorization request; caller must have already validated the program and redirectUri. */
+	public String start(PendingAuthorization pending) {
 		String authzId = randomToken();
-		pendingByAuthzId.put(authzId, new PendingAuthorization(redirectUri, codeChallenge, codeChallengeMethod, state, loginDomain, loginException, null));
+		pendingByAuthzId.put(authzId, pending);
 		return authzId;
 	}
 
@@ -52,8 +51,7 @@ public class AuthorizationService {
 
 		String code = randomToken();
 		Instant expiry = Instant.now().plusSeconds(CODE_TTL_SECONDS);
-		codesByCode.put(code, new IssuedCode(pending.redirectUri(), pending.codeChallenge(), pending.codeChallengeMethod(),
-				pending.login(), expiry));
+		codesByCode.put(code, new IssuedCode(pending, expiry));
 		return code;
 	}
 
@@ -82,19 +80,29 @@ public class AuthorizationService {
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 	}
 
-	public record PendingAuthorization(String redirectUri, String codeChallenge, String codeChallengeMethod, String state,
-			String loginDomain, String loginException, Login login) {
+	/**
+	 * programId: the OIDC client, null for boringproxy. codeChallenge is null if the request had none. nonce, state and scope
+	 * as in the request, null if absent. loginDomain is the domain being opened, null if unknown, and loginException
+	 * the authentication exception on it that applies, null without one -- they only pick the login page.
+	 */
+	public record PendingAuthorization(String programId, String redirectUri, String codeChallenge, String state, String nonce,
+			String scope, String loginDomain, String loginException, Login login) {
+
 		public boolean authenticated() {
 			return login != null;
 		}
 
 		PendingAuthorization withLogin(Login login) {
-			return new PendingAuthorization(redirectUri, codeChallenge, codeChallengeMethod, state, loginDomain, loginException, login);
+			return new PendingAuthorization(programId, redirectUri, codeChallenge, state, nonce, scope, loginDomain, loginException, login);
 		}
 	}
 
-	public record IssuedCode(String redirectUri, String codeChallenge, String codeChallengeMethod, Login login,
-			Instant expiry) {
+	public record IssuedCode(PendingAuthorization request, Instant expiry) {
+
+		public Login login() {
+			return request.login();
+		}
+
 		boolean isExpired() {
 			return Instant.now().isAfter(expiry);
 		}

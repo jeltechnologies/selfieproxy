@@ -132,6 +132,12 @@ public record Server(
 				: new Server(subdomain, domain, homelabName, host, web.mapLoginPages(transform), terminal, remoteDesktop, portForwarding);
 	}
 
+	/** Same record with the OIDC client of Web passed through transform; unchanged without Web. */
+	public Server mapOidcClient(UnaryOperator<String> transform) {
+		return web == null ? this
+				: new Server(subdomain, domain, homelabName, host, web.mapOidcClient(transform), terminal, remoteDesktop, portForwarding);
+	}
+
 	/** Same record with every credential slot cleared -- used when building a configuration export (see BackupService). */
 	public Server withoutSecrets() {
 		return mapSecrets(secret -> null);

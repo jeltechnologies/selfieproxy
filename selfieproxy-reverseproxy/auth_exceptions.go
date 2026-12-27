@@ -17,6 +17,7 @@ type authException struct {
 	Path        string `json:"path"`
 	Method      string `json:"method"`
 	SsoGroups   string `json:"sso_groups,omitempty"`
+	OidcClient  string `json:"oidc_client,omitempty"`
 	Username    string `json:"username,omitempty"`
 	Password    string `json:"password,omitempty"`
 	TokenHeader string `json:"token_header,omitempty"`
@@ -45,6 +46,9 @@ func parseAuthExceptions(encoded string) ([]authException, error) {
 	for _, e := range exceptions {
 		if !strings.HasPrefix(e.Path, "/") {
 			return nil, errors.New("the path of an authentication exception must start with a slash")
+		}
+		if e.OidcClient != "" && e.Method != authMethodSso {
+			return nil, fmt.Errorf("authentication exception %s: an OIDC client requires single sign on", e.Path)
 		}
 		switch e.Method {
 		case authMethodSso, authMethodNone:
@@ -94,12 +98,12 @@ func tunnelForPath(tunnel Tunnel, u *url.URL) (Tunnel, error) {
 		return tunnel, nil
 	}
 
-	tunnel.SsoProtected, tunnel.SsoGroups = false, ""
+	tunnel.SsoProtected, tunnel.SsoGroups, tunnel.OidcClient = false, "", ""
 	tunnel.AuthUsername, tunnel.AuthPassword = "", ""
 	tunnel.AuthTokenHeader, tunnel.AuthTokenValue = "", ""
 	switch chosen.Method {
 	case authMethodSso:
-		tunnel.SsoProtected, tunnel.SsoGroups = true, chosen.SsoGroups
+		tunnel.SsoProtected, tunnel.SsoGroups, tunnel.OidcClient = true, chosen.SsoGroups, chosen.OidcClient
 	case authMethodBasic:
 		tunnel.AuthUsername, tunnel.AuthPassword = chosen.Username, chosen.Password
 	case authMethodToken:

@@ -41,7 +41,7 @@ func TestUserGroupsDecideWhoGetsIn(t *testing.T) {
 				r.Header.Set("Upgrade", "websocket")
 			}
 			w := httptest.NewRecorder()
-			if got := a.RequireAuth(w, r, ssoTestDomain, tc.groups, ""); got != tc.want {
+			if got := a.RequireAuth(w, r, Tunnel{Domain: ssoTestDomain, SsoGroups: tc.groups}); got != tc.want {
 				t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 			}
 			if !tc.want && (w.Code != http.StatusForbidden || w.Header().Get("Location") != "" ||
@@ -75,7 +75,7 @@ func TestRegularCheckUpdatesTheGroups(t *testing.T) {
 		idp.attach(t, a)
 		r := recordedSessionRequest(a, purposeSession, time.Hour, 0, ssoSessionRecord{Subject: "alice", RefreshToken: "old",
 			Identity: identityOf(false, tc.before), CheckedAt: time.Now().Add(-6 * time.Minute).Unix()})
-		if got := a.RequireAuth(httptest.NewRecorder(), r, ssoTestDomain, "b", ""); got != tc.want {
+		if got := a.RequireAuth(httptest.NewRecorder(), r, Tunnel{Domain: ssoTestDomain, SsoGroups: "b"}); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -92,7 +92,7 @@ func TestSessionsFromBeforeUserGroupsAreDropped(t *testing.T) {
 	store := loadSsoSessionStore(path)
 	store.add("new", ssoSessionRecord{Identity: identityOf(false, "a")}, func(ssoSessionRecord) bool { return false })
 	session, exists := loadSsoSessionStore(path).get("new")
-	if !exists || session.Identity.mayUse("") || !session.Identity.mayUse("a") {
+	if !exists || session.Identity.mayUse(Tunnel{SsoGroups: ""}) || !session.Identity.mayUse(Tunnel{SsoGroups: "a"}) {
 		t.Fatalf("groups must survive a restart: %+v", session)
 	}
 }

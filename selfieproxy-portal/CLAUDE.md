@@ -30,8 +30,8 @@ admin still has to act first (connecting a Homelab). The Homelabs page itself li
 `/homelabs`, a stable URL independent of this landing-page logic (the nav's "Homelabs" tab and
 every homelab-management redirect target it directly, not `/`).
 
-- A Server's Web protocol picks exactly one of four gates, the "Security" radio
-  group on its edit page (`WebAuthMethod`, `WebConfig.authMethod`) -- see the "Servers" section
+- A Server's Web protocol picks exactly one of four gates, the "Security"
+  dropdown on its edit page (`WebAuthMethod`, `WebConfig.authMethod`) -- see the "Servers" section
   below for the UI and the "Security" subsection for what each one does on the wire.
   Single sign on is one of the four and is the default for a new Server. All four are available
   for both HTTP and HTTPS homelab servers, since a Server's Web protocol is always end-to-end
@@ -49,13 +49,10 @@ every homelab-management redirect target it directly, not `/`).
   export's `theme` field is ignored on import, `@JsonIgnoreProperties` on `BackupManifest`.) This
   is unrelated to `selfieproxy-remote-console`'s own Dracula/Light/Dark/Solarized Dark xterm.js
   terminal color themes for the SSH console -- that's a separate, independent per-session setting.
-- The topbar's user menu ("▾ Settings", `fragments/layout.html`) lists, in a fixed order (not alphabetical) --
-  "Domains" (`/domains`, `web/DomainsController.java` -- see "Domains" below, always shown, no hide
-  condition), "Users" (`/users`, `web/UsersController.java` -- add/edit/remove non-admin Users and
-  change any user's password), "User groups", "Login pages" (`/login-pages`) and "Languages" (`/languages`, see "Login pages and languages" below), "Export configuration"
-  (`/export-configuration`), "Import configuration" (`/import-configuration`) -- with "Log out"
-  always pinned last regardless of alphabetical order, since it's a destructive/session-ending
-  action, not a settings page, and shouldn't be interleaved with the rest. The Users page shares
+- The topbar's Settings menu (`fragments/layout.html`) has three groups with a bold heading and a line between them, in this fixed order (the user's
+  choice): **General** -- "Domain management" (`/domains`, see "Domains"), "Language management" (`/languages`); **Backup and restore** --
+  "Backup configuration" (`/export-configuration`), "Restore configuration" (`/import-configuration`); **Authentication** -- "Users" (`/users`, `web/UsersController.java`), "User groups", "OpenID Connect clients",
+  "Login pages". "Log out" is always last, below a line of its own. The Users page shares
   the portal's own look/topbar/logo
   like every other page here, but its data and validation (`UserStore`/`AdminUserStore`/
   `PasswordPolicy`) still live in `selfieproxy-identity-provider` -- `UsersController` is a thin
@@ -114,7 +111,7 @@ always closed at first, also when the user already has attributes) are free name
 the user's ID token. Saving replaces the whole list. The identity provider stores a value typed as a
 plain whole number as a JSON number (`UserProfiles.attributes`: `123` yes; `007`, `1.5` and `+31` stay
 text). Claims the identity provider sets itself can't be replaced by an attribute, in any casing
-(`TokenController.RESERVED_CLAIMS`), because boringproxy reads claim names ignoring case.
+(`TokenMinter.RESERVED_CLAIMS`), because boringproxy reads claim names ignoring case.
 
 The admin has no names, email or attributes: the edit page doesn't show them and the API ignores them.
 Changing only these fields logs nobody out; the token has the new values at the next refresh.
@@ -142,6 +139,28 @@ rename changes one record and a new group with an old name doesn't inherit its a
   id until they are next recreated, which is harmless: nobody has it any more.
 - An already open WebSocket or download isn't cut off when access is taken away.
 
+### OIDC clients
+
+"OpenID Connect clients", `/oidc-clients` (`ProgramsController`), below User groups in the Settings menu: other software whose users log in with their Selfie Proxy
+account, see root `CLAUDE.md`'s "OIDC clients". They live in `selfieproxy-identity-provider` and are called programs internally; this page is a
+thin client of `InternalProgramsController`. Each choice has the standard OIDC
+term first, because the other software asks for it by that name, then the kind of application.
+
+- The **authentication flow** (`SoftwareType`) comes first, since it decides which other fields there are. It is the type and `serviceLogin` of a
+  `ProgramDto`: `SERVER` = `WEBSITE`, `BROWSER` = `BROWSER`, `SERVICE` = `SERVICE`, `SERVER_AND_SERVICE` = `WEBSITE` with `serviceLogin`
+  (Camunda's Orchestration cluster). The most common one is first and the default. PKCE is accepted for all, but only required for `BROWSER`.
+- The client secret can be shown, copied, typed or generated (`oidc-client.js`). The portal encrypts it with
+  `NetworkServiceCredentialCipher` before sending both forms to the identity provider. It is never in the page: `GET /oidc-clients/{id}/secret`
+  returns it only when it is shown or copied. An empty field keeps the current one. "Unchanged" in the field means there is one that can't be shown.
+- Fields that don't apply are hidden by the script and dropped by the identity provider.
+- Redirect addresses are a list with a field each (`.address-list`); empty ones are left out when saving.
+- There is no audiences field: every client is in the audience of every access token, see root `CLAUDE.md`.
+- Changed user groups need no ended sessions: the identity provider checks them at every refresh, at most 5 minutes later.
+- The same fields (`fragments/oidc-client.html`) are in a dialog on the edit page of a server, so that unsaved changes there are kept. It
+  posts to `/oidc-clients/dialog`, which answers in JSON.
+- A client that a server or an exception uses can't be removed.
+- A server can use a `SERVICE` client too, for a REST service without a login of its own: only JWTs get in, and the admin.
+
 ### Login pages and languages
 
 What the identity provider shows comes from three places in the portal: how it looks from a login page, the texts
@@ -156,7 +175,7 @@ from a language, the name from the Server.
   `login-pages/<id>-light|dark.<ext>` (`LoginPageImageStore`).
 - Removing one gives its Servers the Default one (`ServerStore.removeLoginPage`).
 
-**Languages** (Settings > Languages, `LanguagesController`), used by every login page, Default included:
+**Languages** (Settings > Language management, `LanguagesController`), used by every login page, Default included:
 
 - Most languages are part of Selfie Proxy: `login-languages.json` in the identity provider's JAR (name, locales and
   texts; written by Claude, not checked by native speakers), read into memory at startup. They can't be changed or
@@ -351,7 +370,7 @@ own enable checkbox -- toggling one on/off never touches the others' fields or t
   next to its own Protocol/port fields (`.host-echo`, kept live via JS as the shared field changes).
 - **Web**: HTTP/HTTPS **Protocol** dropdown (defaults its port to 80/443 unless the admin already
   typed a custom one, `bindProtocolPortFollow` in `edit-server.js`), **Homelab server port**, and
-  the **Security** radio group (`webAuth.method`, see the subsection right below).
+  the **Security** dropdown (`webAuth.method`, see the subsection right below).
   **Subdomain**/**Domain** (dropdown, primary domain first) live in the shared
   top-of-form row, composing the FQDN shown live as a label -- they only matter for Web, since
   every other protocol lives on its own hidden, never-shown FQDN (see below) regardless of what
@@ -420,13 +439,15 @@ own enable checkbox -- toggling one on/off never touches the others' fields or t
 
 #### Security (authentication methods)
 
-An exclusive four-way radio group (`WebAuthMethod`), in this fixed order, defaulting to the first
+A dropdown with four choices (`WebAuthMethod`), in this fixed order, defaulting to the first
 for a new Server (`ServerController.newServer`):
 
 1. **Protected by Selfie Proxy login (recommended)** (`SSO`) -- boringproxy's single sign on gate, with
    the user groups that get in (see "User groups"), the Server's login page (`WebConfig.loginPageId`, null = Default)
    and its name on it (`WebConfig.loginPageName`, null = the server's subdomain, or its domain without one); see "Login pages and languages".
    Neither is ever sent to boringproxy, so changing them never recreates the tunnel.
+   With **Use OpenID Connect (OIDC)** ticked (`WebConfig.oidcClientId`, `usesOidc()`) the user groups of the chosen OIDC client apply instead of the
+   server's, which are hidden but kept, and a JWT for that client is accepted too (`oidc-client`, `TunnelMapper`). An exception can have its own client the same way: Camunda serves several parts at one address, each under its own path.
 2. **Protected with basic authentication** (`BASIC`) -- Username + Password.
 3. **Protected with API key** (`TOKEN`) -- API key, accepted in both `X-API-Key` and `Authorization: Bearer`.
    Until 2026-12-26 this was called token header and had a mandatory Header name; internally it is still
@@ -445,7 +466,7 @@ present -- its v0 element template states outright that setting authentication h
 supported yet, for the agent-card fetch or the message send, so an A2A agent can only be gated by
 something needing no client-side configuration at all.
 
-The Servers list's Web column badges `BASIC` and `TOKEN` (`.status-badge`, `dashboard.html`), but
+The Servers list's Web column badges `BASIC`, `TOKEN` and OIDC (`.status-badge`, `dashboard.html`), but
 deliberately shows nothing at all for `SSO` or `NONE` -- single sign on is the ordinary case, and a
 "Not protected" warning on every open Server is noise on a list where being open is a perfectly
 normal, deliberate choice.
@@ -476,8 +497,7 @@ and the header that held the key is always stripped before the request is forwar
 own hop to an `HTTP` backend is cleartext, and the backend has no use for it), without a setting for
 it (user's call). A different credential in the other header is passed on.
 
-**Exceptions for certain addresses** (the **Exceptions** disclosure at the bottom of the radio
-group, `<details class="disclosure">` in `edit-server.html`, collapsed unless there are any): each is
+**Exceptions for certain addresses** (the **Exceptions** disclosure below it, `<details class="disclosure">` in `edit-server.html`, collapsed unless there are any): each is
 a URL path pattern with **an authentication method of its own**, chosen from the same four and with
 the same settings as the server's (`AuthException`; it and `WebConfig` share the `WebAuth` interface,
 and `fragments/web-auth.html` renders the fields for both). It works in every direction: an open
@@ -494,13 +514,13 @@ always open, and hidden under Not protected).
 - The login page and name of an exception are looked up by the identity provider in servers.json, by
   the pattern that the reverse proxy sends along (`login_exception`).
 - Everything about a server's user groups or login pages has to include its exceptions:
-  `mapUserGroups`, `mapLoginPages` and `ssoLogins` do.
+  `mapUserGroups`, `mapLoginPages`, `mapOidcClient` and `ssoLogins` do.
 - The shield and badges on the Servers list look at the server's own method only.
 
 The rows are bound from indexed names (`webAuthExceptions[3].path`, see `WebAuthForm`); an index is
 never reused, so removed rows leave a gap that `ServerController` skips. The hidden `originalPath`
 finds the stored password when it is left blank, also after the address was changed. A new row starts
-as Not protected, or as Selfie Proxy login on a server that isn't protected. User groups are shown
+as Not protected, or as Selfie Proxy login on a server that isn't protected or uses OIDC. User groups are shown
 next to each other here, unlike on the edit user page.
 
 Patterns use one wildcard only -- `*` matches within one path segment, except that a trailing `/*` means the whole folder at any depth, the folder itself included (`/ext/*` covers `/ext` and `/ext/api/widget/123.js`). There is deliberately no `**` and no help text on the page (both the user's call, 2026-10-27: `**` only confused); `normalize` folds any run of stars into one. They are
@@ -692,11 +712,17 @@ ids in the imported users and servers. A partial import brings in only the group
 all" removes the current groups and imports all of them. An export from before user groups (null) leaves an
 existing user's groups as they are; its servers are for the admin only.
 
-"Export configuration" and "Import configuration" are two separate pages, each its own entry in
+OIDC clients (`BackupManifest.programs`) are always included, with their id and the hash of their client secret, so they keep working after any
+restore. The secret for showing is treated like a Server's credentials: only in an automatic copy, encrypted to the agent key. "Replace all"
+replaces all programs; any other import only adds the ones that aren't there yet, by id or client ID, and never changes one. Their user groups
+come along, and their group ids are translated, as are the clients of the imported servers (`mapOidcClient`). A server whose client isn't
+there gets none, which means the ordinary Selfie Proxy login, never an open server. `BackupUser.id` is in the export too, since programs know users by it.
+
+"Backup configuration" and "Restore configuration" are two separate pages, each its own entry in
 the topbar's Settings menu (not a nav tab) -- exporting and importing are different enough
 workflows (one reads live state, the other stages an upload and steps through a picker) that they
 don't share a page anymore, even though they share most of their underlying selection machinery.
-User-facing text says "export"/"import configuration", and their URLs follow suit
+The menu and page titles say "Backup configuration"/"Restore configuration"; the texts on the pages still say export and import, as do their URLs
 (`/export-configuration`, `/import-configuration`); the Java types underneath keep the shorter
 "backup"/"restore" naming (`BackupService`/`BackupController`, `RestoreSelection`/`RestoreResult`)
 -- see the "Login" section's note on this split. Together the two pages cover every Homelab,

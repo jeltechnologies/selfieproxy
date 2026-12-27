@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head(title='Selfie Proxy - Domains')}"></head>
+<head th:replace="~{fragments/layout :: head(title='Selfie Proxy - Domain management')}"></head>
 <body>
 	<header th:replace="~{fragments/layout :: topbar(active='domains')}"></header>
 
 	<main class="page">
 		<section class="page-header">
 			<div>
-				<h1>Domains</h1>
+				<h1>Domain management</h1>
 				<p class="page-subtitle">Domains you can expose servers and local websites on.</p>
 			</div>
 			<a class="button" th:href="@{/domains/new}">Add</a>

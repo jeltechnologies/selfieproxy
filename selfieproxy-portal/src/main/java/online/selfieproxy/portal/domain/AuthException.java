@@ -18,11 +18,12 @@ public record AuthException(
 		String tokenValue,
 		List<String> groups,
 		String loginPageId,
-		String loginPageName) implements WebAuth {
+		String loginPageName,
+		String oidcClientId) implements WebAuth {
 
 	/** An exception that leaves the addresses open. */
 	public static AuthException open(String path) {
-		return new AuthException(path, WebAuthMethod.NONE, null, null, null, null, null, null, null);
+		return new AuthException(path, WebAuthMethod.NONE, null, null, null, null, null, null, null, null);
 	}
 
 	/** SSO rather than NONE without a method: never open by mistake. */
@@ -38,16 +39,21 @@ public record AuthException(
 
 	AuthException mapSecrets(UnaryOperator<String> transform) {
 		return new AuthException(path, authMethod, basicUsername, transform.apply(basicPassword), tokenHeaderName,
-				transform.apply(tokenValue), groups, loginPageId, loginPageName);
+				transform.apply(tokenValue), groups, loginPageId, loginPageName, oidcClientId);
 	}
 
 	AuthException mapUserGroups(UnaryOperator<List<String>> transform) {
 		return new AuthException(path, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue,
-				groups == null ? null : transform.apply(groups), loginPageId, loginPageName);
+				groups == null ? null : transform.apply(groups), loginPageId, loginPageName, oidcClientId);
 	}
 
 	AuthException mapLoginPages(UnaryOperator<String> transform) {
 		return new AuthException(path, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, groups,
-				loginPageId == null ? null : transform.apply(loginPageId), loginPageName);
+				loginPageId == null ? null : transform.apply(loginPageId), loginPageName, oidcClientId);
+	}
+
+	AuthException mapOidcClient(UnaryOperator<String> transform) {
+		return new AuthException(path, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, groups, loginPageId, loginPageName,
+				oidcClientId == null ? null : transform.apply(oidcClientId));
 	}
 }

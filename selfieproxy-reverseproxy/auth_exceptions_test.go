@@ -207,7 +207,7 @@ func TestWebsocketNeedsTheExceptionsCredentials(t *testing.T) {
 func TestIdentityProviderIsToldWhichExceptionIsOpened(t *testing.T) {
 	a := ssoTestAuthenticator()
 	w := httptest.NewRecorder()
-	a.RequireAuth(w, httptest.NewRequest(http.MethodGet, "https://"+ssoTestDomain+"/a&b/x", nil), ssoTestDomain, "", "/a&b/*")
+	a.RequireAuth(w, httptest.NewRequest(http.MethodGet, "https://"+ssoTestDomain+"/a&b/x", nil), Tunnel{Domain: ssoTestDomain, matchedException: "/a&b/*"})
 	location := w.Header().Get("Location")
 	if !strings.Contains(location, "exception=%2Fa%26b%2F%2A") {
 		t.Fatalf("location is %s", location)

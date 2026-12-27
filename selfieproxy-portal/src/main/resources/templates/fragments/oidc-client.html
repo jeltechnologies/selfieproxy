@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+	<!--/* The fields of an OIDC client, for its own page and for the dialog on edit-server.html. oidc-client.js
+	       shows the ones that the authentication flow needs. */-->
+	<th:block th:fragment="fields">
+			<fieldset class="software-types">
+				<legend>Select the authentication flow for your application</legend>
+				<label class="auth-method-option" th:each="t : ${softwareTypes}">
+					<input type="radio" name="softwareType" th:value="${t.name()}" th:checked="${t == client.softwareType()}">
+					<span th:text="${t.label()}"></span>
+				</label>
+			</fieldset>
+
+			<div class="field">
+				<label for="clientId">Client ID</label>
+				<div class="secret-field">
+					<div class="secret-input-wrap">
+						<input type="text" id="clientId" name="clientId" th:value="${client.clientId()}" required maxlength="100">
+						<button type="button" class="icon-button" data-copy="clientId" title="Copy" aria-label="Copy client ID">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<div class="field" data-field="secret">
+				<label for="secret">Client secret</label>
+				<div class="secret-field">
+					<div class="secret-input-wrap">
+						<input type="password" id="secret" name="secret" autocomplete="new-password" maxlength="72" th:value="${client.secret()}"
+							   th:placeholder="${canShowSecret} ? '••••••••••••••••' : (${hasSecret} ? 'Unchanged' : '')"
+							   th:data-mandatory="${!hasSecret}"
+							   th:attr="data-url=${canShowSecret} ? @{/oidc-clients/{id}/secret(id=${id})} : null">
+						<button type="button" class="icon-button" data-copy="secret" title="Copy" aria-label="Copy client secret">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+						</button>
+					</div>
+					<button type="button" id="secret-toggle" class="icon-button icon-button-boxed" title="Show secret" aria-label="Show secret">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+					</button>
+					<button type="button" id="secret-generate" class="button">Generate</button>
+				</div>
+			</div>
+
+			<div class="field">
+				<label for="issuer">Issuer</label>
+				<div class="secret-field">
+					<div class="secret-input-wrap">
+						<input type="text" id="issuer" readonly="readonly" th:value="${issuer}" onclick="this.select()">
+						<button type="button" class="icon-button" data-copy="issuer" title="Copy" aria-label="Copy issuer">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<fieldset class="user-groups" data-field="user" th:unless="${#lists.isEmpty(clientGroups)}">
+				<legend>User groups with access</legend>
+				<div class="user-groups-row">
+					<label class="auth-method-option" th:each="g : ${clientGroups}">
+						<input type="checkbox" name="groups" th:value="${g.id()}" th:checked="${g.selected()}">
+						<span th:text="${g.label()}"></span>
+					</label>
+				</div>
+			</fieldset>
+
+			<div class="field" data-field="user">
+				<label for="redirectUris">Redirect address</label>
+				<div class="address-list">
+					<div class="address-row" th:each="address, row : ${#lists.isEmpty(client.redirectUris()) ? {''} : client.redirectUris()}">
+						<input type="text" th:id="${row.first} ? 'redirectUris'" name="redirectUris" spellcheck="false" maxlength="500" placeholder="https://photos.example.com/callback"
+							   th:value="${address}">
+						<button type="button" class="button-small remove-address">Remove</button>
+					</div>
+					<button type="button" class="button-small add-address">Add</button>
+				</div>
+			</div>
+
+			<div class="field last-field" data-field="user">
+				<label for="postLogoutUris">Redirect address after logging out</label>
+				<div class="address-list">
+					<div class="address-row" th:each="address, row : ${#lists.isEmpty(client.postLogoutUris()) ? {''} : client.postLogoutUris()}">
+						<input type="text" th:id="${row.first} ? 'postLogoutUris'" name="postLogoutUris" spellcheck="false" maxlength="500"
+							   th:value="${address}">
+						<button type="button" class="button-small remove-address">Remove</button>
+					</div>
+					<button type="button" class="button-small add-address">Add</button>
+				</div>
+			</div>
+	</th:block>
+</body>
+</html>

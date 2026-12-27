@@ -51,6 +51,7 @@ class LegacyLoginTest {
 		registry.add("admin-portal.bootstrap-password", () -> "bootstrap-password");
 		registry.add("admin-portal.user-store-path", () -> tempDir.resolve("admin-user.json").toString());
 		registry.add("users.store-path", () -> tempDir.resolve("users.json").toString());
+		registry.add("programs.store-path", () -> tempDir.resolve("connected-programs.json").toString());
 		registry.add("sso.client-redirect-uri", () -> REDIRECT_URI);
 		registry.add("sso.signing-key-path", () -> tempDir.resolve("key.pem").toString());
 		registry.add("sso.session-store-path", () -> tempDir.resolve("login-sessions.json").toString());

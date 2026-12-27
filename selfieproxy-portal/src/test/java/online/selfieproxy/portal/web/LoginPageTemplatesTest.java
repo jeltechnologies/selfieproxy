@@ -44,6 +44,7 @@ import online.selfieproxy.portal.domain.WebAuthMethod;
 import online.selfieproxy.portal.domain.WebConfig;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
 import online.selfieproxy.portal.identityprovider.dto.LoginLanguageDto;
+import online.selfieproxy.portal.identityprovider.dto.ProgramDto;
 import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
 import online.selfieproxy.portal.security.NetworkServiceCredentialCipher;
 
@@ -158,7 +159,7 @@ class LoginPageTemplatesTest {
 	@Test
 	void theServersLoginPageIsSelected() throws Exception {
 		Server server = new Server("a", "example.com", "home", "127.0.0.1", new WebConfig(Protocol.HTTP, 80, WebAuthMethod.SSO,
-				null, null, null, null, null, null, "family1", "A & B"), null, null, null);
+				null, null, null, null, null, null, "family1", "A & B", null), null, null, null);
 		when(serverStore.find(any())).thenReturn(server);
 		String page = page("/servers/a.example.com/edit");
 		assertTrue(page.contains("<option value=\"\">Default</option>"), page);
@@ -172,8 +173,8 @@ class LoginPageTemplatesTest {
 		when(identityProviderClient.listUserGroups()).thenReturn(List.of(new UserGroupDto("g1", "Family", 1), new UserGroupDto("g2", "Work", 1)));
 		when(serverStore.find(any())).thenReturn(new Server("a", "example.com", "home", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 80, WebAuthMethod.NONE, null, null, null, null, List.of(
-						new AuthException("/admin/*", WebAuthMethod.BASIC, "alice", "stored-cipher", null, null, null, null, null),
-						new AuthException("/family/*", WebAuthMethod.SSO, null, null, null, null, List.of("g2"), "family1", "Family part"))),
+						new AuthException("/admin/*", WebAuthMethod.BASIC, "alice", "stored-cipher", null, null, null, null, null, null),
+						new AuthException("/family/*", WebAuthMethod.SSO, null, null, null, null, List.of("g2"), "family1", "Family part", null))),
 				null, null, null));
 		String page = page("/servers/a.example.com/edit");
 		assertFalse(page.contains("stored-cipher"), page);
@@ -201,7 +202,7 @@ class LoginPageTemplatesTest {
 		assertFalse(page("/servers/new").contains("tokenHeaderName"));
 		when(serverStore.find(any())).thenReturn(new Server("a", "example.com", "home", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 80, WebAuthMethod.TOKEN, null, null, "Authorization", "stored-cipher", List.of(
-						new AuthException("/api/*", WebAuthMethod.TOKEN, null, null, "X-Token", "stored-cipher", null, null, null))),
+						new AuthException("/api/*", WebAuthMethod.TOKEN, null, null, "X-Token", "stored-cipher", null, null, null, null))),
 				null, null, null));
 		String page = page("/servers/a.example.com/edit");
 		assertFalse(page.contains("stored-cipher"), page);
@@ -247,7 +248,7 @@ class LoginPageTemplatesTest {
 		when(identityProviderClient.listUserGroups()).thenReturn(List.of(new UserGroupDto("g1", "Family", 1), new UserGroupDto("g2", "Work", 1)));
 		when(serverStore.find(any())).thenReturn(new Server("a", "example.com", "home", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 80, WebAuthMethod.NONE, null, null, null, null, List.of(
-						new AuthException("/old/*", WebAuthMethod.BASIC, "alice", "stored", null, null, null, null, null))),
+						new AuthException("/old/*", WebAuthMethod.BASIC, "alice", "stored", null, null, null, null, null, null))),
 				null, null, null));
 		// 1 was removed from the page, 4 is the blank row at the end.
 		Server saved = submit("/servers/a.example.com", "webGroupsShown", "true", "webAuth.method", "NONE",
@@ -261,9 +262,9 @@ class LoginPageTemplatesTest {
 
 		assertEquals(WebAuthMethod.NONE, saved.web().authMethod());
 		assertEquals(List.of(
-				new AuthException("/new/*", WebAuthMethod.BASIC, "bob", "stored", null, null, List.of(), null, null),
-				new AuthException("/api/*", WebAuthMethod.TOKEN, null, null, "X-Key", "encrypted t", List.of(), null, null),
-				new AuthException("/family/*", WebAuthMethod.SSO, null, null, null, null, List.of("g1", "g2"), "family1", null)),
+				new AuthException("/new/*", WebAuthMethod.BASIC, "bob", "stored", null, null, List.of(), null, null, null),
+				new AuthException("/api/*", WebAuthMethod.TOKEN, null, null, "X-Key", "encrypted t", List.of(), null, null, null),
+				new AuthException("/family/*", WebAuthMethod.SSO, null, null, null, null, List.of("g1", "g2"), "family1", null, null)),
 				saved.web().authExceptions());
 	}
 
@@ -274,5 +275,79 @@ class LoginPageTemplatesTest {
 		String page = error.getMessage();
 		assertTrue(page.contains("Enter a password for basic authentication for &quot;/admin/*&quot;."), page);
 		assertTrue(page.matches("(?s).*originalPath\"\\s+value=\"/was/\\*\".*"), page);
+	}
+
+	private static final ProgramDto PHOTOS = new ProgramDto("p1", "photos", "WEBSITE", false, null, "hash", "stored-cipher", List.of(), List.of(), List.of("g1"));
+	private static final ProgramDto WORKER = new ProgramDto("p2", "worker", "SERVICE", false, null, "hash", null, List.of(), List.of(), List.of());
+
+	private static Server oidcServer(WebAuthMethod method) {
+		return new Server("a", "example.com", "home", "127.0.0.1", new WebConfig(Protocol.HTTP, 80, method,
+				null, null, null, null, null, List.of("g1"), null, null, "p1"), null, null, null);
+	}
+
+	@Test
+	void theOidcClientOfTheServerIsSelected() throws Exception {
+		when(identityProviderClient.listUserGroups()).thenReturn(List.of(new UserGroupDto("g1", "Family", 1)));
+		when(identityProviderClient.listPrograms()).thenReturn(List.of(PHOTOS, WORKER));
+		when(serverStore.find(any())).thenReturn(oidcServer(WebAuthMethod.SSO));
+		String page = page("/servers/a.example.com/edit");
+		assertTrue(page.matches("(?s).*id=\"webAuth.oidcEnabled\"[^>]*checked.*"), page);
+		assertTrue(page.matches("(?s).*<option value=\"p1\"\\s+selected=\"selected\">photos</option>.*"), page);
+		assertTrue(page.contains(">worker<"), page);
+		assertFalse(page.contains("stored-cipher"), page);
+		assertTrue(page.contains("id=\"oidc-client-form\""), page);
+		assertTrue(page.contains("name=\"softwareType\""), page);
+		assertTrue(page.contains("name=\"webAuthExceptions[INDEX].oidcClientId\""), page);
+		write("rendered.oidc", page);
+		assertFalse(page("/servers/new").matches("(?s).*id=\"webAuth.oidcEnabled\"[^>]*checked.*"));
+
+		when(identityProviderClient.listPrograms()).thenThrow(new IllegalStateException("down"));
+		assertFalse(page("/servers/a.example.com/edit").contains("oidc-client-form"));
+	}
+
+	@Test
+	void theOidcClientIsSaved() throws Exception {
+		when(identityProviderClient.listPrograms()).thenReturn(List.of(PHOTOS, WORKER));
+		when(serverStore.find(any())).thenReturn(oidcServer(WebAuthMethod.SSO));
+		String[] ticked = {"webOidcShown", "true", "webAuth.method", "SSO", "webAuth.oidcEnabled", "true", "webAuth.oidcClientId", "p1"};
+		assertEquals("p1", submit("/servers/a.example.com", ticked).web().oidcClientId());
+		assertEquals(null, submit("/servers/a.example.com", "webOidcShown", "true", "webAuth.method", "SSO", "webAuth.oidcClientId", "p1")
+				.web().oidcClientId());
+		assertEquals("p1", submit("/servers/a.example.com", "webAuth.method", "SSO").web().oidcClientId(), "the page couldn't show it");
+
+		when(identityProviderClient.listPrograms()).thenThrow(new IllegalStateException("down"));
+		assertEquals("p1", submit("/servers/a.example.com", ticked).web().oidcClientId());
+	}
+
+	@Test
+	void anOidcServerNeedsAClient() throws Exception {
+		when(identityProviderClient.listPrograms()).thenReturn(List.of(PHOTOS, WORKER));
+		for (String client : List.of("", "gone")) {
+			var error = org.junit.jupiter.api.Assertions.assertThrows(AssertionError.class, () -> submit("/servers", "webOidcShown", "true",
+					"webAuth.method", "SSO", "webAuth.oidcEnabled", "true", "webAuth.oidcClientId", client));
+			assertTrue(error.getMessage().contains("<li>Select an OIDC client.</li>"), error.getMessage());
+			assertTrue(error.getMessage().matches("(?s).*id=\"webAuth.oidcEnabled\"[^>]*checked.*"), "still ticked");
+			assertEquals(null, submit("/servers", "webOidcShown", "true", "webAuth.method", "NONE", "webAuth.oidcEnabled", "true",
+					"webAuth.oidcClientId", client).web().oidcClientId());
+		}
+	}
+
+	@Test
+	void anExceptionHasItsOwnOidcClient() throws Exception {
+		when(identityProviderClient.listPrograms()).thenReturn(List.of(PHOTOS, WORKER));
+		String[] form = {"webOidcShown", "true", "webAuth.method", "SSO", "webAuthExceptions[0].path", "/photos/*",
+				"webAuthExceptions[0].method", "SSO", "webAuthExceptions[0].oidcEnabled", "true", "webAuthExceptions[0].oidcClientId", "p1"};
+		Server saved = submit("/servers", form);
+		assertEquals(null, saved.web().oidcClientId());
+		assertEquals("p1", saved.web().authExceptions().getFirst().oidcClientId());
+
+		when(serverStore.find(any())).thenReturn(saved);
+		String page = page("/servers/a.example.com/edit");
+		assertTrue(page.matches("(?s).*id=\"webAuthExceptions\\[0]\\.oidcEnabled\"[^>]*checked.*"), page);
+		assertFalse(page.matches("(?s).*id=\"webAuth\\.oidcEnabled\"[^>]*checked.*"), page);
+
+		form[form.length - 1] = "gone";
+		var error = org.junit.jupiter.api.Assertions.assertThrows(AssertionError.class, () -> submit("/servers", form));
+		assertTrue(error.getMessage().contains("Select an OIDC client for &quot;/photos/*&quot;."), error.getMessage());
 	}
 }

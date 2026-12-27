@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head(title='Selfie Proxy - Import configuration')}"></head>
+<head th:replace="~{fragments/layout :: head(title='Selfie Proxy - Restore configuration')}"></head>
 <body>
 	<header th:replace="~{fragments/layout :: topbar(active='import')}"></header>
 
 	<main class="page">
 		<section class="page-header">
 			<div>
-				<h1>Import configuration</h1>
+				<h1>Restore configuration</h1>
 				<p class="page-subtitle" th:text="'Step ' + ${stepNumber} + ' of ' + ${totalSteps} + ': Select the users to import'"></p>
 			</div>
 		</section>

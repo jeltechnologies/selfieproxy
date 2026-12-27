@@ -19,6 +19,24 @@
 					   maxlength="100" th:value="${auth != null ? auth.loginPageName() : null}">
 			</div>
 		</div>
+		<th:block th:if="${oidcClients != null}">
+			<label class="auth-method-option oidc-option">
+				<input type="checkbox" class="oidc-enabled" th:id="${name + 'oidcEnabled'}" th:name="${name + 'oidcEnabled'}" value="true"
+					   th:checked="${auth != null and auth.oidcClientId() != null}">
+				<span>Use OpenID Connect (OIDC)</span>
+			</label>
+			<div class="field oidc-client-field">
+				<label th:for="${name + 'oidcClientId'}">OIDC Client</label>
+				<div class="oidc-client-row">
+					<select class="oidc-client" th:id="${name + 'oidcClientId'}" th:name="${name + 'oidcClientId'}">
+						<option value="">Select an OIDC client</option>
+						<option th:each="c : ${oidcClients}" th:value="${c.id()}" th:text="${c.clientId()}"
+								th:selected="${auth != null and c.id() == auth.oidcClientId()}"></option>
+					</select>
+					<button type="button" class="button new-oidc-client">New</button>
+				</div>
+			</div>
+		</th:block>
 		<fieldset class="user-groups" th:unless="${#lists.isEmpty(userGroups)}">
 			<legend>User groups with access</legend>
 			<div class="user-groups-row">

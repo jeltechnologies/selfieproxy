@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head(title='Languages - Selfie Proxy')}"></head>
+<head th:replace="~{fragments/layout :: head(title='Language management - Selfie Proxy')}"></head>
 <body>
 	<header th:replace="~{fragments/layout :: topbar(active='languages')}"></header>
 
 	<main class="page">
 		<section class="page-header">
 			<div>
-				<h1>Languages</h1>
+				<h1>Language management</h1>
 				<p class="page-subtitle">The languages of the login pages. Visitors see the first language their browser prefers that is in this list, or else English. Additional languages can be added.</p>
 			</div>
 			<a class="button" th:href="@{/languages/new}">Add</a>

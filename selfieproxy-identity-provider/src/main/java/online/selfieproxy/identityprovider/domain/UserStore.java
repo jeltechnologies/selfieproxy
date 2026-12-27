@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -62,6 +63,13 @@ public class UserStore {
 		}
 	}
 
+	/** By User.id. */
+	public Optional<User> findById(String id) {
+		synchronized (lock) {
+			return readAll().stream().filter(u -> u.id().equals(id)).findFirst();
+		}
+	}
+
 	/** By username, or else by email, ignoring case: both are accepted on the login page. */
 	public Optional<User> findByLogin(String usernameOrEmail) {
 		synchronized (lock) {
@@ -76,7 +84,7 @@ public class UserStore {
 		synchronized (lock) {
 			List<User> all = readAll();
 			checkFree(all, null, user);
-			all.add(user);
+			all.add(user.id() == null ? user.withId(newId()) : user);
 			writeAll(all);
 		}
 	}
@@ -218,11 +226,22 @@ public class UserStore {
 			return new ArrayList<>();
 		}
 		JavaType listType = objectMapper.getTypeFactory().constructCollectionType(ArrayList.class, User.class);
+		List<User> all;
 		try {
-			return objectMapper.readValue(path.toFile(), listType);
+			all = objectMapper.readValue(path.toFile(), listType);
 		} catch (Exception e) {
 			throw new IllegalStateException("Failed to read " + path, e);
 		}
+		// Written before users had an id.
+		if (all.stream().anyMatch(u -> u.id() == null)) {
+			all.replaceAll(u -> u.id() == null ? u.withId(newId()) : u);
+			writeAll(all);
+		}
+		return all;
+	}
+
+	private static String newId() {
+		return UUID.randomUUID().toString();
 	}
 
 	private void writeAll(List<User> all) {

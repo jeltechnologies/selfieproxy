@@ -13,6 +13,9 @@ const (
 	// ssoRecheckInterval is how often a session in use is checked with the IdP, and so how
 	// long a removed user, changed password or logout elsewhere can go unnoticed.
 	ssoRecheckInterval = 5 * time.Minute
+	// ssoRecheckBeforeRefusal is how recent the last check must be to refuse a user on a server
+	// with an OIDC client. Not zero, so that reloading the page doesn't call the IdP every time.
+	ssoRecheckBeforeRefusal = 10 * time.Second
 	// ssoRecheckRetry spaces out attempts while the IdP can't be reached.
 	ssoRecheckRetry = 30 * time.Second
 	// ssoRecheckGrace is how long sessions keep working without a successful check, so that

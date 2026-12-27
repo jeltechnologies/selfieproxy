@@ -43,7 +43,7 @@ import online.selfieproxy.portal.domain.RestoreSelection;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * "Export configuration" (<code>/export-configuration</code>) and "Import configuration"
+ * "Backup configuration" (<code>/export-configuration</code>) and "Restore configuration"
  * (<code>/import-configuration</code>) pages, reached from the Settings dropdown --
  * download a ZIP covering a chosen subset of Homelabs, Servers (the underlying Java type is
  * still Server/"exposed servers" internally), and Local Websites (config + content), and import

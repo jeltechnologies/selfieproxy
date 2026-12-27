@@ -1,204 +1,221 @@
 package online.selfieproxy.identityprovider.web;
 
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
-import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.nimbusds.jose.JOSEException;
-import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.JWSSigner;
-import com.nimbusds.jose.crypto.RSASSASigner;
-import com.nimbusds.jose.jwk.RSAKey;
-import com.nimbusds.jwt.JWTClaimsSet;
-import com.nimbusds.jwt.SignedJWT;
-
-import online.selfieproxy.identityprovider.config.SsoProperties;
 import online.selfieproxy.identityprovider.domain.AuthorizationService;
 import online.selfieproxy.identityprovider.domain.AuthorizationService.IssuedCode;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
+import online.selfieproxy.identityprovider.domain.IdpSessionService.Refreshed;
 import online.selfieproxy.identityprovider.domain.Login;
-import online.selfieproxy.identityprovider.domain.SigningKeyProvider;
-import online.selfieproxy.identityprovider.domain.User;
-import online.selfieproxy.identityprovider.domain.UserGroup;
-import online.selfieproxy.identityprovider.domain.UserGroupStore;
-import online.selfieproxy.identityprovider.domain.UserStore;
+import online.selfieproxy.identityprovider.domain.Program;
+import online.selfieproxy.identityprovider.domain.ProgramAccess;
+import online.selfieproxy.identityprovider.domain.ProgramStore;
+import online.selfieproxy.identityprovider.domain.ProgramType;
+import online.selfieproxy.identityprovider.domain.TokenMinter;
 
 /**
- * Standard authorization-code + PKCE exchange (S256 only -- this bundled IdP doesn't support the
- * "plain" code_challenge_method) for the single hardcoded public client, and the refresh_token
- * grant boringproxy uses to check regularly that a login still stands.
+ * The token endpoint: the authorization code exchange with PKCE (S256 only, "plain" is not supported), refresh tokens, and
+ * client credentials for a program that logs in as itself.
+ *
+ * boringproxy, the built-in client, has no secret, must use PKCE, and uses the refresh_token grant to check regularly that a login
+ * still stands. It may leave out its client_id. All others are OIDC clients (Program): those with a secret must send it, in an
+ * Authorization header or in the form, and the one without must use PKCE. A code or refresh token only works for the program it was issued to.
  */
 @RestController
 public class TokenController {
 
-	private static final String CLIENT_ID = "selfieproxy";
-	private static final long ID_TOKEN_TTL_SECONDS = 3600;
+	static final List<String> SCOPES = List.of("openid", "profile", "email", "groups", "offline_access");
+
 	private static final SecureRandom RANDOM = new SecureRandom();
-	/**
-	 * Claims a user attribute never sets, in any casing: boringproxy (Go) reads claim names ignoring case,
-	 * so an attribute called Is_Admin could otherwise replace is_admin. The last five aren't used here,
-	 * but would make the token invalid or unreadable for a client.
-	 */
-	private static final Set<String> RESERVED_CLAIMS = Set.of("iss", "sub", "aud", "iat", "exp", "is_admin", "auth_time",
-			"name", "preferred_username", "groups", "group_ids",
-			"nbf", "nonce", "at_hash", "_claim_names", "_claim_sources");
 
 	private final AuthorizationService authorizationService;
-	private final SigningKeyProvider signingKeyProvider;
-	private final SsoProperties ssoProperties;
 	private final IdpSessionService idpSessionService;
-	private final UserStore userStore;
-	private final UserGroupStore userGroupStore;
+	private final ProgramStore programStore;
+	private final ProgramAccess programAccess;
+	private final TokenMinter tokenMinter;
+	private final PasswordEncoder passwordEncoder;
 
-	public TokenController(AuthorizationService authorizationService, SigningKeyProvider signingKeyProvider,
-			SsoProperties ssoProperties, IdpSessionService idpSessionService, UserStore userStore,
-			UserGroupStore userGroupStore) {
+	public TokenController(AuthorizationService authorizationService, IdpSessionService idpSessionService,
+			ProgramStore programStore, ProgramAccess programAccess, TokenMinter tokenMinter, PasswordEncoder passwordEncoder) {
 		this.authorizationService = authorizationService;
-		this.signingKeyProvider = signingKeyProvider;
-		this.ssoProperties = ssoProperties;
 		this.idpSessionService = idpSessionService;
-		this.userStore = userStore;
-		this.userGroupStore = userGroupStore;
+		this.programStore = programStore;
+		this.programAccess = programAccess;
+		this.tokenMinter = tokenMinter;
+		this.passwordEncoder = passwordEncoder;
+	}
+
+	/** program is null for boringproxy. */
+	private record Client(Program program) {
+	}
+
+	private record Credentials(String clientId, String secret) {
 	}
 
 	@PostMapping(value = "/token", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
 	public ResponseEntity<Map<String, Object>> token(
-			@RequestParam("grant_type") String grantType,
+			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+			@RequestParam(value = "grant_type", required = false) String grantType,
 			@RequestParam(value = "code", required = false) String code,
 			@RequestParam(value = "redirect_uri", required = false) String redirectUri,
 			@RequestParam(value = "code_verifier", required = false) String codeVerifier,
 			@RequestParam(value = "refresh_token", required = false) String refreshToken,
-			@RequestParam(value = "client_id", required = false) String clientId) {
+			@RequestParam(value = "client_id", required = false) String clientId,
+			@RequestParam(value = "client_secret", required = false) String clientSecret) {
 
-		if (clientId != null && !CLIENT_ID.equals(clientId)) {
-			return badRequest("invalid_client");
+		Optional<Client> client = authenticate(authorization, clientId, clientSecret);
+		if (client.isEmpty()) {
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+					.header(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"Selfie Proxy\"")
+					.cacheControl(CacheControl.noStore())
+					.body(Map.of("error", "invalid_client"));
 		}
+		Program program = client.get().program();
 		return switch (grantType) {
-			case "authorization_code" -> exchangeCode(code, redirectUri, codeVerifier);
-			case "refresh_token" -> refresh(refreshToken);
+			case "authorization_code" -> exchangeCode(program, code, redirectUri, codeVerifier);
+			case "refresh_token" -> refresh(program, refreshToken);
+			case "client_credentials" -> program != null && program.mayLogInAsItself()
+					? answer(tokenMinter.serviceAccessToken(program), TokenMinter.ACCESS_TOKEN_TTL_SECONDS, Map.of())
+					: badRequest("unauthorized_client");
+			case null -> badRequest("invalid_request");
 			default -> badRequest("unsupported_grant_type");
 		};
 	}
 
-	private ResponseEntity<Map<String, Object>> refresh(String refreshToken) {
+	/** Empty if this isn't a known client or its secret is wrong. */
+	private Optional<Client> authenticate(String authorization, String formClientId, String formSecret) {
+		Credentials credentials = new Credentials(formClientId, formSecret);
+		if (authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6)) {
+			credentials = basic(authorization.substring(6).trim());
+			if (credentials == null || (formClientId != null && !formClientId.equals(credentials.clientId()))) {
+				return Optional.empty();
+			}
+		}
+		if (credentials.clientId() == null || credentials.clientId().equals(Program.BORINGPROXY_CLIENT_ID)) {
+			return Optional.of(new Client(null));
+		}
+		String secret = credentials.secret();
+		return programStore.findByClientId(credentials.clientId())
+				.filter(program -> !program.type().hasSecret() || secretMatches(secret, program))
+				.map(Client::new);
+	}
+
+	private boolean secretMatches(String secret, Program program) {
+		return secret != null && secret.getBytes(StandardCharsets.UTF_8).length <= 72
+				&& passwordEncoder.matches(secret, program.secretHash());
+	}
+
+	/** Both parts are form-encoded inside the header (RFC 6749, 2.3.1). */
+	private static Credentials basic(String encoded) {
+		try {
+			String text = new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
+			int colon = text.indexOf(':');
+			return colon < 0 ? null : new Credentials(URLDecoder.decode(text.substring(0, colon), StandardCharsets.UTF_8),
+					URLDecoder.decode(text.substring(colon + 1), StandardCharsets.UTF_8));
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
+	}
+
+	private ResponseEntity<Map<String, Object>> refresh(Program program, String refreshToken) {
 		if (refreshToken == null) {
 			return badRequest("invalid_request");
 		}
-		Optional<Login> login = idpSessionService.refresh(refreshToken);
-		return login.isPresent() ? tokens(login.get(), refreshToken) : badRequest("invalid_grant");
+		if (program == null) {
+			Optional<Login> login = idpSessionService.refresh(refreshToken);
+			return login.isPresent() ? boringproxyTokens(login.get(), refreshToken) : badRequest("invalid_grant");
+		}
+		Optional<Refreshed> refreshed = idpSessionService.refresh(refreshToken, program.id(),
+				login -> programAccess.mayUse(login, program), program.type() == ProgramType.BROWSER);
+		return refreshed.isPresent()
+				? programTokens(program, refreshed.get().login(), refreshed.get().refreshToken(), refreshed.get().scope(), null)
+				: badRequest("invalid_grant");
 	}
 
-	private ResponseEntity<Map<String, Object>> exchangeCode(String code, String redirectUri, String codeVerifier) {
-		if (code == null || redirectUri == null || codeVerifier == null) {
+	private ResponseEntity<Map<String, Object>> exchangeCode(Program program, String code, String redirectUri, String codeVerifier) {
+		if (code == null || redirectUri == null) {
 			return badRequest("invalid_request");
 		}
 		IssuedCode issued = authorizationService.consumeCode(code);
-		if (issued == null) {
+		if (issued == null || !issued.request().redirectUri().equals(redirectUri)
+				|| !Objects.equals(issued.request().programId(), program == null ? null : program.id())) {
 			return badRequest("invalid_grant");
 		}
-		if (!issued.redirectUri().equals(redirectUri)) {
+		// Neither may be there without the other: a verifier for a request that had no challenge means someone took the challenge out.
+		String challenge = issued.request().codeChallenge();
+		if (challenge == null ? codeVerifier != null : codeVerifier == null || !verifyPkce(codeVerifier, challenge)) {
 			return badRequest("invalid_grant");
 		}
-		if (!"S256".equals(issued.codeChallengeMethod())) {
-			return badRequest("unsupported_code_challenge_method");
+		Login login = issued.login();
+		if (program == null) {
+			return boringproxyTokens(login, idpSessionService.issueRefreshToken(login, null, null));
 		}
-		if (!verifyPkce(codeVerifier, issued.codeChallenge())) {
+		if (!programAccess.mayUse(login, program)) {
 			return badRequest("invalid_grant");
 		}
-
-		return tokens(issued.login(), idpSessionService.issueRefreshToken(issued.login()));
+		String scope = scope(issued.request().scope());
+		return programTokens(program, login, idpSessionService.issueRefreshToken(login, program.id(), scope), scope, issued.request().nonce());
 	}
 
-	private ResponseEntity<Map<String, Object>> tokens(Login login, String refreshToken) {
-		try {
-			Map<String, Object> body = Map.of(
-					"access_token", randomToken(),
-					"token_type", "Bearer",
-					"expires_in", ID_TOKEN_TTL_SECONDS,
-					"refresh_token", refreshToken,
-					"id_token", mintIdToken(login));
-			return ResponseEntity.ok(body);
-		} catch (JOSEException e) {
-			throw new IllegalStateException("Failed to sign ID token", e);
-		}
+	/** Its access token is never used, so it means nothing. */
+	private ResponseEntity<Map<String, Object>> boringproxyTokens(Login login, String refreshToken) {
+		return answer(randomToken(), TokenMinter.ID_TOKEN_TTL_SECONDS,
+				Map.of("refresh_token", refreshToken, "id_token", tokenMinter.boringproxyIdToken(login)));
 	}
 
-	private boolean verifyPkce(String codeVerifier, String storedChallenge) {
+	private ResponseEntity<Map<String, Object>> programTokens(Program program, Login login, String refreshToken, String scope, String nonce) {
+		Map<String, Object> more = new LinkedHashMap<>();
+		more.put("refresh_token", refreshToken);
+		more.put("scope", scope);
+		if (Arrays.asList(scope.split(" ")).contains("openid")) {
+			more.put("id_token", tokenMinter.idToken(program, login, nonce));
+		}
+		return answer(tokenMinter.accessToken(program, login, scope), TokenMinter.ACCESS_TOKEN_TTL_SECONDS, more);
+	}
+
+	private static ResponseEntity<Map<String, Object>> answer(String accessToken, long expiresIn, Map<String, Object> more) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("access_token", accessToken);
+		body.put("token_type", "Bearer");
+		body.put("expires_in", expiresIn);
+		body.putAll(more);
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+	}
+
+	/** The requested ones that exist. */
+	private static String scope(String requested) {
+		return requested == null ? "" : Arrays.stream(requested.split(" ")).filter(SCOPES::contains).distinct().collect(Collectors.joining(" "));
+	}
+
+	private static boolean verifyPkce(String codeVerifier, String storedChallenge) {
 		try {
 			byte[] hash = MessageDigest.getInstance("SHA-256").digest(codeVerifier.getBytes(StandardCharsets.UTF_8));
-			String computed = Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
-			return computed.equals(storedChallenge);
+			return Base64.getUrlEncoder().withoutPadding().encodeToString(hash).equals(storedChallenge);
 		} catch (NoSuchAlgorithmException e) {
 			return false;
-		}
-	}
-
-	private String mintIdToken(Login login) throws JOSEException {
-		RSAKey rsaKey = signingKeyProvider.getRsaKey();
-		Instant now = Instant.now();
-
-		JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder();
-		String name = login.username();
-		// The admin has no names, email or attributes.
-		Optional<User> user = login.admin() ? Optional.empty() : userStore.find(login.username());
-		if (user.isPresent()) {
-			user.get().attributes().forEach((attribute, value) -> {
-				if (!RESERVED_CLAIMS.contains(attribute.toLowerCase(Locale.ROOT))) {
-					claims.claim(attribute, value);
-				}
-			});
-			putIfPresent(claims, "email", user.get().email());
-			putIfPresent(claims, "given_name", user.get().firstName());
-			putIfPresent(claims, "family_name", user.get().lastName());
-			String fullName = Stream.of(user.get().firstName(), user.get().lastName())
-					.filter(Objects::nonNull).collect(Collectors.joining(" "));
-			name = fullName.isEmpty() ? name : fullName;
-		}
-		Set<String> groupIds = user.map(User::groups).orElse(Set.of());
-		List<UserGroup> groups = userGroupStore.list().stream().filter(g -> groupIds.contains(g.id())).toList();
-		claims
-				.issuer(ssoProperties.issuerUrl())
-				.subject(login.username())
-				.audience(CLIENT_ID)
-				.issueTime(Date.from(now))
-				.expirationTime(Date.from(now.plusSeconds(ID_TOKEN_TTL_SECONDS)))
-				.claim("name", name)
-				.claim("preferred_username", login.username())
-				.claim("is_admin", login.admin())
-				// group_ids is for boringproxy, groups for any other program.
-				.claim("groups", login.admin() ? List.of(UserGroup.ADMINISTRATORS) : groups.stream().map(UserGroup::name).toList())
-				.claim("group_ids", groups.stream().map(UserGroup::id).toList())
-				.claim("auth_time", login.authenticatedAt().getEpochSecond());
-
-		JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(rsaKey.getKeyID()).build();
-		SignedJWT signedJWT = new SignedJWT(header, claims.build());
-		signedJWT.sign(new RSASSASigner(rsaKey));
-		return signedJWT.serialize();
-	}
-
-	private static void putIfPresent(JWTClaimsSet.Builder claims, String claim, String value) {
-		if (value != null) {
-			claims.claim(claim, value);
 		}
 	}
 
@@ -208,7 +225,7 @@ public class TokenController {
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 	}
 
-	private ResponseEntity<Map<String, Object>> badRequest(String error) {
-		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", error));
+	private static ResponseEntity<Map<String, Object>> badRequest(String error) {
+		return ResponseEntity.badRequest().cacheControl(CacheControl.noStore()).body(Map.of("error", error));
 	}
 }

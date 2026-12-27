@@ -10,6 +10,7 @@ import java.lang.reflect.RecordComponent;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +26,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import online.selfieproxy.identityprovider.domain.LoginLanguages;
 import online.selfieproxy.identityprovider.domain.LoginText;
+import online.selfieproxy.identityprovider.domain.Program;
+import online.selfieproxy.identityprovider.domain.ProgramStore;
+import online.selfieproxy.identityprovider.domain.ProgramType;
 import online.selfieproxy.identityprovider.domain.User;
 import online.selfieproxy.identityprovider.domain.UserStore;
 
@@ -43,6 +47,7 @@ class LoginPagesTest {
 		registry.add("admin-portal.bootstrap-password", () -> "bootstrap-password");
 		registry.add("admin-portal.user-store-path", () -> tempDir.resolve("admin-user.json").toString());
 		registry.add("users.store-path", () -> tempDir.resolve("users.json").toString());
+		registry.add("programs.store-path", () -> tempDir.resolve("connected-programs.json").toString());
 		registry.add("users.groups-store-path", () -> tempDir.resolve("user-groups.json").toString());
 		registry.add("sso.client-redirect-uri", () -> REDIRECT_URI);
 		registry.add("sso.primary-domain", () -> "example.com");
@@ -63,6 +68,8 @@ class LoginPagesTest {
 	@Autowired
 	private UserStore userStore;
 	@Autowired
+	private ProgramStore programStore;
+	@Autowired
 	private PasswordEncoder passwordEncoder;
 
 	@BeforeEach
@@ -81,6 +88,12 @@ class LoginPagesTest {
 				    {"path": "/family/*", "authMethod": "SSO", "loginPageId": "family", "loginPageName": "Family part"}]}},
 				  "mixed.example.com": {"subdomain": "mixed", "web": {"authMethod": "SSO", "loginPageName": "Whole", "authExceptions": [
 				    {"path": "/part/*", "authMethod": "SSO", "loginPageName": "Part"}]}},
+				  "shop.example.com": {"subdomain": "shop", "web": {"authMethod": "SSO", "oidcClientId": "shop-id"}},
+				  "photos.example.com": {"subdomain": "photos", "web": {"authMethod": "SSO", "oidcClientId": "shop-id", "loginPageId": "family", "loginPageName": "Our photos"}},
+				  "camunda.example.com": {"subdomain": "camunda", "web": {"authMethod": "SSO", "loginPageName": "Whole", "authExceptions": [
+				    {"path": "/a/*", "authMethod": "NONE", "oidcClientId": "optimize-id"},
+				    {"path": "/optimize/*", "authMethod": "SSO", "loginPageName": "Optimize", "oidcClientId": "optimize-id"}]}},
+				  "off.example.com": {"subdomain": "off", "web": {"authMethod": "NONE", "oidcClientId": "other-id"}},
 				  "ssh.example.com": {"web": null}
 				}
 				""");
@@ -171,6 +184,31 @@ class LoginPagesTest {
 		assertFalse(page.contains("Protected by"), page);
 		assertFalse(page.contains("Internal name"), page);
 		assertHeading("Welcome to &lt;b&gt;Bold&lt;/b&gt;", page(authorize("html.example.com")));
+	}
+
+	private String clientPage(String clientId, String redirectUri) throws Exception {
+		return page(mockMvc.perform(get("/authorize").param("response_type", "code").param("client_id", clientId)
+				.param("redirect_uri", redirectUri)).andReturn().getResponse().getRedirectedUrl());
+	}
+
+	@Test
+	void anOidcClientGetsTheLoginPageOfItsServer() throws Exception {
+		List<String> addresses = List.of("https://*.example.com/*", "https://elsewhere.example.org/cb");
+		programStore.save(new Program("shop-id", "shop-client", ProgramType.WEBSITE, false, "hash", null, addresses, List.of(), List.of()));
+		programStore.save(new Program("other-id", "other-client", ProgramType.WEBSITE, false, "hash", null, addresses, List.of(), List.of()));
+
+		programStore.save(new Program("optimize-id", "optimize-client", ProgramType.WEBSITE, false, "hash", null, addresses, List.of(), List.of()));
+
+		assertHeading("Welcome to Optimize", clientPage("optimize-client", "https://camunda.example.com/optimize/cb"));
+		String photos = clientPage("shop-client", "https://photos.example.com/cb");
+		assertHeading("Welcome to Our photos", photos);
+		assertTrue(photos.contains("/login-page/family/background/light"), photos);
+		assertHeading("Welcome to shop", clientPage("shop-client", "https://shop.example.com/cb"));
+		assertHeading("Welcome to Our photos", clientPage("shop-client", "https://elsewhere.example.org/cb"));
+		assertHeading("Welcome to other-client", clientPage("other-client", "https://off.example.com/cb"));
+
+		Files.writeString(tempDir.resolve("servers.json"), "{ not json");
+		assertHeading("Welcome to Selfie Proxy", clientPage("shop-client", "https://shop.example.com/cb"));
 	}
 
 	@Test

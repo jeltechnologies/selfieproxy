@@ -65,10 +65,9 @@
 			<fieldset class="protocol-row" id="web-row">
 				<label class="protocol-row-toggle">
 					<input type="checkbox" id="webEnabled" name="webEnabled" value="true" th:checked="${server.hasWeb()}">
-					<strong>Web</strong>
+					<span><strong>Web</strong> - expose your homelab as website or REST/SOAP web service</span>
 				</label>
 				<div id="web-row-fields">
-					<p class="muted">Expose your homelab server as a website, or a REST/SOAP web service.</p>
 					<div class="field-row">
 						<div class="field">
 							<label for="webProtocol">Protocol</label>
@@ -88,42 +87,20 @@
 						</div>
 					</div>
 					<div class="field" id="web-auth-field" th:with="auth=${server.web()}">
-						<label class="auth-method-legend">Security</label>
-
 						<div class="field">
 							<input type="hidden" name="webGroupsShown" value="true" th:if="${userGroups != null}">
-							<label class="auth-method-option">
-								<input type="radio" name="webAuth.method" id="webAuthSso" value="SSO"
-									   th:checked="${!server.hasWeb() or auth.authMethodOrDefault().name() == 'SSO'}">
-								Protected by Selfie Proxy login (recommended)
-							</label>
+							<input type="hidden" name="webOidcShown" value="true" th:if="${oidcClients != null}">
+							<label for="webAuthMethod" class="auth-method-legend">Security</label>
+							<select id="webAuthMethod" name="webAuth.method"
+									th:with="method=${server.hasWeb() ? server.web().authMethodOrDefault().name() : 'SSO'}">
+								<option value="SSO" th:selected="${method == 'SSO'}">Protected by Selfie Proxy login (recommended)</option>
+								<option value="BASIC" th:selected="${method == 'BASIC'}">Protected with basic authentication</option>
+								<option value="TOKEN" th:selected="${method == 'TOKEN'}">Protected with API key</option>
+								<option value="NONE" th:selected="${method == 'NONE'}">Not protected</option>
+							</select>
 							<th:block th:replace="~{fragments/web-auth :: sso('webAuth.', ${auth})}"></th:block>
-						</div>
-
-						<div class="field">
-							<label class="auth-method-option">
-								<input type="radio" name="webAuth.method" id="webAuthBasic" value="BASIC"
-									   th:checked="${server.hasWeb() and auth.authMethodOrDefault().name() == 'BASIC'}">
-								Protected with basic authentication
-							</label>
 							<th:block th:replace="~{fragments/web-auth :: basic('webAuth.', ${auth})}"></th:block>
-						</div>
-
-						<div class="field">
-							<label class="auth-method-option">
-								<input type="radio" name="webAuth.method" id="webAuthToken" value="TOKEN"
-									   th:checked="${server.hasWeb() and auth.authMethodOrDefault().name() == 'TOKEN'}">
-								Protected with API key
-							</label>
 							<th:block th:replace="~{fragments/web-auth :: token('webAuth.', ${auth})}"></th:block>
-						</div>
-
-						<div class="field">
-							<label class="auth-method-option">
-								<input type="radio" name="webAuth.method" id="webAuthNone" value="NONE"
-									   th:checked="${server.hasWeb() and auth.authMethodOrDefault().name() == 'NONE'}">
-								Not protected
-							</label>
 						</div>
 
 						<details class="disclosure" id="web-auth-exceptions"
@@ -145,10 +122,9 @@
 			<fieldset class="protocol-row" id="terminal-row">
 				<label class="protocol-row-toggle">
 					<input type="checkbox" id="terminalEnabled" name="terminalEnabled" value="true" th:checked="${server.hasTerminal()}">
-					<strong>Terminal</strong>
+					<span><strong>Terminal</strong> - access your homelab server with a browser-based SSH terminal</span>
 				</label>
 				<div id="terminal-row-fields">
-					<p class="muted">Access your homelab server with a browser-based SSH terminal.</p>
 					<div class="field-row">
 						<div class="field">
 							<label>Protocol</label>
@@ -183,10 +159,9 @@
 			<fieldset class="protocol-row" id="remote-desktop-row">
 				<label class="protocol-row-toggle">
 					<input type="checkbox" id="remoteDesktopEnabled" name="remoteDesktopEnabled" value="true" th:checked="${server.hasRemoteDesktop()}">
-					<strong>Remote desktop</strong>
+					<span><strong>Remote desktop</strong> - access your homelab server with a browser-based RDP or VNC session</span>
 				</label>
 				<div id="remote-desktop-row-fields">
-					<p class="muted">Access your homelab server with a browser-based RDP or VNC session.</p>
 					<div class="field-row">
 						<div class="field">
 							<label for="remoteDesktopProtocol">Protocol</label>
@@ -225,10 +200,9 @@
 			<fieldset class="protocol-row" id="port-forwarding-row">
 				<label class="protocol-row-toggle">
 					<input type="checkbox" id="portForwardingEnabled" name="portForwardingEnabled" value="true" th:checked="${server.hasPortForwarding()}">
-					<strong>Port forwarding</strong>
+					<span><strong>Port forwarding</strong> - expose a raw TCP port on your homelab server directly to the internet</span>
 				</label>
 				<div id="port-forwarding-row-fields">
-					<p class="muted">Expose a raw TCP port on your homelab server directly to the internet.</p>
 					<p class="warning">
 						Use this at your own risk. Anyone on the internet who scans your domain can see that
 						port is open and attempt to connect to it.
@@ -295,6 +269,21 @@
 		</div>
 	</div>
 
+	<div id="oidc-client-overlay" class="overlay" th:if="${oidcClients != null}">
+		<div class="overlay-card oidc-client-card">
+			<h2>New OpenID Connect (OIDC) client</h2>
+			<ul class="errors" id="oidc-client-error" hidden>
+				<li></li>
+			</ul>
+			<form id="oidc-client-form" class="program-form" method="post" autocomplete="off" th:action="@{/oidc-clients/dialog}">
+				<th:block th:replace="~{fragments/oidc-client :: fields}"></th:block>
+				<button type="submit" class="button">OK</button>
+				<button type="button" id="cancel-oidc-client" class="button button-cancel">Cancel</button>
+			</form>
+		</div>
+	</div>
+
+	<script th:src="@{/js/oidc-client.js}" th:if="${oidcClients != null}"></script>
 	<script th:src="@{/js/edit-server.js}"></script>
 
 	<footer th:replace="~{fragments/layout :: footer}"></footer>

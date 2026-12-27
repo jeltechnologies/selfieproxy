@@ -6,6 +6,9 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.UUID;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -27,7 +30,8 @@ import online.selfieproxy.identityprovider.config.AdminAuthProperties;
  * Imports users exported from Keycloak once, at startup: if users-migrate.json exists next to the
  * user store (or at users.migrate-file-path), every entry not already present is added with its
  * Keycloak hash as User.legacyPasswordHash and its names, email and attributes. A user that is already
- * present only gets those of the latter it doesn't have yet. The file is then renamed to .done -- or to .error if it
+ * present only gets those of the latter it doesn't have yet. Keycloak's user id and realm roles are taken over for both: the id
+ * because OIDC clients may have stored it, the roles as user groups with the same name. The file is then renamed to .done -- or to .error if it
  * is neither a JSON array of users nor a Keycloak realm export. Never stops the server from
  * starting. The file holds password hashes, so only usernames and skip reasons are ever logged.
  */
@@ -38,6 +42,7 @@ public class LegacyMigrationImporter {
 
 	private final Path path;
 	private final UserStore userStore;
+	private final UserGroupStore userGroupStore;
 	private final AdminUserStore adminUserStore;
 	private final AdminAuthProperties adminAuthProperties;
 	private final ObjectMapper objectMapper = JsonMapper.builder()
@@ -46,11 +51,12 @@ public class LegacyMigrationImporter {
 
 	public LegacyMigrationImporter(@Value("${users.store-path}") String storePath,
 			@Value("${users.migrate-file-path:}") String migrateFilePath, UserStore userStore,
-			AdminUserStore adminUserStore, AdminAuthProperties adminAuthProperties) {
+			UserGroupStore userGroupStore, AdminUserStore adminUserStore, AdminAuthProperties adminAuthProperties) {
 		this.path = migrateFilePath == null || migrateFilePath.isBlank()
 				? Path.of(storePath).toAbsolutePath().resolveSibling("users-migrate.json")
 				: Path.of(migrateFilePath);
 		this.userStore = userStore;
+		this.userGroupStore = userGroupStore;
 		this.adminUserStore = adminUserStore;
 		this.adminAuthProperties = adminAuthProperties;
 	}
@@ -79,7 +85,8 @@ public class LegacyMigrationImporter {
 			User entry = candidate.user();
 			String username = entry == null || entry.username() == null ? "" : entry.username();
 			if (!username.isBlank() && userStore.find(username).isPresent()) {
-				if (fillProfile(entry, adminUsername)) {
+				boolean completed = fillProfile(entry, adminUsername);
+				if (takeOverIdAndRoles(entry, candidate.roles()) || completed) {
 					updated.add(username);
 				} else {
 					skipped.put(username, "user already exists");
@@ -93,6 +100,7 @@ public class LegacyMigrationImporter {
 					userStore.add(new User(username, null, entry.disabled(), null, entry.legacyPasswordHash())
 							.withProfile(UserProfiles.blankToNull(entry.firstName()), UserProfiles.blankToNull(entry.lastName()),
 									usableEmail(entry, adminUsername), UserProfiles.attributes(entry.attributes())));
+					takeOverIdAndRoles(entry, candidate.roles());
 					imported.add(username);
 				} catch (RuntimeException e) {
 					reason = "could not be saved";
@@ -105,6 +113,23 @@ public class LegacyMigrationImporter {
 		log.info("User migration from {}: {} imported {}, {} skipped {}, {} existing completed {}", path, imported.size(), imported,
 				skipped.size(), skipped, updated.size(), updated);
 		rename(".done");
+	}
+
+	/** Returns whether anything changed. The id in the file wins, whatever the user had. */
+	private boolean takeOverIdAndRoles(User entry, List<String> roles) {
+		User before = userStore.find(entry.username()).orElseThrow();
+		Set<String> groups = new LinkedHashSet<>(before.groups());
+		for (String role : roles) {
+			try {
+				groups.add(userGroupStore.findOrAdd(UUID.randomUUID().toString(), role).id());
+			} catch (UserGroupStore.InvalidNameException e) {
+				log.warn("User migration: role {} of {} can't be a user group: {}", role, entry.username(), e.getMessage());
+			}
+		}
+		String id = UserProfiles.blankToNull(entry.id());
+		boolean idFree = id != null && userStore.findById(id).isEmpty();
+		userStore.update(entry.username(), user -> (idFree ? user.withId(id) : user).withGroups(groups));
+		return !userStore.find(entry.username()).orElseThrow().equals(before);
 	}
 
 	/** Gives an existing user the names, email and attributes they don't have yet, and nothing else. False if there were none. */
@@ -144,7 +169,11 @@ public class LegacyMigrationImporter {
 		return email;
 	}
 
-	private record Entry(User user, String reason) {
+	private record Entry(User user, String reason, List<String> roles) {
+
+		Entry(User user, String reason) {
+			this(user, reason, List.of());
+		}
 	}
 
 	private List<Entry> read() {
@@ -173,7 +202,19 @@ public class LegacyMigrationImporter {
 	private Entry fromKeycloak(JsonNode node) {
 		Entry entry = credentialsFromKeycloak(node);
 		return new Entry(entry.user().withProfile(node.path("firstName").asString(null), node.path("lastName").asString(null),
-				node.path("email").asString(null), attributesFromKeycloak(node)), entry.reason());
+				node.path("email").asString(null), attributesFromKeycloak(node)).withId(node.path("id").asString(null)), entry.reason(), roles(node));
+	}
+
+	/** Without the roles that Keycloak itself gives to everyone. */
+	private static List<String> roles(JsonNode node) {
+		List<String> roles = new ArrayList<>();
+		for (JsonNode role : node.path("realmRoles")) {
+			String name = role.asString("");
+			if (!name.isBlank() && !name.startsWith("default-roles-") && !name.equals("offline_access") && !name.equals("uma_authorization")) {
+				roles.add(name);
+			}
+		}
+		return roles;
 	}
 
 	/** Keycloak keeps every attribute as a list of texts. The person number had two spellings there. */

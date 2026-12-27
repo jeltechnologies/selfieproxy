@@ -56,7 +56,7 @@ class LoginPagesControllerTest {
 
 	private void server(String subdomain, WebAuthMethod method, String loginPageId) {
 		servers.save(new Server(subdomain, "example.com", "home", "127.0.0.1",
-				new WebConfig(Protocol.HTTP, 80, method, null, null, null, null, null, null, loginPageId, null), null, null, null));
+				new WebConfig(Protocol.HTTP, 80, method, null, null, null, null, null, null, loginPageId, null, null), null, null, null));
 	}
 
 	private LoginPage add(String name) throws Exception {
@@ -82,8 +82,8 @@ class LoginPagesControllerTest {
 		server("d", WebAuthMethod.NONE, page.id());
 		servers.save(new Server("e", "example.com", "home", "127.0.0.1", new WebConfig(Protocol.HTTP, 80, WebAuthMethod.NONE,
 				null, null, null, null, List.of(
-						new AuthException("/x", WebAuthMethod.SSO, null, null, null, null, null, page.id(), null),
-						new AuthException("/y", WebAuthMethod.SSO, null, null, null, null, null, page.id(), null))), null, null, null));
+						new AuthException("/x", WebAuthMethod.SSO, null, null, null, null, null, page.id(), null, null),
+						new AuthException("/y", WebAuthMethod.SSO, null, null, null, null, null, page.id(), null, null))), null, null, null));
 		mockMvc.perform(get("/login-pages")).andExpect(model().attribute("loginPages", List.of(
 				new LoginPagesController.LoginPageRow(null, "Default", 2),
 				new LoginPagesController.LoginPageRow(page.id(), "Family", 2))));

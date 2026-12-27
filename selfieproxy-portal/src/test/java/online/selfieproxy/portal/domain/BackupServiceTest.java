@@ -45,6 +45,8 @@ import online.selfieproxy.portal.config.BackupProperties;
 import online.selfieproxy.portal.config.BoringProxyProperties;
 import online.selfieproxy.portal.identityprovider.IdentityProviderClient;
 import online.selfieproxy.portal.identityprovider.dto.LoginLanguageDto;
+import online.selfieproxy.portal.identityprovider.dto.ProgramDto;
+import online.selfieproxy.portal.identityprovider.dto.ProgramResultDto;
 import online.selfieproxy.portal.identityprovider.dto.UserExportDto;
 import online.selfieproxy.portal.identityprovider.dto.UserGroupDto;
 import online.selfieproxy.portal.identityprovider.dto.UserGroupResultDto;
@@ -145,7 +147,7 @@ class BackupServiceTest {
 
 	private Server withLoginPage(String subdomain, String loginPageId) {
 		return new Server(subdomain, "example.com", "lab1", "127.0.0.1",
-				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, null, loginPageId, "Name of " + subdomain), null, null, null);
+				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, null, loginPageId, "Name of " + subdomain, null), null, null, null);
 	}
 
 	private Map<String, String> savedLoginPageIds() {
@@ -284,7 +286,7 @@ class BackupServiceTest {
 		Server server = new Server("proxmox", "example.com", "lab1", "127.0.0.1",
 				new WebConfig(Protocol.HTTPS, 443, WebAuthMethod.SSO, null, null, null, null,
 						List.of(AuthException.open("/login*.*"),
-								new AuthException("/admin/*", WebAuthMethod.BASIC, "u", "cipher-web", null, null, List.of("g"), null, null))),
+								new AuthException("/admin/*", WebAuthMethod.BASIC, "u", "cipher-web", null, null, List.of("g"), null, null, null))),
 				new TerminalConfig("proxmox-example-com-22.example.com", 22, 51000, "root", "cipher-ssh"),
 				new RemoteDesktopConfig("proxmox-example-com-3389.example.com", RemoteDesktopProtocol.RDP, 3389,
 						51001, "admin", "cipher-rdp", true),
@@ -308,7 +310,7 @@ class BackupServiceTest {
 		// intact -- restoring onto a new host has to bring the same exceptions with it, or the
 		// restored Server quietly starts gating paths it did not gate before.
 		assertEquals(List.of(AuthException.open("/login*.*"),
-				new AuthException("/admin/*", WebAuthMethod.BASIC, "u", null, null, null, List.of("g"), null, null)),
+				new AuthException("/admin/*", WebAuthMethod.BASIC, "u", null, null, null, List.of("g"), null, null, null)),
 				exported.web().authExceptionsOrEmpty());
 		assertEquals("proxmox-example-com-22.example.com", exported.terminal().fqdn());
 		assertEquals(22, exported.terminal().port());
@@ -516,7 +518,7 @@ class BackupServiceTest {
 	private Server protectedServer(NetworkServiceCredentialCipher cipher) {
 		return new Server("nas", "example.com", "lab1", "192.168.1.10",
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.BASIC, "alice", cipher.encrypt("web-pass"), null, null,
-						List.of(new AuthException("/api/*", WebAuthMethod.TOKEN, null, null, "X-Key", cipher.encrypt("api-token"), null, null, null))),
+						List.of(new AuthException("/api/*", WebAuthMethod.TOKEN, null, null, "X-Key", cipher.encrypt("api-token"), null, null, null, null))),
 				new TerminalConfig("nas-terminal.example.com", 22, 51000, "root", cipher.encrypt("ssh-pass")),
 				new RemoteDesktopConfig("nas-remotedesktop.example.com", RemoteDesktopProtocol.RDP, 3389, 51001, "admin",
 						cipher.encrypt("rdp-pass"), true),
@@ -747,8 +749,8 @@ class BackupServiceTest {
 		String hash = "$2a$10$abcdefghijklmnopqrstuuJ8VJ2y6Yk0QeN3m4yVwTnq8p8Gqk9qS";
 		Server server = new Server("blog", "example.com", "lab1", "127.0.0.1",
 				new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null,
-						List.of(new AuthException("/x", WebAuthMethod.SSO, null, null, null, null, List.of("only-here", "family"), null, null)),
-						List.of("family", "work", "bad"), null, null), null, null, null);
+						List.of(new AuthException("/x", WebAuthMethod.SSO, null, null, null, null, List.of("only-here", "family"), null, null, null)),
+						List.of("family", "work", "bad"), null, null, null), null, null, null);
 		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
 		when(serverStore.values()).thenReturn(List.of(server));
 		when(localWebsiteStore.list()).thenReturn(List.of());
@@ -851,5 +853,83 @@ class BackupServiceTest {
 		assertEquals(1, result.localWebsitesRestored());
 		verify(staticSiteProvisioner).provision("www.example.com", null);
 		verify(staticSiteProvisioner, never()).replaceContents(any(), any());
+	}
+
+	private static final String PROGRAM_HASH = "$2a$10$abcdefghijklmnopqrstuuJ8VJ2y6Yk0QeN3m4yVwTnq8p8Gqk9qS";
+
+	private ProgramDto program(String id, String clientId, String encryptedSecret, List<String> groups) {
+		return new ProgramDto(id, clientId, "WEBSITE", false, null, PROGRAM_HASH, encryptedSecret,
+				List.of("https://" + clientId + ".example.com/cb"), List.of(), groups);
+	}
+
+	/** Restores a copy of a server with two programs, and returns what was imported. */
+	private List<ProgramDto> importedPrograms(boolean automaticCopy, String agentKey) throws IOException {
+		when(boringProxyClient.listAgents()).thenReturn(Map.of());
+		when(serverStore.values()).thenReturn(List.of());
+		when(localWebsiteStore.list()).thenReturn(List.of());
+		BackupService service = newService();
+		List<ProgramDto> exported = List.of(program("p1", "photos", cipher.encrypt("the-client-secret"), List.of("family")),
+				program("p2", "worker", null, List.of()));
+		when(identityProviderClient.listPrograms()).thenReturn(exported);
+		when(identityProviderClient.listUserGroups()).thenReturn(List.of(new UserGroupDto("family", "Family", 0), new UserGroupDto("unused", "Unused", 0)));
+		when(identityProviderClient.importUserGroup("family", "Family")).thenReturn(new UserGroupResultDto("other-group", null));
+		when(identityProviderClient.importProgram(any())).thenReturn(new ProgramResultDto("x", null), new ProgramResultDto(null, "No."));
+		RestoreSelection nothing = new RestoreSelection(List.of(), List.of(), List.of(), Map.of(), List.of());
+		ByteArrayOutputStream zip = new ByteArrayOutputStream();
+		if (automaticCopy) {
+			service.writeAgentBackup(zip, AGENT_RECIPIENT);
+		} else {
+			service.writeBackup(zip, ZoneOffset.UTC, nothing);
+		}
+		assertFalse(zip.toString(java.nio.charset.StandardCharsets.ISO_8859_1).contains("the-client-secret"));
+		RestoreResult result = service.applyRestore(service.stageRestore(new ByteArrayInputStream(zip.toByteArray()), agentKey), nothing);
+		assertEquals(List.of("OIDC client worker: No."), result.failures());
+		ArgumentCaptor<ProgramDto> imported = ArgumentCaptor.forClass(ProgramDto.class);
+		verify(identityProviderClient, times(2)).importProgram(imported.capture());
+		verify(identityProviderClient, never()).importUserGroup("unused", "Unused");
+		return imported.getAllValues();
+	}
+
+	@Test
+	void anAutomaticCopyRestoresProgramsWithTheSecretToShow() throws IOException {
+		ProgramDto photos = importedPrograms(true, AGENT_KEY_FILE).getFirst();
+		assertEquals("the-client-secret", cipher.decrypt(photos.encryptedSecret()));
+		assertEquals(program("p1", "photos", photos.encryptedSecret(), List.of("other-group")), photos);
+	}
+
+	@Test
+	void withoutTheAgentKeyProgramsStillKeepTheirSecret() throws IOException {
+		assertEquals(program("p1", "photos", null, List.of("other-group")), importedPrograms(true, null).getFirst());
+	}
+
+	@Test
+	void aManualExportRestoresProgramsWithoutTheSecretToShow() throws IOException {
+		assertEquals(program("p1", "photos", null, List.of("other-group")), importedPrograms(false, null).getFirst());
+	}
+
+	/** One whose client couldn't be imported must never become an open server. */
+	@Test
+	void serversKeepTheirOidcClientOrGetTheSelfieProxyLogin() throws IOException {
+		List<Server> servers = java.util.stream.Stream.of("p1", "p2", "not-in-the-export")
+				.map(client -> new Server(client, "example.com", "lab1", "127.0.0.1",
+						new WebConfig(Protocol.HTTP, 8080, WebAuthMethod.SSO, null, null, null, null, null, null, null, null, client), null, null, null))
+				.toList();
+		when(boringProxyClient.listAgents()).thenReturn(Map.of("lab1", new AgentStatusDto(null)));
+		when(serverStore.values()).thenReturn(servers);
+		when(localWebsiteStore.list()).thenReturn(List.of());
+		when(identityProviderClient.listPrograms()).thenReturn(List.of(program("p1", "photos", null, List.of()), program("p2", "worker", null, List.of())));
+		when(identityProviderClient.importProgram(any())).thenReturn(new ProgramResultDto("here", null), new ProgramResultDto(null, "No."));
+		RestoreSelection all = new RestoreSelection(List.of(), servers.stream().map(Server::fqdn).toList(), List.of(), Map.of(), List.of());
+		BackupService service = newService();
+		ByteArrayOutputStream zip = new ByteArrayOutputStream();
+		service.writeBackup(zip, ZoneOffset.UTC, all);
+		service.applyRestore(service.stageRestore(new ByteArrayInputStream(zip.toByteArray())), all);
+
+		ArgumentCaptor<Server> saved = ArgumentCaptor.forClass(Server.class);
+		verify(serverStore, times(3)).save(saved.capture());
+		for (Server server : saved.getAllValues()) {
+			assertEquals(WebAuthMethod.SSO, server.web().authMethod());
+			assertEquals(server.subdomain().equals("p1") ? "here" : null, server.web().oidcClientId());
+		}
 	}
 }

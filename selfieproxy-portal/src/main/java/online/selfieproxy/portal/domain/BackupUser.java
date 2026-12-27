@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * can still log in after a restore. Left out when null.
  * attributes is null only in exports made before users had names, an email and attributes: importing one of
  * those leaves these fields of an existing user as they are. groups (ids) is null in exports made before user groups, with the same effect.
+ * id is what OIDC clients know the user by; null in exports made before users had one.
  */
 public record BackupUser(String username, String passwordHash, boolean disabled,
 		@JsonInclude(JsonInclude.Include.NON_NULL) String legacyPasswordHash,
@@ -19,7 +20,13 @@ public record BackupUser(String username, String passwordHash, boolean disabled,
 		@JsonInclude(JsonInclude.Include.NON_NULL) String lastName,
 		@JsonInclude(JsonInclude.Include.NON_NULL) String email,
 		@JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Object> attributes,
-		@JsonInclude(JsonInclude.Include.NON_NULL) List<String> groups) {
+		@JsonInclude(JsonInclude.Include.NON_NULL) List<String> groups,
+		@JsonInclude(JsonInclude.Include.NON_NULL) String id) {
+
+	public BackupUser(String username, String passwordHash, boolean disabled, String legacyPasswordHash,
+			String firstName, String lastName, String email, Map<String, Object> attributes, List<String> groups) {
+		this(username, passwordHash, disabled, legacyPasswordHash, firstName, lastName, email, attributes, groups, null);
+	}
 
 	public BackupUser(String username, String passwordHash, boolean disabled, String legacyPasswordHash,
 			String firstName, String lastName, String email, Map<String, Object> attributes) {

@@ -122,6 +122,8 @@ h1 { font-size: 32px; }
 .user-menu-panel .link-button:hover { color: var(--accent); text-decoration: underline; }
 .user-menu-panel a.active { color: var(--accent); font-weight: 600; }
 .user-menu-panel form { margin: 0; }
+.user-menu-panel b { font-size: 0.8rem; line-height: 1.2rem; }
+.user-menu-panel hr { width: 100%; margin: 0.2rem 0; border: 0; border-top: 1px solid var(--border); }
 
 .cert-renewal-alert { margin-right: 1.5rem; }
 .cert-renewal-alert summary,
@@ -256,7 +258,7 @@ select {
 #redirectToExisting,
 #redirectToCustom { margin-bottom: 0; }
 
-/* Caption over the "Security" radios (edit-server.html) -- the one label on the
+/* Caption over the "Security" dropdown (edit-server.html) -- the one label on the
    page that names a group rather than a single input, so it's set apart from the ordinary
    field labels it sits among. Scoped to its own class rather than `#web-auth-field > label`,
    which would also catch the Username/Password/Header name/Token labels nested below it. */
@@ -265,8 +267,8 @@ select {
 	margin-bottom: 0.6rem;
 }
 
-/* The four "Security" radios (edit-server.html). The global `label` rule is
-   display:block, so each option's text would otherwise sit on its own line under the radio. */
+/* A checkbox with its text. The global `label` rule is display:block, so the text would otherwise
+   sit on its own line under it. */
 .auth-method-option {
 	display: flex;
 	align-items: center;
@@ -274,12 +276,31 @@ select {
 	color: var(--text);
 }
 
-.auth-method-option input[type="radio"] { margin: 0; }
+.auth-method-option input { flex: none; margin: 0; }
 
-/* Indented under the option that owns them, so it's obvious which method they belong to. */
+/* Indented under the Security dropdown they belong to. */
 .auth-method-fields { margin: 0.5rem 0 0 1.6rem; }
 
+.oidc-option { margin: 0 0 0.75rem; }
+.auth-exception .oidc-option { margin-top: 0.75rem; }
+.oidc-client-row { display: flex; align-items: flex-start; gap: 0.75rem; }
+
+.overlay-card.oidc-client-card { width: min(94vw, 1200px); max-width: none; max-height: 90vh; overflow-y: auto; }
+.oidc-client-card h2 { margin-top: 0; }
+.program-form .secret-input-wrap { flex: 1; width: auto; min-width: 0; }
+.program-form .last-field { margin-bottom: 1.75rem; }
+.address-row { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
+.address-row input { flex: 1; min-width: 0; margin-bottom: 0; }
+.program-form #secret { max-width: none; }
+.oidc-client-card .secret-field .button { margin-right: 0; }
+
+.program-form [hidden], .errors[hidden] { display: none; }
+
 /* The checkboxes for user groups (edit-server.html, edit-user.html) and for the users of one (edit-user-group.html). */
+.software-types { border: 0; margin: 0 0 1rem; padding: 0; min-width: 0; }
+.software-types legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: var(--muted); }
+.software-types label { align-items: flex-start; margin-bottom: 0.6rem; }
+.software-types input { margin-top: 0.15rem; }
 .user-groups { border: 0; margin: 0 0 0.75rem; padding: 0; min-width: 0; }
 .user-groups legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: var(--muted); }
 .user-groups legend h2 { margin: 1.5rem 0 0; color: var(--text); }
@@ -288,8 +309,8 @@ select {
 .user-groups input[type="checkbox"] { flex: none; margin: 0; }
 
 /* Collapsed-by-default disclosure (currently only the "Exceptions" list on edit-server.html).
-   Deliberately not indented like .auth-method-fields above -- it belongs to the whole radio group,
-   not to one option. */
+   Deliberately not indented like .auth-method-fields above -- it belongs to the server,
+   not to one method. */
 .disclosure { margin-top: 1rem; }
 
 .disclosure > summary {

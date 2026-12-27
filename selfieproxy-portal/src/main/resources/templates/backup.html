@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head(title='Selfie Proxy - Export configuration')}"></head>
+<head th:replace="~{fragments/layout :: head(title='Selfie Proxy - Backup configuration')}"></head>
 <body>
 	<header th:replace="~{fragments/layout :: topbar(active='export')}"></header>
 
 	<main class="page">
 		<section class="page-header">
 			<div>
-				<h1>Export configuration</h1>
+				<h1>Backup configuration</h1>
 				<p class="page-tagline">Use the exported configuration as backup, or import it to another server.</p>
 				<p class="page-subtitle">Choose what to include, then export a configuration ZIP. Agent secrets, the
 					admin login and stored passwords and tokens are never included -- importing a homelab always issues

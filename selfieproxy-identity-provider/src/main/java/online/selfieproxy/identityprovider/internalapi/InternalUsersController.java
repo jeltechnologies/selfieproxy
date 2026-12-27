@@ -178,7 +178,7 @@ public class InternalUsersController {
 
 		if (isAdminRow) {
 			String passwordHash = changingPassword ? passwordEncoder.encode(newPassword) : adminUser.passwordHash();
-			adminUserStore.save(new AdminUser(newUsername, passwordHash, adminUser.mustChangePassword(), adminUser.lastLoginAt()));
+			adminUserStore.save(adminUser.withLogin(newUsername, passwordHash));
 		} else {
 			String passwordHash = changingPassword ? passwordEncoder.encode(newPassword) : null;
 			try {
@@ -211,7 +211,7 @@ public class InternalUsersController {
 		return userStore.list().stream()
 				.sorted(Comparator.comparing(User::username))
 				.map(u -> new UserExportDto(u.username(), u.passwordHash(), u.disabled(), u.legacyPasswordHash(),
-						u.firstName(), u.lastName(), u.email(), u.attributes(), List.copyOf(u.groups())))
+						u.firstName(), u.lastName(), u.email(), u.attributes(), List.copyOf(u.groups()), u.id()))
 				.toList();
 	}
 
@@ -246,6 +246,10 @@ public class InternalUsersController {
 		String legacyPasswordHash = bcrypt ? null : request.legacyPasswordHash();
 		UnaryOperator<User> restore = user -> {
 			User restored = user.withCredentials(passwordHash, legacyPasswordHash).withDisabled(request.disabled());
+			// OIDC clients know the user by this id.
+			if (UserProfiles.blankToNull(request.id()) != null && userStore.findById(request.id()).isEmpty()) {
+				restored = restored.withId(request.id());
+			}
 			if (request.groups() != null) {
 				restored = restored.withGroups(request.groups().stream().filter(id -> !hasUnknownGroup(List.of(id))).toList());
 			}

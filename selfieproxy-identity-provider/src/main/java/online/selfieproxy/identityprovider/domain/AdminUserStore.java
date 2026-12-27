@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -84,9 +85,13 @@ public class AdminUserStore {
 				throw new IllegalStateException("Failed to read " + path, e);
 			}
 			if (user.username() == null || user.username().isBlank()) {
-				user = new AdminUser(authProperties.username(), user.passwordHash(), user.mustChangePassword(), user.lastLoginAt());
+				user = user.withLogin(authProperties.username(), user.passwordHash());
 				save(user);
 				log.info("Migrated admin record at {} to include a username (backfilled from admin-portal.username)", path);
+			}
+			if (user.id() == null) {
+				user = user.withId(UUID.randomUUID().toString());
+				save(user);
 			}
 			return user;
 		}
@@ -94,13 +99,15 @@ public class AdminUserStore {
 
 	public void recordLogin(Instant at) {
 		synchronized (lock) {
-			AdminUser user = load();
-			save(new AdminUser(user.username(), user.passwordHash(), user.mustChangePassword(), at));
+			save(load().withLastLoginAt(at));
 		}
 	}
 
 	public void save(AdminUser user) {
 		synchronized (lock) {
+			if (user.id() == null) {
+				user = user.withId(Files.exists(path) ? load().id() : UUID.randomUUID().toString());
+			}
 			try {
 				objectMapper.writeValue(path.toFile(), user);
 			} catch (Exception e) {

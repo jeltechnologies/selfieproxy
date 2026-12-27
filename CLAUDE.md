@@ -18,7 +18,7 @@ runtime config/volumes they use:
   that manages `boringproxy` tunnels/clients through its REST API. Has its own `CLAUDE.md` with
   the full product spec (login flow, homelabs, exposed servers, tunnel mapping). No login of its
   own anymore — see `selfieproxy-identity-provider/` below.
-- `selfieproxy-identity-provider/` — Selfie Proxy's own bundled, OIDC Identity Provider with simplified admin/User management
+- `selfieproxy-identity-provider/` — Selfie Proxy's own bundled, OIDC Identity Provider with simplified admin/User management, also for other software (see "OIDC clients")
   (Java/Spring, same Maven/Dockerfile template as `selfieproxy-portal/`). Authenticates
   the admin portal and any exposed server with single sign on protection enabled. Self-provisions its RSA signing keypair into
   `data/selfieproxy/sso-signing-key.pem` on first boot, mirroring `ThisServerBootstrap`'s
@@ -84,6 +84,7 @@ runtime config/volumes they use:
 │       │                            # the admin made and their background images, read by selfieproxy-identity-provider),
 │       │                            # login-languages.json (LoginLanguageStore -- only the languages the admin added,
 │       │                            # read by selfieproxy-identity-provider too),
+│       │                            # connected-programs.json (ProgramStore -- see "OIDC clients"),
 │       │                            # login-sessions.json (IdpSessionService -- current logins, token hashes only),
 │       │                            # remote-console-settings.json (TerminalSettingsStore -- SSH console
 │       │                            # font/theme settings, written by selfieproxy-remote-console's own
@@ -260,11 +261,12 @@ bootstrap: the file simply doesn't exist until the admin adds the first user. Ea
 also carries `disabled` (absent = enabled) and `lastLoginAt` (the last time the password was typed;
 `admin-user.json` has `lastLoginAt` too) -- see `selfieproxy-portal/CLAUDE.md`'s "Users page" for
 what disabling does. A User can also have `firstName`, `lastName`, `email` and `attributes` (free
-names and values); there is no separate id, `username` is the only key and the token's `sub`. Users log
-in with either username or email. All of these end up in the ID token (`TokenController.mintIdToken`),
+names and values). `username` is the key and the `sub` of boringproxy's token; the `id`, not shown anywhere, is the `sub` for
+OIDC clients. Users log
+in with either username or email. All of these end up in the ID token (`TokenMinter`),
 every attribute as a top-level claim -- eg. the numeric `familie_archief_person_nr` the user's family
-archive needs. The admin has none of them. So far only boringproxy receives that token; it isn't passed
-on to the server behind it.
+archive needs. The admin has none of them. boringproxy doesn't pass its token on to the server behind it; an OIDC client
+gets tokens of its own.
 A User can also be in any number of **user groups** (`User.groups`, ids from `data/selfieproxy/user-groups.json`,
 `UserGroupStore`), which decide what servers protected with single sign on they can open: one shared group is
 enough, and a server without groups is for the admin only. Administrators is built in, holds only the admin and
@@ -370,6 +372,39 @@ records (LocalWebsiteStore — Local Websites don't share ServerStore/the Server
 page at all, by design), the selfieproxy-localsites-agent secret file, and the `sites`/`sites-conf`
 directories `selfieproxy-local-websites` also mounts.
 
+## OIDC clients
+
+The identity provider is also a standard OIDC provider for other software, meant to replace Keycloak completely for Camunda 8 and the user's
+own `photos`, `screenmusic` and `familiearchief`. Managed on the portal's OpenID Connect clients page and the edit page of a server
+(`selfieproxy-portal/CLAUDE.md`), called programs internally. boringproxy is not one of them: it is the built-in client `selfieproxy`, whose behaviour must stay exactly as it is.
+
+- **`Program`/`ProgramStore`** (`data/selfieproxy/connected-programs.json`). Everything refers to a program by its random `id`, so the
+  client ID and all else can change. Types: `WEBSITE` (secret), `BROWSER` (no secret, PKCE required), `SERVICE` (secret, no users).
+  Client credentials are for `SERVICE`, and `WEBSITE` with `serviceLogin`.
+- **The client secret is stored twice**: a bcrypt hash that logins are checked against, and `encryptedSecret`, encrypted by the portal, only for
+  showing it. The identity provider can't read the latter. So a program can always log in after a restore, even if its secret can't be shown.
+- **`RedirectAddress`** decides where a code may be sent, with wildcards (`*.example.com`, `https://x.example.com/*`). It compares parsed parts
+  and refuses anything a browser could read differently. Never replace that with a text comparison. Also used for logout addresses and CORS.
+- **`ProgramAccess`**: a user needs one of the program's user groups, none meaning only the admin. Checked before a code is issued, at the code
+  exchange and on every refresh.
+- **`TokenMinter`** makes all tokens. A program gets a JWT access token and an ID token, both for 5 minutes, told apart by `typ` (`Bearer`/`ID`).
+  `sub` is `User.id`: the Keycloak id for an imported user, so what a program stored under it still matches. Group names are in `groups` and
+  in `realm_access.roles`, where Keycloak puts its roles. `is_admin` and `group_ids` are only for boringproxy.
+- **The claim `client_id` is only in tokens of a program that logs in as itself.** Camunda takes any token that has it for a machine; a user's
+  token has `azp`.
+- **`aud`** of an access token is the program's own client ID, then every other one, for a user only those this user may use (the user's
+  choice: no audiences to set up). The downside: a token from one program also works at the others, for 5 minutes. An ID token has only
+  its own client ID, since OIDC libraries refuse several.
+- **A server, or an exception of one, can be an OIDC client** (`WebAuth.oidcClientId` -> `Tunnel.OidcClient`, the program's `id`). It is still behind Selfie Proxy: a request
+  needs a login of a user with access to the program, or a JWT for it, which Camunda's connectors and job workers send because they can't
+  use a login page. The claim `selfieproxy_clients` (program `id`s, by the same rule as `aud`), in boringproxy's ID token and in access tokens,
+  tells boringproxy who may use what, so changing a program needs no change to a tunnel. See "OIDC servers" in `selfieproxy-reverseproxy/CLAUDE.md`.
+- **The login page** of a program is that of the server or exception that uses it (`LoginPages.forProgram`; of several, the one at the redirect address).
+- **Refresh tokens** belong to one program, and the refresh itself applies the idle and maximum login limits, since programs don't. For
+  `BROWSER` programs they are replaced on every use; using a replaced one after 30 seconds ends that program's login.
+- Endpoints besides `/authorize` and `/token`: `/userinfo`, `/logout` (only back to an address registered for the program), CORS for `BROWSER`
+  programs (`CorsFilter`), and discovery. Not there: consent, dynamic registration, introspection, revocation, and Keycloak's admin API.
+
 ## Migrating users from Keycloak
 
 Users can be moved over from a Keycloak realm and keep their passwords. The input is either Keycloak's
@@ -379,7 +414,8 @@ export with users) or a prepared `users.json`: an array in `User` shape with `pa
 `argon2id$v=1.3$m=<KiB>$t=<iterations>$p=<parallelism>$<base64 salt>$<base64 32-byte hash>` (Keycloak's
 raw values). From a realm export, `LegacyMigrationImporter` takes each user's `password` credential
 (the Argon2 parameters in `credentialData`, the salt and hash in `secretData`) and builds that same string;
-`enabled: false` becomes `disabled`. `firstName`, `lastName` and `email` are taken over, and two attributes:
+`enabled: false` becomes `disabled`. Keycloak's user id becomes `User.id`, and each realm role becomes a user group with the same name and
+the same users, except the ones Keycloak gives everyone. `firstName`, `lastName` and `email` are taken over, and two attributes:
 `locale`, and `familiearchief_person_nr`/`familiearchief-personnr` (two spellings of the same thing in the
 user's realm) as `familie_archief_person_nr`. An email that is invalid or already in use is left out. Users without a password (eg. `service-account-*`) or with a non-Argon2id
 hash (older Keycloak's pbkdf2) are skipped. To import:
@@ -392,7 +428,7 @@ hash (older Keycloak's pbkdf2) are skipped. To import:
    fails because of this file. Entries are skipped if they have a blank username, use the admin's
    username, have a `passwordHash`, or have a
    `legacyPasswordHash` that can't be read. A user that already exists only
-   gets the names, email and attributes it doesn't have yet (`completed`), or is skipped if there are none; its
+   gets the names, email and attributes it doesn't have yet, the Keycloak id and its groups (`completed`), or is skipped if there is nothing new; its
    password and `disabled` never change. To run it again, copy the file in again.
 3. Users log in with their Keycloak password. `LegacyPasswordVerifier` checks it with Bouncy Castle's
    Argon2, as Keycloak does. The first successful login stores a bcrypt hash and removes

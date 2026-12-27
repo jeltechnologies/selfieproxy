@@ -36,6 +36,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  *                       refer to by id. Null in an export taken before this field existed.
  * @param loginLanguages the texts of the languages the admin added, by language code, always included and always restored. Null in an
  *                       export taken before this field existed.
+ * @param programs       every OIDC client, always included. An import only adds the ones that don't exist yet. Null in an export taken
+ *                       before this field existed.
  *
  * An export taken before the UI followed the browser's light/dark preference also carries a "theme" field;
  * it is ignored, so those exports still import. So is "loginScreenSettings", the one login page there was
@@ -54,13 +56,25 @@ public record BackupManifest(
 		List<BackupUser> users,
 		String credentialsKeyId,
 		List<BackupUserGroup> userGroups,
-		Map<String, LoginLanguageText> loginLanguages) {
+		Map<String, LoginLanguageText> loginLanguages,
+		List<BackupProgram> programs) {
+
+	public BackupManifest(int version, String createdAt, String sourcePrimaryDomain, List<String> homelabs, List<Server> servers,
+			List<LocalWebsite> localWebsites, TerminalSettings terminalSettings, List<LoginPage> loginPages,
+			List<BackupUser> users, String credentialsKeyId, List<BackupUserGroup> userGroups, Map<String, LoginLanguageText> loginLanguages) {
+		this(version, createdAt, sourcePrimaryDomain, homelabs, servers, localWebsites, terminalSettings, loginPages,
+				users, credentialsKeyId, userGroups, loginLanguages, null);
+	}
 
 	public BackupManifest(int version, String createdAt, String sourcePrimaryDomain, List<String> homelabs, List<Server> servers,
 			List<LocalWebsite> localWebsites, TerminalSettings terminalSettings, List<LoginPage> loginPages,
 			List<BackupUser> users, String credentialsKeyId) {
 		this(version, createdAt, sourcePrimaryDomain, homelabs, servers, localWebsites, terminalSettings, loginPages,
 				users, credentialsKeyId, null, null);
+	}
+
+	public List<BackupProgram> programsOrEmpty() {
+		return programs == null ? List.of() : programs;
 	}
 
 	public List<BackupUserGroup> userGroupsOrEmpty() {

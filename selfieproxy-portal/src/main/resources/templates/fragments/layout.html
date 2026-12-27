@@ -50,13 +50,20 @@
 		<details class="user-menu">
 			<summary>Settings</summary>
 			<div class="user-menu-panel">
-				<a th:href="@{/domains}" th:classappend="${active == 'domains'} ? 'active'">Domains</a>
+				<b>General</b>
+				<a th:href="@{/domains}" th:classappend="${active == 'domains'} ? 'active'">Domain management</a>
+				<a th:href="@{/languages}" th:classappend="${active == 'languages'} ? 'active'">Language management</a>
+				<hr>
+				<b>Backup and restore</b>
+				<a th:href="@{/export-configuration}" th:classappend="${active == 'export'} ? 'active'">Backup configuration</a>
+				<a th:href="@{/import-configuration}" th:classappend="${active == 'import'} ? 'active'">Restore configuration</a>
+				<hr>
+				<b>Authentication</b>
 				<a th:href="@{/users}" th:classappend="${active == 'users'} ? 'active'">Users</a>
 				<a th:href="@{/user-groups}" th:classappend="${active == 'user-groups'} ? 'active'">User groups</a>
+				<a th:href="@{/oidc-clients}" th:classappend="${active == 'oidc-clients'} ? 'active'">OpenID Connect clients</a>
 				<a th:href="@{/login-pages}" th:classappend="${active == 'login-pages'} ? 'active'">Login pages</a>
-				<a th:href="@{/languages}" th:classappend="${active == 'languages'} ? 'active'">Languages</a>
-				<a th:href="@{/export-configuration}" th:classappend="${active == 'export'} ? 'active'">Export configuration</a>
-				<a th:href="@{/import-configuration}" th:classappend="${active == 'import'} ? 'active'">Import configuration</a>
+				<hr>
 				<form method="post" th:action="@{/logout}">
 					<button type="submit" class="link-button">Log out</button>
 				</form>

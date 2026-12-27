@@ -20,6 +20,7 @@ import java.util.stream.Stream;
  * @param groups          ids of the user groups that may use this Server under {@link WebAuthMethod#SSO}, null or empty meaning only the admin -- see {@link #groupsOrEmpty()}
  * @param loginPageId     the LoginPage shown under {@link WebAuthMethod#SSO}, null or one that no longer exists meaning the Default login page -- read from servers.json by selfieproxy-identity-provider's LoginPages, never sent to boringproxy
  * @param loginPageName   the Server's name on the login page ("Welcome to ..."), null meaning its subdomain (or its domain without one) -- used like loginPageId
+ * @param oidcClientId    the internal id of the OIDC client this Server is, under {@link WebAuthMethod#SSO}: the client's user groups then decide who gets in instead of groups, and a JWT for it is accepted too. Null meaning no OIDC. Also read by LoginPages. Empty only while validating a form without a choice
  */
 public record WebConfig(
 		Protocol protocol,
@@ -32,13 +33,14 @@ public record WebConfig(
 		List<AuthException> authExceptions,
 		List<String> groups,
 		String loginPageId,
-		String loginPageName) implements WebAuth {
+		String loginPageName,
+		String oidcClientId) implements WebAuth {
 
 	public static final int LOGIN_PAGE_NAME_MAX_LENGTH = 100;
 
 	public WebConfig(Protocol protocol, int port, WebAuthMethod authMethod, String basicUsername, String basicPassword,
 			String tokenHeaderName, String tokenValue, List<AuthException> authExceptions) {
-		this(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, authExceptions, null, null, null);
+		this(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue, authExceptions, null, null, null, null);
 	}
 
 	/**
@@ -54,14 +56,21 @@ public record WebConfig(
 	public WebConfig mapUserGroups(UnaryOperator<List<String>> transform) {
 		return new WebConfig(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue,
 				mapExceptions(exception -> exception.mapUserGroups(transform)),
-				groups == null ? null : transform.apply(groups), loginPageId, loginPageName);
+				groups == null ? null : transform.apply(groups), loginPageId, loginPageName, oidcClientId);
 	}
 
 	/** Same settings with the id of the login page passed through transform, those of the exceptions too. Null is the Default one. */
 	public WebConfig mapLoginPages(UnaryOperator<String> transform) {
 		return new WebConfig(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue,
 				mapExceptions(exception -> exception.mapLoginPages(transform)), groups,
-				loginPageId == null ? null : transform.apply(loginPageId), loginPageName);
+				loginPageId == null ? null : transform.apply(loginPageId), loginPageName, oidcClientId);
+	}
+
+	/** Same settings with the id of the OIDC client passed through transform, those of the exceptions too. Null means the ordinary Selfie Proxy login, never an open Server. */
+	public WebConfig mapOidcClient(UnaryOperator<String> transform) {
+		return new WebConfig(protocol, port, authMethod, basicUsername, basicPassword, tokenHeaderName, tokenValue,
+				mapExceptions(exception -> exception.mapOidcClient(transform)), groups,
+				loginPageId, loginPageName, oidcClientId == null ? null : transform.apply(oidcClientId));
 	}
 
 	private List<AuthException> mapExceptions(UnaryOperator<AuthException> transform) {
@@ -93,6 +102,6 @@ public record WebConfig(
 	/** Same settings with every credential passed through transform, those of the exceptions too -- see Server.mapSecrets. */
 	public WebConfig mapSecrets(UnaryOperator<String> transform) {
 		return new WebConfig(protocol, port, authMethod, basicUsername, transform.apply(basicPassword), tokenHeaderName,
-				transform.apply(tokenValue), mapExceptions(exception -> exception.mapSecrets(transform)), groups, loginPageId, loginPageName);
+				transform.apply(tokenValue), mapExceptions(exception -> exception.mapSecrets(transform)), groups, loginPageId, loginPageName, oidcClientId);
 	}
 }

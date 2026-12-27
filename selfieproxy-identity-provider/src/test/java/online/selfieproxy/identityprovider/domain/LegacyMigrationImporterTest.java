@@ -28,6 +28,7 @@ class LegacyMigrationImporterTest {
 	private Path storeFile;
 	private Path migrateFile;
 	private UserStore userStore;
+	private UserGroupStore userGroupStore;
 	private LegacyMigrationImporter importer;
 
 	@BeforeEach
@@ -35,11 +36,12 @@ class LegacyMigrationImporterTest {
 		storeFile = dir.resolve("users.json");
 		migrateFile = dir.resolve("users-migrate.json");
 		userStore = new UserStore(storeFile.toString());
+		userGroupStore = new UserGroupStore(dir.resolve("user-groups.json").toString());
 		AdminAuthProperties auth = new AdminAuthProperties("admin", "bootstrap-password");
 		AdminUserStore adminUserStore = new AdminUserStore(dir.resolve("admin-user.json").toString(), auth,
 				new BCryptPasswordEncoder());
 		adminUserStore.bootstrapIfAbsent();
-		importer = new LegacyMigrationImporter(storeFile.toString(), "", userStore, adminUserStore, auth);
+		importer = new LegacyMigrationImporter(storeFile.toString(), "", userStore, userGroupStore, adminUserStore, auth);
 	}
 
 	@Test
@@ -112,7 +114,7 @@ class LegacyMigrationImporterTest {
 		Path elsewhere = dir.resolve("import.json");
 		Files.writeString(elsewhere, "[ " + LegacyHashes.entry("arjen", LegacyHashes.argon2id("secret")) + " ]");
 		AdminAuthProperties auth = new AdminAuthProperties("admin", "x");
-		new LegacyMigrationImporter(storeFile.toString(), elsewhere.toString(), userStore,
+		new LegacyMigrationImporter(storeFile.toString(), elsewhere.toString(), userStore, userGroupStore,
 				new AdminUserStore(dir.resolve("admin-user.json").toString(), auth, new BCryptPasswordEncoder()),
 				auth).importIfPresent();
 		assertTrue(userStore.find("arjen").isPresent());
@@ -174,6 +176,34 @@ class LegacyMigrationImporterTest {
 		String log = output.getOut();
 		assertTrue(log.contains("1 imported [dirk], 0 skipped {}, 2 existing completed [arjen, boukje]"), log);
 		assertFalse(log.contains("@example.com"), "email logged");
+	}
+
+	@Test
+	void keycloakIdsAndRolesAreTakenOver() throws Exception {
+		String[] parts = LegacyHashes.argon2id("secret").split("\\$");
+		userStore.add(new User("arjen", "$2a$10$keep"));
+		String photosUsers = userGroupStore.findOrAdd("group-1", "photos-user").id();
+		String export = "{ \"users\" : [ " + withRoles(keycloakUser("arjen", true, argon2Credential(parts)), "id-arjen", "photos-user") + ", "
+				+ withRoles(keycloakUser("boukje", true, argon2Credential(parts)), "id-boukje", "photos-admin") + ", "
+				+ withRoles(keycloakUser("service-account-photos", true, ""), "id-service", "other") + " ] }";
+		Files.writeString(migrateFile, export);
+		importer.importIfPresent();
+
+		User arjen = userStore.find("arjen").orElseThrow();
+		assertEquals("id-arjen", arjen.id());
+		assertEquals("$2a$10$keep", arjen.passwordHash());
+		assertEquals(java.util.Set.of(photosUsers), arjen.groups());
+		assertEquals("id-boukje", userStore.find("boukje").orElseThrow().id());
+		assertEquals(List.of("photos-admin", "photos-user"), userGroupStore.list().stream().map(UserGroup::name).sorted().toList());
+
+		List<User> before = userStore.list();
+		Files.writeString(migrateFile, export);
+		importer.importIfPresent();
+		assertEquals(before, userStore.list(), "a second time changes nothing");
+	}
+
+	private static String withRoles(String user, String id, String role) {
+		return user.replace("\"id\" : \"x\"", "\"id\" : \"" + id + "\", \"realmRoles\" : [ \"default-roles-main\", \"" + role + "\" ]");
 	}
 
 	private static String withProfile(String user, String personNr, String otherSpelling) {

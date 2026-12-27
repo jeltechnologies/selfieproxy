@@ -9,7 +9,7 @@ import online.selfieproxy.portal.domain.WebAuthMethod;
  * exception (webAuthExceptions, the only one with a path). basicPassword and tokenValue are blank to
  * keep the stored one; originalPath, what the path was before editing, tells which one that is.
  * groups holds the ids of the user groups ticked. loginPageId is empty for the Default login page,
- * loginPageName for the server's subdomain.
+ * loginPageName for the server's subdomain. oidcClientId is only used with oidcEnabled.
  */
 public record WebAuthForm(
 		String path,
@@ -21,5 +21,7 @@ public record WebAuthForm(
 		String tokenValue,
 		List<String> groups,
 		String loginPageId,
-		String loginPageName) {
+		String loginPageName,
+		Boolean oidcEnabled,
+		String oidcClientId) {
 }

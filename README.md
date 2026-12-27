@@ -8,6 +8,7 @@ Selfie Proxy provides a simplified, selfhosting solution for accessing home labs
 - Automatic, auto-renewing HTTPS certificates.
 - Login with Single Sign On protecting your servers.
 - Login page in 67 languages.
+- Other software can use the same login (OpenID Connect), for example Camunda 8 or your own websites.
 - Static website hosting under your own domain/subdomain.
 - Remote Desktop and SSH terminal access to your homelab machines, right in your browser —
   no VPN, no separate RDP/VNC/SSH client to install or configure.
@@ -149,6 +150,69 @@ If your business requires these features, use a commercial product instead!
 
     This should print `gatewayports clientspecified`.
 
+## OIDC clients
+
+Software that supports OpenID Connect (OIDC) can let its users log in with their Selfie Proxy account. In Selfie Proxy such software is
+an OIDC client.
+
+1. In the admin portal, edit the server of the software. Under Security, choose **Protected by Selfie Proxy login** and tick
+   **Use OpenID Connect (OIDC)**.
+2. Click **New** and choose the authentication flow:
+   - **Authorization code with client secret. Most common for server-side web applications**: most software. It has a server of its own, which can keep a client secret.
+   - **Authorization code with Proof Key for Code Exchange (PKCE), without client secret. Most common for mobile and JavaScript applications**: software that runs on a phone or only in the browser. It has no client secret.
+   - **Client credentials. Most common for microservices and background jobs**: software without users, which logs in as itself or only receives tokens.
+   - **Authorization code with client secret, and client credentials. Most common for server-side web applications that also run background jobs**: as the first, but the software also logs in as itself.
+3. Fill in a client ID, and generate a client secret or enter an existing one.
+4. Tick the user groups with access. Without a user group only the admin has access.
+5. Enter the redirect address. **Add** gives room for another one. `*.example.com` allows every subdomain of `example.com`, but not
+   `example.com` itself. `https://shop.example.com/*` allows every page of one website. Exact addresses are safer.
+6. Copy the issuer, client ID and client secret into the software.
+
+All clients are listed under Settings > OpenID Connect clients. Clients for software without a server in Selfie Proxy are added there.
+
+A server with a client that uses **Client credentials** only accepts valid JWTs, no logins of users.
+
+Selfie Proxy only passes on requests to the server with a login of a user with access, or with a valid JWT for this client in the
+`Authorization` header. All others get the login page, or status 401 if they don't come from a page that is opened in a browser. For
+addresses that must work without a login, such as webhooks, add an exception "Not protected".
+
+An access token has every OIDC client as audience, for a user only the ones that user has access to. So clients can call each other
+without any settings.
+
+Tokens contain `preferred_username`, `name`, `email`, `groups` and every attribute of the user. The groups are also in
+`realm_access.roles`, for software that was made for Keycloak.
+
+### Camunda 8
+
+Add these OIDC clients, each with a client ID of its own:
+
+| Camunda part | Authentication flow | Redirect path |
+|---|---|---|
+| Orchestration cluster and connectors | Authorization code with client secret, and client credentials | `/sso-callback` |
+| Management Identity | Authorization code with client secret | `/auth/login-callback` |
+| Optimize | Authorization code with client secret | `/api/authentication/callback` |
+| Web Modeler | Authorization code with Proof Key for Code Exchange (PKCE), without client secret | `/login-callback` |
+| Web Modeler API | Client credentials | - |
+| Console | Authorization code with Proof Key for Code Exchange (PKCE), without client secret | `/` |
+| Each job worker | Client credentials | - |
+
+In Camunda, set every audience to the client ID of that same part, the username claim and Management Identity's initial claim to
+`preferred_username`, the client ID claim to `client_id` and the groups claim to `groups`. In Selfie Proxy, tick
+**Use OpenID Connect (OIDC)** for Camunda's servers and select the client of that part. If several parts share an address,
+add an exception for the path of each, with its own client. Add an exception "Not protected" for the
+addresses of inbound webhooks. Use an ordinary user, because the admin has no email address.
+
+This follows Camunda's 8.10 documentation and has not been tried with a complete installation yet.
+
+### Moving from Keycloak
+
+1. Export the realm with its users, and save it as `data/selfieproxy/users-migrate.json`.
+2. Restart the identity provider: `docker compose restart selfieproxy-identity-provider`. Users keep their password and their Keycloak id, and
+   realm roles become user groups.
+3. Add each program under OpenID Connect clients with the client ID and secret it had in Keycloak, and tick its user groups.
+4. Change the issuer in the program to the one shown there. Do this for one program at a time, with Keycloak still running.
+5. Delete the export afterwards: it contains password hashes.
+
 ## Backup and restore
 
 Backups are made automatically. Every day, each homelab agent saves a complete copy of your
@@ -159,14 +223,15 @@ agent's `docker-compose.yaml`.
 
 A backup can also be made at any time, for example before a big change:
 
-1. In the admin portal, open Settings > Export configuration.
+1. In the admin portal, open Settings > Backup configuration.
 2. Under **Export now**, choose what to include. Everything is selected by default.
 3. Click **Export Configuration** and keep the downloaded ZIP in a safe place.
 
 To import the backup on a new server:
 
-1. Open Settings > Import configuration and upload the ZIP.
-2. On the Servers page, fill in the passwords and API keys of your servers again.
+1. Open Settings > Restore configuration and upload the ZIP.
+2. On the Servers page, fill in the passwords and API keys of your servers again. OIDC clients keep working with their
+   client secret, but it can no longer be shown.
 3. Put the new secret of each homelab in its `docker-compose.yaml` and restart the agent.
 
 ### Restore on a new server
@@ -181,7 +246,7 @@ If your Selfie Proxy server stops working, restore the newest automatic backup o
 4. **Install Selfie Proxy on the new server** with the same `PRIMARY_DOMAIN`, and log in.
 5. **Reconnect each homelab.** On the Homelabs page, add each homelab with the same name as
    before. Put its new secret in the homelab's `docker-compose.yaml` and restart the agent.
-6. **Import.** Open Settings > Import configuration. Choose **Restore from backup**, upload the
+6. **Import.** Open Settings > Restore configuration. Choose **Restore from backup**, upload the
    ZIP, then choose `selfieproxy-agent.key` and click Restore.
 
 ## FAQ
@@ -230,7 +295,7 @@ Proxy creates the tunnel and certificate for you and proxies every connection to
 
 **Does Selfie Proxy register my domain and point DNS at the server for me?** No. You buy and
 manage the domain with any registrar you like, then point it at the server yourself (see
-Installation instructions, step 4). The admin portal's Domains page only tracks the domains you've added
+Installation instructions, step 4). The admin portal's Domain management page only tracks the domains you've added
 and shows whether their DNS already resolves correctly — it doesn't create or change DNS
 records on your behalf.
 

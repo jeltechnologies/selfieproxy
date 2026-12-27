@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import online.selfieproxy.identityprovider.domain.ProgramStore;
 import online.selfieproxy.identityprovider.domain.User;
 import online.selfieproxy.identityprovider.domain.UserGroupStore;
 import online.selfieproxy.identityprovider.domain.UserGroupStore.InvalidNameException;
@@ -30,10 +31,12 @@ public class InternalUserGroupsController {
 
 	private final UserGroupStore userGroupStore;
 	private final UserStore userStore;
+	private final ProgramStore programStore;
 
-	public InternalUserGroupsController(UserGroupStore userGroupStore, UserStore userStore) {
+	public InternalUserGroupsController(UserGroupStore userGroupStore, UserStore userStore, ProgramStore programStore) {
 		this.userGroupStore = userGroupStore;
 		this.userStore = userStore;
+		this.programStore = programStore;
 	}
 
 	@GetMapping("/internal/user-groups")
@@ -71,6 +74,7 @@ public class InternalUserGroupsController {
 	public ResponseEntity<Void> remove(@PathVariable String id) {
 		userGroupStore.remove(id);
 		userStore.removeGroup(id);
+		programStore.removeGroup(id);
 		return ResponseEntity.noContent().build();
 	}
 

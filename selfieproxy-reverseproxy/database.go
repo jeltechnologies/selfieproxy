@@ -89,6 +89,10 @@ type Tunnel struct {
 	// newline-separated (a string for the same reason as AuthExceptions). Empty means
 	// only the admin. See mayUse in oidc_auth.go.
 	SsoGroups string `json:"sso_groups"`
+	// OidcClient is the identity provider's internal id of the OIDC client that the server behind
+	// this tunnel is. Only together with SsoProtected. Who may use that client then decides who
+	// gets in instead of SsoGroups, and a JWT for it is accepted too. See RequireAuth in oidc_auth.go.
+	OidcClient string `json:"oidc_client"`
 
 	// matchedException is the path of the exception that tunnelForPath applied to this copy,
 	// empty without one. Never stored.

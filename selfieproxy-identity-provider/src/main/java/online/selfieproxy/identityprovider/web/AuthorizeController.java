@@ -3,10 +3,15 @@ package online.selfieproxy.identityprovider.web;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,22 +22,27 @@ import online.selfieproxy.identityprovider.domain.AuthorizationService;
 import online.selfieproxy.identityprovider.domain.AuthorizationService.PendingAuthorization;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
 import online.selfieproxy.identityprovider.domain.Login;
+import online.selfieproxy.identityprovider.domain.LoginPages;
+import online.selfieproxy.identityprovider.domain.Program;
+import online.selfieproxy.identityprovider.domain.ProgramAccess;
+import online.selfieproxy.identityprovider.domain.ProgramStore;
+import online.selfieproxy.identityprovider.domain.ProgramType;
 
 /**
- * Starts/continues the OIDC authorization-code + PKCE flow for the single
- * hardcoded public client (client_id=selfieproxy). No dynamic client
- * registration: client_id and redirect_uri are validated against
- * sso.client-redirect-uri on every fresh request, and a mismatch is a flat
- * 400 -- never a redirect, since the redirect_uri itself isn't trusted yet.
+ * The authorization endpoint, for boringproxy and for OIDC clients (Program). An unknown client_id or a redirect_uri that isn't
+ * allowed for it is a flat 400 -- never a redirect, since the redirect_uri itself isn't trusted yet. Any later problem is reported to a
+ * OIDC client by redirecting back to it.
  *
  * This endpoint is shared by every single-sign-on-protected domain's round trip
- * (portal and every exposed server alike), so it's also where single sign-on
- * actually happens: startNew checks IdpSessionService for an existing IdP
+ * (portal and every exposed server alike) and every OIDC client, so it's also where single sign-on
+ * actually happens: authorize checks IdpSessionService for an existing IdP
  * login session before falling back to the login form -- if the browser
  * already proved its identity for any other domain, the request completes
- * silently with a fresh code instead of re-prompting. The exception is a request
- * carrying OIDC's max_age (boringproxy never sends one, an external client may): a password
- * entered longer ago than that shows the login form again.
+ * silently with a fresh code instead of re-prompting. The exceptions are requests of an OIDC client
+ * with OIDC's max_age (a password entered longer ago than that shows the login form again), prompt=login (always shows it)
+ * and prompt=none (never shows it).
+ *
+ * boringproxy checks itself whether a user may open a server. For an OIDC client that happens here (ProgramAccess).
  *
  * login_domain and login_exception are boringproxy's own additions: the domain being opened and
  * the authentication exception on it that applies, if any. They decide the login page shown
@@ -41,88 +51,145 @@ import online.selfieproxy.identityprovider.domain.Login;
 @Controller
 public class AuthorizeController {
 
-	private static final String CLIENT_ID = "selfieproxy";
-
 	private final SsoProperties properties;
 	private final AuthorizationService authorizationService;
 	private final IdpSessionService idpSessionService;
+	private final ProgramStore programStore;
+	private final ProgramAccess programAccess;
+	private final LoginPages loginPages;
 
-	public AuthorizeController(SsoProperties properties, AuthorizationService authorizationService,
-			IdpSessionService idpSessionService) {
+	public AuthorizeController(SsoProperties properties, AuthorizationService authorizationService, IdpSessionService idpSessionService,
+			ProgramStore programStore, ProgramAccess programAccess, LoginPages loginPages) {
 		this.properties = properties;
 		this.authorizationService = authorizationService;
 		this.idpSessionService = idpSessionService;
+		this.programStore = programStore;
+		this.programAccess = programAccess;
+		this.loginPages = loginPages;
 	}
 
-	@GetMapping("/authorize")
+	@RequestMapping(value = "/authorize", method = {RequestMethod.GET, RequestMethod.POST})
 	public String authorize(
 			@RequestParam(value = "response_type", required = false) String responseType,
+			@RequestParam(value = "response_mode", required = false) String responseMode,
 			@RequestParam(value = "client_id", required = false) String clientId,
 			@RequestParam(value = "redirect_uri", required = false) String redirectUri,
 			@RequestParam(value = "state", required = false) String state,
+			@RequestParam(value = "nonce", required = false) String nonce,
+			@RequestParam(value = "scope", required = false) String scope,
+			@RequestParam(value = "prompt", defaultValue = "") String prompt,
+			@RequestParam(value = "request", required = false) String requestObject,
+			@RequestParam(value = "request_uri", required = false) String requestUri,
 			@RequestParam(value = "code_challenge", required = false) String codeChallenge,
 			@RequestParam(value = "code_challenge_method", required = false) String codeChallengeMethod,
 			@RequestParam(value = "max_age", required = false) Long maxAge,
 			@RequestParam(value = "login_domain", required = false) String loginDomain,
 			@RequestParam(value = "login_exception", required = false) String loginException,
 			@RequestParam(value = "authz_id", required = false) String authzId,
-			HttpServletRequest request, HttpServletResponse response) throws IOException {
+			Model model, HttpServletRequest request, HttpServletResponse response) throws IOException {
 
 		if (authzId != null) {
-			return continuePending(authzId, response);
+			return continuePending(authzId, model, request, response);
 		}
-		return startNew(responseType, clientId, redirectUri, state, codeChallenge, codeChallengeMethod, maxAge, loginDomain, loginException, request, response);
+
+		boolean boringproxy = Program.BORINGPROXY_CLIENT_ID.equals(clientId);
+		Program program = boringproxy || clientId == null ? null
+				: programStore.findByClientId(clientId).filter(found -> found.type().hasUsers()).orElse(null);
+		boolean redirectAllowed = redirectUri != null
+				&& (boringproxy ? redirectUri.equals(properties.clientRedirectUri()) : program != null && program.allowsRedirectTo(redirectUri));
+		if (!redirectAllowed) {
+			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown client_id or redirect_uri.");
+			return null;
+		}
+
+		List<String> prompts = Arrays.asList(prompt.split(" "));
+		String error = null;
+		if (requestObject != null) {
+			error = "request_not_supported";
+		} else if (requestUri != null) {
+			error = "request_uri_not_supported";
+		} else if (!"code".equals(responseType)) {
+			error = responseType == null ? "invalid_request" : "unsupported_response_type";
+		} else if (responseMode != null && !responseMode.equals("query")) {
+			error = "invalid_request";
+		} else if (codeChallenge == null || codeChallenge.isBlank()
+				? boringproxy || program.type() == ProgramType.BROWSER || codeChallengeMethod != null
+				: !"S256".equals(codeChallengeMethod)) {
+			error = "invalid_request";
+		} else if (prompts.contains("none") && prompts.size() > 1) {
+			error = "invalid_request";
+		}
+		if (error != null) {
+			if (boringproxy) {
+				response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unsupported authorization request.");
+				return null;
+			}
+			return redirectWithError(redirectUri, error, state);
+		}
+
+		PendingAuthorization pending = new PendingAuthorization(boringproxy ? null : program.id(), redirectUri,
+				codeChallenge == null || codeChallenge.isBlank() ? null : codeChallenge, state, nonce, scope, loginDomain, loginException, null);
+		Optional<Login> login = prompts.contains("login") || prompts.contains("select_account") ? Optional.empty()
+				: idpSessionService.validate(request, maxAge);
+		if (prompts.contains("none")) {
+			if (login.isEmpty()) {
+				return redirectWithError(redirectUri, "login_required", state);
+			}
+			if (!boringproxy && !programAccess.mayUse(login.get(), program)) {
+				return redirectWithError(redirectUri, "access_denied", state);
+			}
+		}
+		String newAuthzId = authorizationService.start(pending);
+		if (login.isPresent()) {
+			authorizationService.markAuthenticated(newAuthzId, login.get());
+			return continuePending(newAuthzId, model, request, response);
+		}
+		return "redirect:/login?authz_id=" + newAuthzId;
 	}
 
-	private String continuePending(String authzId, HttpServletResponse response) throws IOException {
+	private String continuePending(String authzId, Model model, HttpServletRequest request, HttpServletResponse response) throws IOException {
 		PendingAuthorization pending = authorizationService.get(authzId);
 		if (pending == null) {
-			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or expired authorization request.");
-			return null;
+			return unknownRequest(response);
 		}
 		if (!pending.authenticated()) {
 			return "redirect:/login?authz_id=" + authzId;
 		}
-		return issueCodeAndRedirect(pending, authzId, response);
-	}
-
-	private String startNew(String responseType, String clientId, String redirectUri, String state,
-			String codeChallenge, String codeChallengeMethod, Long maxAge, String loginDomain, String loginException,
-			HttpServletRequest request, HttpServletResponse response) throws IOException {
-		if (!CLIENT_ID.equals(clientId) || redirectUri == null || !redirectUri.equals(properties.clientRedirectUri())) {
-			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown client_id or redirect_uri.");
-			return null;
-		}
-		if (!"code".equals(responseType)) {
-			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unsupported response_type.");
-			return null;
-		}
-		if (codeChallenge == null || codeChallenge.isBlank() || !"S256".equals(codeChallengeMethod)) {
-			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "code_challenge_method must be S256.");
-			return null;
+		if (pending.programId() != null) {
+			Optional<Program> program = programStore.find(pending.programId());
+			if (program.isEmpty()) {
+				return unknownRequest(response);
+			}
+			if (!programAccess.mayUse(pending.login(), program.get())) {
+				// The login page can be used again for the same request, by someone else.
+				response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+				model.addAttribute("authzId", authzId);
+				model.addAttribute("username", pending.login().username());
+				model.addAttribute("loginPage", loginPages.forProgram(pending.programId(), pending.redirectUri(), request.getHeader(HttpHeaders.ACCEPT_LANGUAGE)));
+				return "no-access";
+			}
 		}
 
-		String authzId = authorizationService.start(redirectUri, codeChallenge, codeChallengeMethod, state, loginDomain, loginException);
-		Optional<Login> login = idpSessionService.validate(request, maxAge);
-		if (login.isPresent()) {
-			authorizationService.markAuthenticated(authzId, login.get());
-			return issueCodeAndRedirect(authorizationService.get(authzId), authzId, response);
-		}
-		return "redirect:/login?authz_id=" + authzId;
-	}
-
-	private String issueCodeAndRedirect(PendingAuthorization pending, String authzId, HttpServletResponse response)
-			throws IOException {
 		String code = authorizationService.issueCode(authzId);
 		if (code == null) {
-			response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or expired authorization request.");
-			return null;
+			return unknownRequest(response);
 		}
+		String state = pending.state() == null && pending.programId() == null ? "" : pending.state();
+		return redirect(pending.redirectUri(), "code", code, state);
+	}
 
-		String state = pending.state() == null ? "" : pending.state();
-		String redirect = pending.redirectUri()
-				+ "?code=" + URLEncoder.encode(code, StandardCharsets.UTF_8)
-				+ "&state=" + URLEncoder.encode(state, StandardCharsets.UTF_8);
-		return "redirect:" + redirect;
+	private static String unknownRequest(HttpServletResponse response) throws IOException {
+		response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or expired authorization request.");
+		return null;
+	}
+
+	private static String redirectWithError(String redirectUri, String error, String state) {
+		return redirect(redirectUri, "error", error, state);
+	}
+
+	private static String redirect(String redirectUri, String name, String value, String state) {
+		return "redirect:" + redirectUri + (redirectUri.contains("?") ? "&" : "?")
+				+ name + "=" + URLEncoder.encode(value, StandardCharsets.UTF_8)
+				+ (state == null ? "" : "&state=" + URLEncoder.encode(state, StandardCharsets.UTF_8));
 	}
 }

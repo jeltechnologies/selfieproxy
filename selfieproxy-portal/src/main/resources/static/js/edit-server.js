@@ -10,7 +10,10 @@
 
 	var webEnabledCheckbox = document.getElementById("webEnabled");
 	var webRowFields = document.getElementById("web-row-fields");
-	var webAuthRadios = document.querySelectorAll("input[name=\"webAuth.method\"]");
+	var webAuthMethod = document.getElementById("webAuthMethod");
+	// Without the identity provider none of the OIDC fields are on the page.
+	var serverOidcCheckbox = document.getElementById("webAuth.oidcEnabled");
+	var oidcOverlay = document.getElementById("oidc-client-overlay");
 	var webAuthField = document.getElementById("web-auth-field");
 	var authExceptions = document.getElementById("auth-exceptions");
 	var authExceptionTemplate = document.getElementById("auth-exception-template");
@@ -113,13 +116,17 @@
 	}
 
 	function serverAuthMethod() {
-		var selected = document.querySelector("input[name=\"webAuth.method\"]:checked");
-		return selected ? selected.value : null;
+		return webAuthMethod.value;
+	}
+
+	function usesOidc() {
+		return serverAuthMethod() === "SSO" && serverOidcCheckbox !== null && serverOidcCheckbox.checked;
 	}
 
 	function toggleAuthFields(container, active, mandatory) {
 		container.style.display = active ? "" : "none";
 		if (container.dataset.method === "SSO") {
+			toggleOidcFields(container, active && mandatory);
 			return;
 		}
 		container.querySelectorAll("input").forEach(function (input) {
@@ -130,6 +137,20 @@
 			// make an edit that only changes the port unsubmittable.
 			input.required = active && mandatory && input.dataset.stored !== "true";
 		});
+	}
+
+	function toggleOidcFields(container, mandatory) {
+		var checkbox = container.querySelector(".oidc-enabled");
+		if (!checkbox) {
+			return;
+		}
+		container.querySelector(".oidc-client-field").style.display = checkbox.checked ? "" : "none";
+		container.querySelector(".oidc-client").required = mandatory && checkbox.checked;
+		// The client has user groups of its own.
+		var groups = container.querySelector(".user-groups");
+		if (groups) {
+			groups.style.display = checkbox.checked ? "none" : "";
+		}
 	}
 
 	function updateVisibility() {
@@ -265,7 +286,7 @@
 	 * an address are dropped server-side.
 	 */
 	function defaultExceptionMethod() {
-		return serverAuthMethod() === "NONE" ? "SSO" : "NONE";
+		return serverAuthMethod() === "NONE" || usesOidc() ? "SSO" : "NONE";
 	}
 
 	function blankAuthException() {
@@ -302,7 +323,7 @@
 			path.focus();
 			return;
 		}
-		var invalid = exception.querySelector("input:invalid");
+		var invalid = exception.querySelector("input:invalid, select:invalid");
 		if (invalid) {
 			invalid.reportValidity();
 			return;
@@ -387,16 +408,85 @@
 	hostInput.addEventListener("input", updateHostEchoes);
 
 	webEnabledCheckbox.addEventListener("change", updateVisibility);
-	webAuthRadios.forEach(function (radio) {
-		radio.addEventListener("change", function () {
-			var blank = blankAuthException();
-			var method = blank && blank.querySelector(".auth-exception-method");
-			if (method && !method.dataset.touched && blank.querySelector(".auth-exception-path").value.trim() === "") {
-				method.value = defaultExceptionMethod();
+	function serverAuthChanged() {
+		var blank = blankAuthException();
+		var method = blank && blank.querySelector(".auth-exception-method");
+		if (method && !method.dataset.touched && blank.querySelector(".auth-exception-path").value.trim() === "") {
+			method.value = defaultExceptionMethod();
+		}
+		updateWebAuthMethod();
+	}
+	webAuthMethod.addEventListener("change", serverAuthChanged);
+
+	/** Adds an OIDC client without leaving the page, so that what was changed here is kept. */
+	function bindOidcClientDialog() {
+		var form = document.getElementById("oidc-client-form");
+		var error = document.getElementById("oidc-client-error");
+		var ok = form.querySelector("button[type=submit]");
+		// The list next to the New button that was clicked.
+		var target = null;
+
+		function showError(text) {
+			error.firstElementChild.textContent = text || "";
+			error.hidden = !text;
+			if (text) {
+				error.scrollIntoView();
 			}
-			updateWebAuthMethod();
+		}
+
+		webAuthField.addEventListener("click", function (event) {
+			if (!event.target.classList.contains("new-oidc-client")) {
+				return;
+			}
+			target = event.target.parentElement.querySelector(".oidc-client");
+			form.reset();
+			document.getElementById("redirectUris").value = "https://" + resultInput.textContent + "/*";
+			showError(null);
+			oidcOverlay.style.display = "flex";
+			form.querySelector("input[name=softwareType]:checked").focus();
 		});
-	});
+		document.getElementById("cancel-oidc-client").addEventListener("click", function () {
+			oidcOverlay.style.display = "none";
+		});
+		form.addEventListener("submit", function (event) {
+			event.preventDefault();
+			ok.disabled = true;
+			fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)) }).then(function (response) {
+				if (!response.ok || response.redirected) {
+					throw new Error();
+				}
+				return response.json();
+			}).then(function (result) {
+				if (result.error) {
+					showError(result.error);
+					return;
+				}
+				var clientId = document.getElementById("clientId").value.trim();
+				[webAuthField, authExceptionTemplate.content].forEach(function (parent) {
+					parent.querySelectorAll(".oidc-client").forEach(function (select) {
+						select.add(new Option(clientId, result.id));
+					});
+				});
+				target.value = result.id;
+				oidcOverlay.style.display = "none";
+			}).catch(function () {
+				showError("The OIDC client could not be saved.");
+			}).finally(function () {
+				ok.disabled = false;
+			});
+		});
+	}
+
+	if (serverOidcCheckbox) {
+		webAuthField.addEventListener("change", function (event) {
+			if (event.target === serverOidcCheckbox) {
+				serverAuthChanged();
+			} else if (event.target.classList.contains("oidc-enabled")) {
+				updateWebAuthMethod();
+			}
+		});
+		bindOidcClientDialog();
+	}
 	terminalEnabledCheckbox.addEventListener("change", updateVisibility);
 	remoteDesktopEnabledCheckbox.addEventListener("change", updateVisibility);
 	portForwardingEnabledCheckbox.addEventListener("change", updateVisibility);

@@ -390,6 +390,10 @@ func (a *Api) CreateTunnel(tokenData TokenData, params url.Values) (*Tunnel, err
 	// boringproxy.go.
 	ssoProtect := params.Get("sso-protect") == "on"
 	ssoGroups := params.Get("sso-groups")
+	oidcClient := params.Get("oidc-client")
+	if oidcClient != "" && !ssoProtect {
+		return nil, errors.New("oidc-client requires sso-protect")
+	}
 
 	passwordProtect := params.Get("password-protect") == "on"
 
@@ -466,6 +470,7 @@ func (a *Api) CreateTunnel(tokenData TokenData, params url.Values) (*Tunnel, err
 		TlsTermination:   tlsTerm,
 		SsoProtected:     ssoProtect,
 		SsoGroups:        ssoGroups,
+		OidcClient:       oidcClient,
 		ServerAddress:    sshServerAddr,
 		ServerPort:       sshServerPort,
 	}

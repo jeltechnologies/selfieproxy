@@ -2,13 +2,20 @@ package online.selfieproxy.identityprovider.web;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Optional;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
+
+import com.nimbusds.jwt.JWTClaimsSet;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -16,6 +23,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import online.selfieproxy.identityprovider.config.SsoProperties;
 import online.selfieproxy.identityprovider.domain.IdpSessionService;
 import online.selfieproxy.identityprovider.domain.LoginPages;
+import online.selfieproxy.identityprovider.domain.Program;
+import online.selfieproxy.identityprovider.domain.ProgramStore;
+import online.selfieproxy.identityprovider.domain.TokenMinter;
 
 /**
  * Landing page boringproxy's /oidc/logout redirects to after clearing its
@@ -31,11 +41,16 @@ public class LogoutController {
 	private final IdpSessionService idpSessionService;
 	private final SsoProperties properties;
 	private final LoginPages loginPages;
+	private final ProgramStore programStore;
+	private final TokenMinter tokenMinter;
 
-	public LogoutController(IdpSessionService idpSessionService, SsoProperties properties, LoginPages loginPages) {
+	public LogoutController(IdpSessionService idpSessionService, SsoProperties properties, LoginPages loginPages,
+			ProgramStore programStore, TokenMinter tokenMinter) {
 		this.idpSessionService = idpSessionService;
 		this.properties = properties;
 		this.loginPages = loginPages;
+		this.programStore = programStore;
+		this.tokenMinter = tokenMinter;
 	}
 
 	@GetMapping("/logged-out")
@@ -44,6 +59,38 @@ public class LogoutController {
 		idpSessionService.invalidate(request, response);
 		model.addAttribute("returnTo", sanitizeReturnTo(returnTo));
 		model.addAttribute("loginPage", loginPages.forDomain(host(returnTo), request.getHeader(HttpHeaders.ACCEPT_LANGUAGE)));
+		return "logged-out";
+	}
+
+	/**
+	 * OIDC's RP-initiated logout, for OIDC clients. The program is known by the ID token it sends or its client_id, and
+	 * the browser only goes back to an address allowed for that program. The ID token also says which login to end, which
+	 * is needed when the browser doesn't send this site's cookie along.
+	 */
+	@RequestMapping(value = "/logout", method = {RequestMethod.GET, RequestMethod.POST})
+	public String logout(@RequestParam(value = "id_token_hint", required = false) String idTokenHint,
+			@RequestParam(value = "client_id", required = false) String clientId,
+			@RequestParam(value = "post_logout_redirect_uri", required = false) String postLogoutRedirectUri,
+			@RequestParam(value = "state", required = false) String state, Model model,
+			HttpServletRequest request, HttpServletResponse response) {
+		Optional<JWTClaimsSet> hint = idTokenHint == null ? Optional.empty() : tokenMinter.verifyIdTokenHint(idTokenHint);
+		String hintClientId = hint.map(claims -> claims.getAudience().getFirst()).orElse(null);
+		String programClientId = clientId != null ? clientId : hintClientId;
+		Optional<Program> program = programClientId == null || (hintClientId != null && !hintClientId.equals(programClientId))
+				? Optional.empty() : programStore.findByClientId(programClientId);
+
+		if (hint.isPresent() && hint.get().getClaim("sid") instanceof String loginId) {
+			idpSessionService.end(loginId);
+		}
+		idpSessionService.invalidate(request, response);
+
+		if (postLogoutRedirectUri != null && program.isPresent() && program.get().allowsRedirectAfterLogoutTo(postLogoutRedirectUri)) {
+			return "redirect:" + postLogoutRedirectUri + (state == null ? ""
+					: (postLogoutRedirectUri.contains("?") ? "&" : "?") + "state=" + URLEncoder.encode(state, StandardCharsets.UTF_8));
+		}
+		String acceptLanguage = request.getHeader(HttpHeaders.ACCEPT_LANGUAGE);
+		model.addAttribute("loginPage", program.map(p -> loginPages.forProgram(p.id(), postLogoutRedirectUri, acceptLanguage))
+				.orElseGet(() -> loginPages.forDomain(null, acceptLanguage)));
 		return "logged-out";
 	}
 

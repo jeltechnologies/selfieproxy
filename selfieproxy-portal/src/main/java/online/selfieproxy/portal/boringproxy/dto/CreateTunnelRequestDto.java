@@ -27,7 +27,8 @@ public record CreateTunnelRequestDto(
 		@JsonProperty("auth-exceptions") String authExceptions,
 		@JsonProperty("ssh-server-addr") String sshServerAddr,
 		@JsonProperty("ssh-server-port") Integer sshServerPort,
-		@JsonProperty("sso-groups") String ssoGroups) {
+		@JsonProperty("sso-groups") String ssoGroups,
+		@JsonProperty("oidc-client") String oidcClient) {
 
 	public CreateTunnelRequestDto(String domain, String owner, String agentName, Integer clientPort, String clientAddr,
 			Integer tunnelPort, Boolean allowExternalTcp, Boolean passwordProtect, String username, String password,
@@ -35,6 +36,6 @@ public record CreateTunnelRequestDto(
 			String authExceptions, String sshServerAddr, Integer sshServerPort) {
 		this(domain, owner, agentName, clientPort, clientAddr, tunnelPort, allowExternalTcp, passwordProtect, username,
 				password, tlsTermination, ssoProtect, tokenProtect, tokenHeader, tokenValue, authExceptions, sshServerAddr,
-				sshServerPort, null);
+				sshServerPort, null, null);
 	}
 }

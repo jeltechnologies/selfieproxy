@@ -61,15 +61,17 @@ var oidcAuthHolder atomic.Pointer[OidcAuthenticator]
 // and 600 minutes, matching Keycloak's own SSO Session Idle/Max defaults)
 // and apply to every domain alike.
 type OidcAuthenticator struct {
-	verifier      *oidc.IDTokenVerifier
-	oauth2Config  oauth2.Config
-	adminDomain   string
-	portalDomain  string
-	consoleDomain string
-	signingKey    []byte
-	idleTTL       time.Duration
-	maxTTL        time.Duration
-	sessions      *ssoSessionStore
+	verifier *oidc.IDTokenVerifier
+	// accessTokenVerifier checks everything but the audience, see validAccessToken.
+	accessTokenVerifier *oidc.IDTokenVerifier
+	oauth2Config        oauth2.Config
+	adminDomain         string
+	portalDomain        string
+	consoleDomain       string
+	signingKey          []byte
+	idleTTL             time.Duration
+	maxTTL              time.Duration
+	sessions            *ssoSessionStore
 }
 
 // ssoSessionClaims is the session cookie. It records when things happened rather than when
@@ -142,7 +144,8 @@ func StartOidcAuth(ssoDomain, adminDomain, portalDomain, consoleDomain string, i
 
 			if err == nil {
 				oidcAuthHolder.Store(&OidcAuthenticator{
-					verifier: provider.Verifier(&oidc.Config{ClientID: ssoClientId}),
+					verifier:            provider.Verifier(&oidc.Config{ClientID: ssoClientId}),
+					accessTokenVerifier: provider.Verifier(&oidc.Config{SkipClientIDCheck: true}),
 					oauth2Config: oauth2.Config{
 						ClientID:    ssoClientId,
 						Endpoint:    provider.Endpoint(),
@@ -209,7 +212,7 @@ func requireSsoIfNeeded(w http.ResponseWriter, r *http.Request, tunnel Tunnel, p
 		return false
 	}
 
-	return oidcAuth.RequireAuth(w, r, tunnel.Domain, tunnel.SsoGroups, tunnel.matchedException)
+	return oidcAuth.RequireAuth(w, r, tunnel)
 }
 
 // RequireAuth is the single sign on check: a valid session cookie for this
@@ -218,21 +221,44 @@ func requireSsoIfNeeded(w http.ResponseWriter, r *http.Request, tunnel Tunnel, p
 // finds that the login has ended; a valid relay token
 // (?sso_token=) for this domain starts a new session and strips the token from
 // the URL; anything else starts a fresh authorization round trip via the admin
-// domain. A user who is logged in but in none of groups (Tunnel.SsoGroups) gets an
+// domain. A user who is logged in but may not use the tunnel (mayUse) gets an
 // error page and keeps the session: sending them to the IdP would only bring them
-// straight back here. exception is the authentication exception (Tunnel.AuthExceptions) that
-// applies, if any: the IdP shows its login page.
-func (a *OidcAuthenticator) RequireAuth(w http.ResponseWriter, r *http.Request, domain, groups, exception string) bool {
-	if claims, ok := a.validSessionCookie(r, domain); ok && a.stillLoggedIn(claims.SessionId) {
+// straight back here. The IdP shows the login page of the authentication exception that
+// applies (Tunnel.matchedException), if any.
+//
+// A tunnel with an OidcClient also lets in a JWT for that client, since an API client can't log
+// in here. For the same reason anything but a page being opened gets a 401 instead of the
+// redirect, and a CORS preflight, which browsers always send without a login, is let through.
+func (a *OidcAuthenticator) RequireAuth(w http.ResponseWriter, r *http.Request, tunnel Tunnel) bool {
+	domain := tunnel.Domain
+	if tunnel.OidcClient != "" && isCorsPreflight(r) {
+		return true
+	}
+
+	loggedIn := false
+	if claims, ok := a.validSessionCookie(r, domain); ok && a.stillLoggedIn(claims.SessionId, ssoRecheckInterval) {
 		// Read after the check, which may just have updated the user's groups.
-		if session, exists := a.sessions.get(claims.SessionId); exists {
-			if !session.Identity.mayUse(groups) {
-				writeNoAccess(w, domain)
-				return false
+		session, exists := a.sessions.get(claims.SessionId)
+		if exists && tunnel.OidcClient != "" && !session.Identity.mayUse(tunnel) {
+			// The client may be newer than what is known about the user.
+			exists = a.stillLoggedIn(claims.SessionId, ssoRecheckBeforeRefusal)
+			if exists {
+				session, exists = a.sessions.get(claims.SessionId)
 			}
+		}
+		if exists && session.Identity.mayUse(tunnel) {
 			a.setSessionCookie(w, claims.SessionId, domain, claims.LoginAt)
 			return true
 		}
+		loggedIn = exists
+	}
+
+	if tunnel.OidcClient != "" && a.validAccessToken(r, tunnel.OidcClient) {
+		return true
+	}
+	if loggedIn {
+		writeNoAccess(w, domain)
+		return false
 	}
 
 	if ssoToken := r.URL.Query().Get("sso_token"); ssoToken != "" {
@@ -255,6 +281,17 @@ func (a *OidcAuthenticator) RequireAuth(w http.ResponseWriter, r *http.Request, 
 		}
 	}
 
+	if tunnel.OidcClient != "" && !opensPage(r) {
+		challenge := "Bearer"
+		if bearerToken(r) != "" {
+			challenge = `Bearer error="invalid_token"`
+		}
+		w.Header().Set("WWW-Authenticate", challenge)
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusUnauthorized)
+		return false
+	}
+
 	returnUrl := *r.URL
 	if q := returnUrl.Query(); q.Has("sso_token") {
 		q.Del("sso_token")
@@ -263,11 +300,51 @@ func (a *OidcAuthenticator) RequireAuth(w http.ResponseWriter, r *http.Request, 
 	returnTo := fmt.Sprintf("https://%s%s", r.Host, returnUrl.RequestURI())
 	authorizeUrl := fmt.Sprintf("https://%s/oidc/authorize?domain=%s&return_to=%s",
 		a.adminDomain, url.QueryEscape(domain), url.QueryEscape(returnTo))
-	if exception != "" {
-		authorizeUrl += "&exception=" + url.QueryEscape(exception)
+	if tunnel.matchedException != "" {
+		authorizeUrl += "&exception=" + url.QueryEscape(tunnel.matchedException)
 	}
 	http.Redirect(w, r, authorizeUrl, http.StatusFound)
 	return false
+}
+
+func isCorsPreflight(r *http.Request) bool {
+	return r.Method == http.MethodOptions && r.Header.Get("Origin") != "" && r.Header.Get("Access-Control-Request-Method") != ""
+}
+
+// opensPage tells whether a browser is opening a page, and so can show a login page. Browsers
+// that don't send Sec-Fetch-Mode still ask for HTML.
+func opensPage(r *http.Request) bool {
+	if mode := r.Header.Get("Sec-Fetch-Mode"); mode != "" {
+		return mode == "navigate"
+	}
+	return bearerToken(r) == "" && strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
+func bearerToken(r *http.Request) string {
+	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return strings.TrimSpace(token)
+}
+
+// validAccessToken tells whether the request has a JWT from the IdP that is valid for an OIDC
+// client. Only access tokens: an ID token has another typ. The IdP lists the clients in the
+// token by the same rule as its audience.
+func (a *OidcAuthenticator) validAccessToken(r *http.Request, client string) bool {
+	raw := bearerToken(r)
+	if raw == "" {
+		return false
+	}
+	token, err := a.accessTokenVerifier.Verify(r.Context(), raw)
+	if err != nil {
+		return false
+	}
+	var claims struct {
+		Type    string   `json:"typ"`
+		Clients []string `json:"selfieproxy_clients"`
+	}
+	return token.Claims(&claims) == nil && claims.Type == "Bearer" && slices.Contains(claims.Clients, client)
 }
 
 // HandleAuthorize serves /oidc/authorize on the admin domain: starts a
@@ -408,22 +485,27 @@ func (a *OidcAuthenticator) HandleCallback(w http.ResponseWriter, r *http.Reques
 }
 
 // ssoIdentityClaims are the ID token claims used here. GroupIds are the
-// ids of the user's groups: the names, in the groups claim, are for other programs.
+// ids of the user's groups: the names, in the groups claim, are for other programs. Clients are
+// the internal ids of the OIDC clients the user may use.
 type ssoIdentityClaims struct {
 	IsAdmin  bool     `json:"is_admin"`
 	GroupIds []string `json:"group_ids"`
+	Clients  []string `json:"selfieproxy_clients,omitempty"`
 }
 
-// mayUse tells whether the user may use a tunnel limited to groups (Tunnel.SsoGroups). The admin
-// always may.
-func (identity *ssoIdentityClaims) mayUse(groups string) bool {
+// mayUse tells whether the user may use a tunnel: its OIDC client if it has one, or else one of
+// its groups (Tunnel.SsoGroups) decides. The admin always may.
+func (identity *ssoIdentityClaims) mayUse(tunnel Tunnel) bool {
 	if identity == nil {
 		return false
 	}
 	if identity.IsAdmin {
 		return true
 	}
-	for allowed := range strings.SplitSeq(groups, "\n") {
+	if tunnel.OidcClient != "" {
+		return slices.Contains(identity.Clients, tunnel.OidcClient)
+	}
+	for allowed := range strings.SplitSeq(tunnel.SsoGroups, "\n") {
 		if allowed != "" && slices.Contains(identity.GroupIds, allowed) {
 			return true
 		}
@@ -457,16 +539,16 @@ func (a *OidcAuthenticator) sessionOver(session ssoSessionRecord) bool {
 	return now.After(time.Unix(session.CheckedAt, 0).Add(a.idleTTL + ssoRecheckInterval + ssoRecheckGrace))
 }
 
-// stillLoggedIn asks the IdP, at most once per ssoRecheckInterval, whether the login behind a
+// stillLoggedIn asks the IdP, at most once per interval, whether the login behind a
 // session still stands, by using its refresh token. Only a plain refusal (invalid_grant) ends
 // the session at once. Any other failure says nothing about the user, so the session goes on
 // for up to ssoRecheckGrace.
-func (a *OidcAuthenticator) stillLoggedIn(sessionId string) bool {
+func (a *OidcAuthenticator) stillLoggedIn(sessionId string, interval time.Duration) bool {
 	session, exists := a.sessions.get(sessionId)
 	if !exists {
 		return false
 	}
-	if !session.checkDue(time.Now()) {
+	if !session.checkDue(time.Now(), interval) {
 		return true
 	}
 
@@ -476,7 +558,7 @@ func (a *OidcAuthenticator) stillLoggedIn(sessionId string) bool {
 		return false
 	}
 	now := time.Now()
-	if !session.checkDue(now) {
+	if !session.checkDue(now, interval) {
 		return true
 	}
 
@@ -502,8 +584,8 @@ func (a *OidcAuthenticator) stillLoggedIn(sessionId string) bool {
 	return now.Before(time.Unix(session.CheckedAt, 0).Add(ssoRecheckInterval + ssoRecheckGrace))
 }
 
-func (s ssoSessionRecord) checkDue(now time.Time) bool {
-	return !now.Before(time.Unix(s.CheckedAt, 0).Add(ssoRecheckInterval))
+func (s ssoSessionRecord) checkDue(now time.Time, interval time.Duration) bool {
+	return !now.Before(time.Unix(s.CheckedAt, 0).Add(interval))
 }
 
 var errLoginChanged = errors.New("the identity provider no longer vouches for this user here")

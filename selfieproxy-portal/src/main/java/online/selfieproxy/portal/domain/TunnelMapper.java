@@ -100,7 +100,7 @@ public class TunnelMapper {
 				token ? web.customTokenHeader() : null,
 				token ? credentials.decrypt(web.tokenValue()) : null,
 				authExceptions(web),
-				null, null, userGroups(web));
+				null, null, userGroups(web), oidcClient(web));
 		return new ProtocolTunnel(server.fqdn(), request);
 	}
 
@@ -120,7 +120,7 @@ public class TunnelMapper {
 		WebAuthMethod method = exception.authMethodOrDefault();
 		boolean basic = method == WebAuthMethod.BASIC;
 		boolean token = method == WebAuthMethod.TOKEN;
-		return new TunnelException(exception.path(), method.name().toLowerCase(Locale.ROOT), userGroups(exception),
+		return new TunnelException(exception.path(), method.name().toLowerCase(Locale.ROOT), userGroups(exception), oidcClient(exception),
 				basic ? exception.basicUsername() : null,
 				basic ? credentials.decrypt(exception.basicPassword()) : null,
 				token ? exception.customTokenHeader() : null,
@@ -132,16 +132,21 @@ public class TunnelMapper {
 			String path,
 			String method,
 			@JsonProperty("sso_groups") String ssoGroups,
+			@JsonProperty("oidc_client") String oidcClient,
 			String username,
 			String password,
 			@JsonProperty("token_header") String tokenHeader,
 			@JsonProperty("token_value") String tokenValue) {
 	}
 
-	/** One text with a line for each id. Null means only the admin gets in. */
+	/** One text with a line for each id. Null means only the admin gets in, or that the OIDC client decides. */
 	private static String userGroups(WebAuth auth) {
-		return auth.authMethodOrDefault() == WebAuthMethod.SSO && !auth.groupsOrEmpty().isEmpty()
+		return !auth.usesOidc() && auth.authMethodOrDefault() == WebAuthMethod.SSO && !auth.groupsOrEmpty().isEmpty()
 				? String.join("\n", auth.groupsOrEmpty()) : null;
+	}
+
+	private static String oidcClient(WebAuth auth) {
+		return auth.usesOidc() ? auth.oidcClientId() : null;
 	}
 
 	/** allowExternalTcp false binds the tunnel's listener to 127.0.0.1 on the server host -- never internet-reachable, only selfieproxy-remote-console (network_mode: host) can dial it. */
