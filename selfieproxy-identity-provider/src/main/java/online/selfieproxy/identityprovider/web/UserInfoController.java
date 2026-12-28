@@ -25,7 +25,7 @@ public class UserInfoController {
 		this.tokenMinter = tokenMinter;
 	}
 
-	@RequestMapping(value = "/userinfo", method = {RequestMethod.GET, RequestMethod.POST})
+	@RequestMapping(value = {"/userinfo", KeycloakPaths.USERINFO}, method = {RequestMethod.GET, RequestMethod.POST})
 	public ResponseEntity<Map<String, Object>> userInfo(
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@RequestParam(value = "access_token", required = false) String formToken) {

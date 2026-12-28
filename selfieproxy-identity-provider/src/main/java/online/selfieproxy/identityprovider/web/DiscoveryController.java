@@ -47,7 +47,7 @@ public class DiscoveryController {
 		return doc;
 	}
 
-	@GetMapping("/jwks.json")
+	@GetMapping({"/jwks.json", KeycloakPaths.CERTS})
 	public Map<String, Object> jwks() {
 		return Map.of("keys", List.of(signingKeyProvider.getRsaKey().toPublicJWK().toJSONObject()));
 	}

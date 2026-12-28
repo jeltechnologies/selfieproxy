@@ -510,6 +510,24 @@ class ConnectedProgramsTest {
 	}
 
 	@Test
+	void keycloaksPathsWorkToo() throws Exception {
+		String keycloak = "/protocol/openid-connect";
+		String code = code(get(keycloak + "/auth").param("response_type", "code").param("client_id", "photos").param("redirect_uri", SITE)
+				.param("scope", "openid").param("state", "s t"));
+		JsonNode tokens = answer(post(keycloak + "/token").contentType("application/x-www-form-urlencoded").param("grant_type", "authorization_code")
+				.param("code", code).param("redirect_uri", SITE).header("Authorization", basic("photos", SECRET)));
+		JsonNode refreshed = answer(post(keycloak + "/token").contentType("application/x-www-form-urlencoded").param("grant_type", "refresh_token")
+				.param("refresh_token", tokens.get("refresh_token").asString()).param("client_id", "photos").param("client_secret", SECRET));
+		assertEquals(ALICE_ID, answer(get(keycloak + "/userinfo").header("Authorization", "Bearer " + refreshed.get("access_token").asString()))
+				.get("sub").asString());
+		assertEquals(answer(get("/jwks.json")), answer(get(keycloak + "/certs")));
+		assertEquals("https://spa.example.com", send(options(keycloak + "/token").header("Origin", "https://spa.example.com")
+				.header("Access-Control-Request-Method", "POST")).getHeader("Access-Control-Allow-Origin"));
+		assertEquals(200, send(get(keycloak + "/logout").param("id_token_hint", tokens.get("id_token").asString())).getStatus());
+		assertError("invalid_grant", refreshSite(refreshed));
+	}
+
+	@Test
 	void onlyPagesOfABrowserProgramMayAskForTokens() throws Exception {
 		for (String[] expected : new String[][] { { "https://spa.example.com", "https://spa.example.com" }, { "https://photos.example.com", null },
 				{ "https://evil.com", null }, { "null", null } }) {

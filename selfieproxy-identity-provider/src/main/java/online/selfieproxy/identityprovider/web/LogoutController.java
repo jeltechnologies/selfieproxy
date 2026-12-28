@@ -67,7 +67,7 @@ public class LogoutController {
 	 * the browser only goes back to an address allowed for that program. The ID token also says which login to end, which
 	 * is needed when the browser doesn't send this site's cookie along.
 	 */
-	@RequestMapping(value = "/logout", method = {RequestMethod.GET, RequestMethod.POST})
+	@RequestMapping(value = {"/logout", KeycloakPaths.LOGOUT}, method = {RequestMethod.GET, RequestMethod.POST})
 	public String logout(@RequestParam(value = "id_token_hint", required = false) String idTokenHint,
 			@RequestParam(value = "client_id", required = false) String clientId,
 			@RequestParam(value = "post_logout_redirect_uri", required = false) String postLogoutRedirectUri,

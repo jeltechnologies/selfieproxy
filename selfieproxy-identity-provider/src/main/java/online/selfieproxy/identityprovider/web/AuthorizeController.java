@@ -72,7 +72,7 @@ public class AuthorizeController {
 		this.loginPages = loginPages;
 	}
 
-	@RequestMapping(value = "/authorize", method = {RequestMethod.GET, RequestMethod.POST})
+	@RequestMapping(value = {"/authorize", KeycloakPaths.AUTHORIZE}, method = {RequestMethod.GET, RequestMethod.POST})
 	public String authorize(
 			@RequestParam(value = "response_type", required = false) String responseType,
 			@RequestParam(value = "response_mode", required = false) String responseMode,

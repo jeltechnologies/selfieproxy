@@ -408,6 +408,8 @@ own `photos`, `screenmusic` and `familiearchief`. Managed on the portal's OpenID
 - **Keycloak is the de facto standard** (the user's decision): where the OIDC standard leaves something open, do what Keycloak does, and keep it that way.
 - **Fields that only Keycloak has**: `session_state` (the `sid` of the tokens) in the redirect with the code, and with the tokens `session_state`,
   `refresh_expires_in` and `not-before-policy`. The user's own software was written for Keycloak and reads them. boringproxy doesn't get them.
+- **Keycloak's paths work too** (`KeycloakPaths`): `/protocol/openid-connect/` `auth`, `token`, `certs`, `userinfo` and `logout` below the issuer are the
+  same endpoints, for software that has them fixed. The discovery document gives the short ones. There is no `/realms/<name>`.
 - **Every refused login or token request is logged** with its reason, and every code exchange that worked. Never log a code, token or secret there.
 - Endpoints besides `/authorize` and `/token`: `/userinfo`, `/logout` (only back to an address registered for the program), CORS for `BROWSER`
   programs (`CorsFilter`), and discovery. Not there: consent, dynamic registration, introspection, revocation, and Keycloak's admin API.

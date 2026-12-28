@@ -21,8 +21,9 @@ import online.selfieproxy.identityprovider.domain.ProgramStore;
 @Component
 public class CorsFilter extends OncePerRequestFilter {
 
-	private static final Set<String> PUBLIC = Set.of("/.well-known/openid-configuration", "/jwks.json");
-	private static final Set<String> PROGRAMS_ONLY = Set.of("/token", "/userinfo");
+	private static final Set<String> PUBLIC = Set.of("/.well-known/openid-configuration", "/jwks.json", KeycloakPaths.CERTS);
+	private static final Set<String> PROGRAMS_ONLY = Set.of("/token", "/userinfo",
+			KeycloakPaths.TOKEN, KeycloakPaths.USERINFO);
 
 	private final ProgramStore programStore;
 

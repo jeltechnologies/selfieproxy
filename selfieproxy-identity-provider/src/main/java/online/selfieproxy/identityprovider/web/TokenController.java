@@ -78,7 +78,7 @@ public class TokenController {
 	private record Credentials(String clientId, String secret) {
 	}
 
-	@PostMapping(value = "/token", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+	@PostMapping(value = {"/token", KeycloakPaths.TOKEN}, consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
 	public ResponseEntity<Map<String, Object>> token(
 			@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
 			@RequestParam(value = "grant_type", required = false) String grantType,
