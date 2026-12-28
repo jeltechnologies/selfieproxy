@@ -42,5 +42,5 @@ func writeHtmlError(w http.ResponseWriter, statusCode int, heading string, bodyH
 func writeHtmlErrorTitled(w http.ResponseWriter, statusCode int, title, heading string, bodyHtml string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(statusCode)
-	io.WriteString(w, "<!DOCTYPE html><html><head><title>Selfie Proxy - "+title+errorPageBefore+heading+"</h1>"+bodyHtml+errorPageAfter)
+	io.WriteString(w, "<!DOCTYPE html><html lang=\"en\"><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Selfie Proxy - "+title+errorPageBefore+heading+"</h1>"+bodyHtml+errorPageAfter)
 }

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -194,6 +195,22 @@ func TestCallback(t *testing.T) {
 				t.Fatal("the new session must work")
 			}
 		})
+	}
+}
+
+func TestCallbackShowsNonAdminsAPageToLogOut(t *testing.T) {
+	a := ssoTestAuthenticator()
+	a.portalDomain, a.consoleDomain = "portal.example.com", "console.example.com"
+	(&fakeIdp{status: 200, body: tokens("r"), claims: map[string]any{"sub": "alice", "is_admin": false}}).attach(t, a)
+	for _, domain := range []string{a.portalDomain, a.consoleDomain} {
+		state := a.signToken(purposeState, ssoStateClaims{Domain: domain, ReturnTo: "https://" + domain + "/users",
+			Exp: time.Now().Add(time.Minute).Unix()})
+		w := httptest.NewRecorder()
+		a.HandleCallback(w, httptest.NewRequest(http.MethodGet, "https://admin.example.com/oidc/callback?code=c&state="+url.QueryEscape(state), nil))
+		if w.Code != http.StatusForbidden || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") ||
+			!strings.Contains(w.Body.String(), `href="/oidc/logout?return_to=https%3A%2F%2F`+domain+`%2F"`) {
+			t.Errorf("%s: got %d %v %s", domain, w.Code, w.Header(), w.Body)
+		}
 	}
 }
 

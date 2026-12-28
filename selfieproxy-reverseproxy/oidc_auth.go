@@ -446,7 +446,7 @@ func (a *OidcAuthenticator) HandleCallback(w http.ResponseWriter, r *http.Reques
 	// the browser SSH/RDP/VNC console it serves is Homelab-management tooling, not
 	// something a login-only User should ever reach.
 	if !a.mayEnter(claims.Domain, identity) {
-		http.Error(w, "This account can only access exposed applications, not the Selfie Proxy portal or its browser console feature.", http.StatusForbidden)
+		writeAdminOnly(w, claims.Domain)
 		return
 	}
 
@@ -516,7 +516,20 @@ func (identity *ssoIdentityClaims) mayUse(tunnel Tunnel) bool {
 func writeNoAccess(w http.ResponseWriter, domain string) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeHtmlErrorTitled(w, http.StatusForbidden, "No access", "This account does not have access to this server",
-		`<p><a class="button" href="/oidc/logout?return_to=`+url.QueryEscape("https://"+domain+"/")+`">Log in as someone else</a></p>`)
+		logoutButton(domain, "Log in as someone else"))
+}
+
+// writeAdminOnly is for the portal and console domains. Without the logout button the user
+// would be stuck: the IdP logs the same user straight back in.
+func writeAdminOnly(w http.ResponseWriter, domain string) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeHtmlErrorTitled(w, http.StatusForbidden, "No access", "Administrator access required",
+		`<p>This account does not have access to the Selfie Proxy portal. Log out to continue as administrator.</p>`+
+			logoutButton(domain, "Log out"))
+}
+
+func logoutButton(domain, label string) string {
+	return `<p><a class="button" href="/oidc/logout?return_to=` + url.QueryEscape("https://"+domain+"/") + `">` + label + `</a></p>`
 }
 
 func (a *OidcAuthenticator) mayEnter(domain string, identity ssoIdentityClaims) bool {
