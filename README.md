@@ -8,7 +8,7 @@ Selfie Proxy provides a simplified, selfhosting solution for accessing home labs
 - Automatic, auto-renewing HTTPS certificates.
 - Login with Single Sign On protecting your servers.
 - Login page in 67 languages.
-- Other software can use the same login (OpenID Connect), for example Camunda 8 or your own websites.
+- Other software can use the same login (OpenID Connect), for example your own websites.
 - Static website hosting under your own domain/subdomain.
 - Remote Desktop and SSH terminal access to your homelab machines, right in your browser —
   no VPN, no separate RDP/VNC/SSH client to install or configure.
@@ -62,28 +62,25 @@ If your business requires these features, use a commercial product instead!
    *.homelab.example.com    A    <your server IP>
    ```
 
-5. Make sure ports 80, 443, and 22 are reachable — Let's Encrypt needs 80/443 reachable to
-   issue certificates, and homelab agents dial 22 for their SSH tunnel. If the server has no
-   firewall active, this is already true and there's nothing to do. If it does (e.g. `ufw`),
-   allow these three ports through it — don't enable a firewall solely to do this, since that
-   also switches unrelated ports from open to blocked by default:
+5. On the server, open the ports and download Selfie Proxy:
 
    ```bash
    sudo ufw allow 80/tcp
    sudo ufw allow 443/tcp
    sudo ufw allow 22/tcp
-   ```
-
-6. On the server, make a directory, then download the compose file and env template:
-
-   ```bash
    mkdir selfieproxy
    cd selfieproxy
    curl -O https://raw.githubusercontent.com/jeltechnologies/selfieproxy/main/docker-compose.yaml
    curl -o .env https://raw.githubusercontent.com/jeltechnologies/selfieproxy/main/.env.example
    ```
 
-7. Edit `.env`:
+6. Edit `.env`:
+
+   ```bash
+   nano .env
+   ```
+
+   Set these values:
 
    ```
    PRIMARY_DOMAIN=example.com
@@ -91,129 +88,39 @@ If your business requires these features, use a commercial product instead!
    ADMIN_PORTAL_BOOTSTRAP_PASSWORD=change-me
    ```
 
-   `ADMIN_PORTAL_BOOTSTRAP_PASSWORD` is a one-time seed — you're forced to change it on
-   first login, after which it's no longer used.
-
-8. Start it:
+7. Start it:
 
    ```bash
    docker compose up -d
    ```
 
-   If you receive the error `service "check-prerequisites" didn't complete successfully`,
-   check the logs:
+   In case of the error `service "check-prerequisites" didn't complete successfully`, check the logs:
 
    ```bash
    docker compose logs check-prerequisites
    ```
 
-   Most likely the DNS is not set correctly, for example:
+   The usual cause is a wrong DNS record. DNS changes can take time to apply. Correct the DNS and run
+   `docker compose up -d` again.
 
-   ```
-   ERROR: example.com resolves to 203.0.113.10, expected 198.51.100.20. Please fix the DNS records of example.com before starting Selfie Proxy.
-   ```
-
-   It may take time before DNS changes are applied. Once the DNS records point to your
-   server, run `docker compose up -d` again.
-
-9. Visit `selfieproxy.<your domain>`, log in with the credentials from step 7, and set a
-   new password. The portal then walks you through connecting your first homelab and
-   exposing your first server.
+8. Open `https://selfieproxy.<your domain>`, log in with the credentials from step 6 and set a new password.
+   Then connect the first homelab and add the first server in the portal.
 
    > [!CAUTION]
    > There's no "forgot password" flow. Losing this password locks you out of the portal.
 
-10. Enable port forwarding (optional). Port forwarding provides direct protocol access to the homelab. This comes with security risks and is therefore disabled by default. Only use port forwarding as a last resort, and only when you understand networking. You do not need port forwarding for SSH and Remote Desktop access to your homelab.
+9. Optional: enable port forwarding. SSH and Remote Desktop access in the browser work without it.
 
-    Port forwarding needs firewall rules and a change in the SSH configuration.
+   ```bash
+   echo 'GatewayPorts clientspecified' | sudo tee /etc/ssh/sshd_config.d/00-selfieproxy.conf \
+     && sudo sshd -t && { sudo systemctl restart ssh 2>/dev/null || sudo systemctl restart sshd; }
+   ```
 
-    ### Firewall rules for port forwarding
+   Open each forwarded port in the firewall:
 
-    Open the port with `sudo ufw allow <port>/tcp`.
-
-    ### SSH configuration for port forwarding
-
-    Port forwarding requires the server's SSH configuration to allow `GatewayPorts clientspecified`.
-    You can do this by adding a file to `/etc/ssh/sshd_config.d`, or by running the following convenience script:
-
-    ```bash
-    echo 'GatewayPorts clientspecified' | sudo tee /etc/ssh/sshd_config.d/00-selfieproxy.conf \
-      && sudo sshd -t && { sudo systemctl restart ssh 2>/dev/null || sudo systemctl restart sshd; }
-    sudo sshd -T | grep -i gatewayports
-    ```
-
-    To check the status:
-
-    ```bash
-    sudo sshd -T | grep -i gatewayports
-    ```
-
-    This should print `gatewayports clientspecified`.
-
-## OIDC clients
-
-Software that supports OpenID Connect (OIDC) can let its users log in with their Selfie Proxy account. In Selfie Proxy such software is
-an OIDC client.
-
-1. In the admin portal, edit the server of the software. Under Security, choose **Protected by Selfie Proxy login** and tick
-   **Use OpenID Connect (OIDC)**.
-2. Click **New** and choose the authentication flow:
-   - **Authorization code with client secret. Most common for server-side web applications**: most software. It has a server of its own, which can keep a client secret.
-   - **Authorization code with Proof Key for Code Exchange (PKCE), without client secret. Most common for mobile and JavaScript applications**: software that runs on a phone or only in the browser. It has no client secret.
-   - **Client credentials. Most common for microservices and background jobs**: software without users, which logs in as itself or only receives tokens.
-   - **Authorization code with client secret, and client credentials. Most common for server-side web applications that also run background jobs**: as the first, but the software also logs in as itself.
-3. Fill in a client ID, and generate a client secret or enter an existing one.
-4. Choose the login page and the name on it, and tick the user groups with access. Without a user group only the admin has access.
-5. Check the redirect URIs. A new client allows every address in the primary domain. **Add** gives room for another one. `*.example.com` allows every subdomain of `example.com`, but not
-   `example.com` itself. `https://shop.example.com/*` allows every page of one website. Exact addresses are safer.
-6. Copy the client ID, the client secret and the addresses under **Connection URIs** into the software. Most software only needs the issuer or the
-   discovery address.
-
-All clients are listed under Settings > OpenID Connect clients. Clients for software without a server in Selfie Proxy are added there.
-
-A server with a client that uses **Client credentials** only accepts valid JWTs, no logins of users.
-
-Selfie Proxy only passes on requests to the server with a login of a user with access, or with a valid JWT for this client in the
-`Authorization` header. All others get the login page, or status 401 if they don't come from a page that is opened in a browser. For
-addresses that must work without a login, such as webhooks, add an exception "Not protected".
-
-The access token of a user is only for the client that the user logged in to, which is its audience. The access token of a client that logs
-in as itself (**Client credentials**) has every OIDC client as audience, so it can call all of them without any settings.
-
-Tokens contain `preferred_username`, `name`, `email`, `groups` and every attribute of the user. The groups are also in
-`realm_access.roles`, for software that was made for Keycloak.
-
-### Camunda 8
-
-Add these OIDC clients, each with a client ID of its own:
-
-| Camunda part | Authentication flow | Redirect path |
-|---|---|---|
-| Orchestration cluster and connectors | Authorization code with client secret, and client credentials | `/sso-callback` |
-| Management Identity | Authorization code with client secret | `/auth/login-callback` |
-| Optimize | Authorization code with client secret | `/api/authentication/callback` |
-| Web Modeler | Authorization code with Proof Key for Code Exchange (PKCE), without client secret | `/login-callback` |
-| Web Modeler API | Client credentials | - |
-| Console | Authorization code with Proof Key for Code Exchange (PKCE), without client secret | `/` |
-| Each job worker | Client credentials | - |
-
-In Camunda, set every audience to the client ID of that same part, the username claim and Management Identity's initial claim to
-`preferred_username`, the client ID claim to `client_id` and the groups claim to `groups`. In Selfie Proxy, tick
-**Use OpenID Connect (OIDC)** for Camunda's servers and select the client of that part. If several parts share an address,
-add an exception for the path of each, with its own client. Add an exception "Not protected" for the
-addresses of inbound webhooks. Use an ordinary user, because the admin has no email address.
-
-This follows Camunda's 8.10 documentation and has not been tried with a complete installation yet. Parts of Camunda that pass on the token
-of a user to another part, such as Web Modeler, do not work this way yet: that token is only for the part the user logged in to.
-
-### Moving from Keycloak
-
-1. Export the realm with its users, and save it as `data/selfieproxy/users-migrate.json`.
-2. Restart the identity provider: `docker compose restart selfieproxy-identity-provider`. Users keep their password and their Keycloak id, and
-   realm roles become user groups.
-3. Add each program under OpenID Connect clients with the client ID and secret it had in Keycloak, and tick its user groups.
-4. Change the addresses of Keycloak in the program to the ones shown there. Do this for one program at a time, with Keycloak still running.
-5. Delete the export afterwards: it contains password hashes.
+   ```bash
+   sudo ufw allow <port>/tcp
+   ```
 
 ## Backup and restore
 
